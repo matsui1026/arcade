@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tally</title>
+<meta name="claude:search" content="Tally はスマートフォン向けの連射型ブロック崩し。指でなぞって角度を決めて離すと、持っている玉を全部続けて撃ち出す。数字の書かれたブロックは玉が当たるたびに数が減り、0 で消える。緑の輪を取ると玉が増える。1 ターンごとにブロックが 1 段下がり、いちばん下まで来たら終わり。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 一発の角度に全部を賭ける。跳ね返りの雨が気持ちいい。
+IDEA: 狙って離すと玉が列になって飛び出し、ブロックの隙間で何十回も跳ねて数字を削る。
+PICTURE: 角丸の色ブロックに白い数字、上へ伸びる点線の照準、跳ねまわる白い玉の列。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。ブロックは数が大きいほど暖色。
+LAYOUT: 戻る → 大見出し → 成績行（ターン/玉/ベスト）→ 盤 → 早送りと全回収のボタン。
+*/
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">連射ブロック崩し</div><h1>Tally</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sTurn">1</b><span>ターン</span></div>
+    <div class="stat"><b id="sBalls">1</b><span>玉</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+  </div>
+  <div class="board" id="board" aria-label="ブロック崩しの盤。なぞって狙い、離して撃つ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">狙う</div><div class="chip" id="chipR">× 1</div></div>
+    <div class="hint" id="hint">なぞって角度を決め、離して撃つ</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="fast"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6l9 6-9 6zM12 6l9 6-9 6z"/></svg>早送り</button>
+    <button class="ctl" id="recall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>全部戻す</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='tally';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const COLS=7,TOP=44;
+let state='menu',blocks,rings,balls,turn,nBalls,lx,nextX,aim=null,toFire=0,fireT=0,landed,speed=1,flyT=0,parts,cs,rows,hits;
+const W=()=>view.w||390,H=()=>view.h||520,LY=()=>H()-18,R=()=>Math.max(5,cs*.11);
+function geo(){cs=W()/COLS;rows=Math.max(7,Math.floor((LY()-TOP-cs*.4)/cs))}
+function start(){Kit.hideSheet();geo();blocks=[];rings=[];balls=[];parts=[];turn=0;nBalls=1;lx=W()/2;hits=0;newRow();state='aim';hud()}
+function newRow(){turn++;for(const b of blocks)b.r++;for(const g of rings)g.r++;
+  const free=[...Array(COLS).keys()].sort(()=>Math.random()-.5);const n=1+Math.floor(Math.random()*Math.min(5,1+turn/4));
+  const ringCol=free[n];for(let i=0;i<n;i++){const big=Math.random()<.18;blocks.push({c:free[i],r:0,v:big?turn*2:turn,max:big?turn*2:turn})}
+  if(ringCol!==undefined)rings.push({c:ringCol,r:0});
+  if(blocks.some(b=>b.r>=rows-1)){over();return false}rings=rings.filter(g=>g.r<rows-1);return true}
+function shoot(a){if(state!=='aim')return;state='fly';balls=[];toFire=nBalls;fireT=0;landed=0;nextX=null;speed=1;flyT=0;aim={a};Kit.tone(600,.05,'triangle',.05)}
+function rect(b){return{x:b.c*cs+2,y:TOP+b.r*cs+2,w:cs-4,h:cs-4}}
+function step(dt){if(state!=='fly')return;flyT+=dt;if(flyT>6&&speed<2.4)speed=2.4;const sub=Math.ceil(speed*3);const d=dt*speed/sub;
+  for(let s=0;s<sub;s++){
+    if(toFire>0){fireT-=d;if(fireT<=0){fireT=.07;toFire--;balls.push({x:lx,y:LY(),vx:Math.cos(aim.a)*cs*13,vy:Math.sin(aim.a)*cs*13})}}
+    for(const b of balls){if(b.done)continue;move(b,d)}}
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.life-=dt*1.6}parts=parts.filter(p=>p.life>0);
+  if(toFire===0&&balls.every(b=>b.done))endTurn()}
+function move(b,d){const r=R(),w=W();let steps=Math.max(1,Math.ceil(Math.hypot(b.vx,b.vy)*d/(r*.6)));const sd=d/steps;
+  for(let i=0;i<steps;i++){b.x+=b.vx*sd;b.y+=b.vy*sd;
+    if(b.x<r){b.x=r;b.vx=Math.abs(b.vx)}else if(b.x>w-r){b.x=w-r;b.vx=-Math.abs(b.vx)}
+    if(b.y<TOP+r){b.y=TOP+r;b.vy=Math.abs(b.vy)}
+    if(b.y>=LY()&&b.vy>0){b.y=LY();b.done=true;if(nextX===null){nextX=b.x}return}
+    for(const k of blocks){if(k.v<=0)continue;const q=rect(k);const cx=Math.max(q.x,Math.min(b.x,q.x+q.w)),cy=Math.max(q.y,Math.min(b.y,q.y+q.h));const dx=b.x-cx,dy=b.y-cy;
+      if(dx*dx+dy*dy<r*r){const oL=b.x+r-q.x,oR=q.x+q.w-(b.x-r),oT=b.y+r-q.y,oB=q.y+q.h-(b.y-r);const m=Math.min(oL,oR,oT,oB);
+        if(m===oL){b.x=q.x-r;b.vx=-Math.abs(b.vx)}else if(m===oR){b.x=q.x+q.w+r;b.vx=Math.abs(b.vx)}else if(m===oT){b.y=q.y-r;b.vy=-Math.abs(b.vy)}else{b.y=q.y+q.h+r;b.vy=Math.abs(b.vy)}
+        k.v--;hits++;Kit.tone(380+Math.min(30,k.max-k.v)*12,.03,'triangle',.025);
+        if(k.v<=0){Kit.tone(780,.08,'sine',.05);Kit.buzz(6);for(let j=0;j<10;j++)parts.push({x:q.x+q.w/2,y:q.y+q.h/2,vx:(Math.random()-.5)*240,vy:(Math.random()-.8)*200,life:1,c:hue(k.max)})}break}}
+    for(const g of rings){if(g.got)continue;const gx=(g.c+.5)*cs,gy=TOP+(g.r+.5)*cs;if(Math.hypot(b.x-gx,b.y-gy)<cs*.25+r){g.got=true;nBalls++;Kit.tone(990,.07,'sine',.06)}}}
+  /* 真横に近い軌道で詰まらないように */
+  if(Math.abs(b.vy)<cs*1.2){b.vy=(b.vy<0?-1:1)*cs*1.2}}
+function endTurn(){blocks=blocks.filter(k=>k.v>0);rings=rings.filter(g=>!g.got);lx=Math.max(R(),Math.min(W()-R(),nextX??lx));balls=[];aim=null;
+  if(newRow()){state='aim';hud()}}
+function recall(){if(state!=='fly')return;toFire=0;for(const b of balls){if(!b.done){b.done=true}}if(nextX===null)nextX=lx;Kit.tone(440,.06,'triangle',.05)}
+function over(){state='over';const sc=turn,isNew=Kit.best(ID,sc);Kit.tone(160,.4,'sawtooth',.06);Kit.buzz([40,40,40]);hud();
+  setTimeout(()=>Kit.sheet({title:isNew?'ベスト更新':'ブロックが下に着きました',text:turn+' ターン目でブロックがいちばん下に届きました。',
+    body:Kit.list([['ターン',sc+'',isNew],['玉の数',nBalls+''],['当てた回数',hits.toLocaleString()],['ベスト',Kit.best(ID)+' ターン']]),
+    primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}}),700)}
+const hue=v=>{const f=Math.min(1,v/Math.max(12,turn*1.6));return 'hsl('+(200-f*200)+',78%,'+(Math.sin(1)*0+55)+'%)'};
+
+function aimAngle(px,py){let a=Math.atan2(py-LY(),px-lx);if(a>-.14)a=a>Math.PI/2?-Math.PI+.14:-.14;if(a<-Math.PI+.14)a=-Math.PI+.14;return a}
+function draw(){const w=view.w,h=view.h;if(!w||!h)return;geo();ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle=C.sep;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,LY()+R()+1);ctx.lineTo(w,LY()+R()+1);ctx.stroke();
+  ctx.strokeStyle=C.red;ctx.globalAlpha=.25;ctx.setLineDash([4,6]);ctx.beginPath();ctx.moveTo(0,TOP+(rows-1)*cs);ctx.lineTo(w,TOP+(rows-1)*cs);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+  for(const k of blocks||[]){if(k.v<=0)continue;const q=rect(k);ctx.fillStyle=hue(k.v);ctx.beginPath();ctx.roundRect(q.x,q.y,q.w,q.h,cs*.16);ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='700 '+Math.round(cs*(k.v>99?.3:.38))+'px -apple-system,system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(k.v,q.x+q.w/2,q.y+q.h/2+1)}
+  for(const g of rings||[]){if(g.got)continue;const gx=(g.c+.5)*cs,gy=TOP+(g.r+.5)*cs;ctx.strokeStyle=C.green;ctx.lineWidth=3;ctx.beginPath();ctx.arc(gx,gy,cs*.2+Math.sin(performance.now()/200)*1.5,0,7);ctx.stroke();
+    ctx.fillStyle=C.green;ctx.beginPath();ctx.arc(gx,gy,cs*.08,0,7);ctx.fill()}
+  for(const p of parts||[]){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.c;ctx.fillRect(p.x-2,p.y-2,4,4)}ctx.globalAlpha=1;
+  const r=R();
+  if(state==='aim'&&aim&&aim.drag){ctx.fillStyle=C.ink2;let x=lx,y=LY(),vx=Math.cos(aim.a),vy=Math.sin(aim.a);for(let i=0;i<46;i++){x+=vx*12;y+=vy*12;if(x<r||x>w-r){vx=-vx}if(y<TOP)break;ctx.globalAlpha=1-i/50;ctx.beginPath();ctx.arc(x,y,2.4,0,7);ctx.fill()}ctx.globalAlpha=1}
+  ctx.fillStyle=C.ink;for(const b of balls||[]){if(b.done)continue;ctx.beginPath();ctx.arc(b.x,b.y,r,0,7);ctx.fill()}
+  if(state!=='fly'||toFire>0){ctx.fillStyle=C.blue;ctx.beginPath();ctx.arc(lx,LY(),r+1,0,7);ctx.fill()}
+  if(state==='fly'&&nextX!==null){ctx.fillStyle=C.ink3;ctx.beginPath();ctx.arc(nextX,LY(),r,0,7);ctx.fill()}}
+
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){setT('sTurn',String(turn||1));setT('sBalls',String(nBalls||1));setT('sBest',String(Kit.best(ID)));
+  setT('chipL',state==='fly'?'飛んでいます':'狙う');setT('chipR','× '+(state==='fly'?toFire+balls.filter(b=>!b.done).length:nBalls)+(speed>1?'  早送り':''));
+  $('fast').disabled=state!=='fly';$('recall').disabled=state!=='fly';$('hint').style.opacity=state==='aim'&&turn<3?1:0}
+function menu(){if(state==='aim'||state==='fly'){prevState=state;state='paused'}Kit.sheet({title:'Tally',text:'下の青い玉から、持っている玉を全部続けて撃ち出します。ブロックの数字は当たるたびに 1 減り、0 で消えます。撃つたびにブロックは 1 段下がり、赤い点線の下まで来たら終わりです。',
+  body:Kit.list([['狙う','盤をなぞって角度を決める'],['撃つ','指を離す'],['緑の輪','取ると玉が 1 つ増える'],['次の発射位置','最初に戻ってきた玉の場所'],['ベスト',Kit.best(ID)+' ターン']])+Kit.soundRow(),
+  primary:{label:'はじめる',on:start}})}
+let prevState='aim';
+function pause(){if(state!=='aim'&&state!=='fly')return;prevState=state;state='paused';Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['ターン',turn+''],['玉',nBalls+'']])+Kit.soundRow(),
+  primary:{label:'再開',on:()=>{state=prevState}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+$('fast').addEventListener('click',()=>{if(state==='fly'){speed=speed>1?1:2.4;Kit.tone(660,.05,'triangle',.05)}});
+$('recall').addEventListener('click',recall);
+const board=$('board');const pos=e=>{const r=board.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+board.addEventListener('pointerdown',e=>{e.preventDefault();if(state!=='aim')return;board.setPointerCapture&&board.setPointerCapture(e.pointerId);const [x,y]=pos(e);aim={a:aimAngle(x,y),drag:true}});
+board.addEventListener('pointermove',e=>{if(state==='aim'&&aim&&aim.drag){const [x,y]=pos(e);aim.a=aimAngle(x,y)}});
+board.addEventListener('pointerup',e=>{if(state==='aim'&&aim&&aim.drag){const [x,y]=pos(e);if(y<LY()-10)shoot(aimAngle(x,y));else aim=null}});
+board.addEventListener('pointercancel',()=>{if(state==='aim')aim=null});
+board.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==='Escape')pause();else if(e.key==='f')$('fast').click()});
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state==='fly')step(dt);draw();hud();requestAnimationFrame(frame)}
+geo();blocks=[];rings=[];balls=[];parts=[];turn=0;nBalls=1;lx=195;
+requestAnimationFrame(frame);menu();
+window.__tally={start,shoot,end(){if(state!=='over'&&state!=='menu'){state='aim';over()}},
+  auto(i){if(state==='aim'&&i%10===0)shoot(-Math.PI/2+Math.sin(i)*.9)},get s(){return{state:state==='aim'||state==='fly'?'play':state,turn,nBalls,blocks:blocks.length,hits}}};
+}
+</script>
+</body>
+</html>

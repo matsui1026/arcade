@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Siege</title>
+<meta name="claude:search" content="Siege はスマートフォン向けの投石機パズル・アクション。投石機を後ろへ引いて離し、石や爆弾を放物線で飛ばして城を崩す。木は割れやすく、石は固く、ガラスは貫ける。支えを失ったブロックは落ち、上の兵士も落ちる。限られた弾で全ての兵士を倒せば次の城へ。風が吹く面もある。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 城攻めの職人。一発ごとに、どこを崩すかを考える。
+IDEA: 引いて離して投げる。直接当てるより、支えを崩して上の兵士を落とすほうが効く。
+PICTURE: 青空と丘、左に木の投石機、右に木・石・ガラスの城と赤い兜の兵士。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（面/残り弾/兵士）→ 戦場 → 弾の並び。
+*/
+.ammo{display:flex;gap:8px;align-items:center;justify-content:center;height:44px}
+.ammo i{width:22px;height:22px;border-radius:50%;display:block;background:var(--grey);font-style:normal;font-size:11px;color:#fff;display:grid;place-items:center;font-weight:700}
+.ammo i.bomb{background:#1c1c1e}.ammo i.iron{background:var(--indigo)}.ammo i.cur{outline:3px solid var(--blue);outline-offset:2px}
+.ammo i.used{opacity:.2}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">投石機パズル</div><h1>Siege</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLvl">1</b><span>面</span></div>
+    <div class="stat"><b id="sAmmo">0</b><span>残り弾</span></div>
+    <div class="stat"><b id="sFoe">0</b><span>兵士</span></div>
+  </div>
+  <div class="board" id="board" aria-label="戦場。投石機から後ろへ引いて離すと投げる">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">風 なし</div><div class="chip" id="chipR">ベスト 0 面</div></div>
+    <div class="hint" id="hint">どこからでも、後ろへ引いて離すと投げる</div>
+  </div>
+  <div class="ammo" id="ammo"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='siege';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const S=5,GY=92,GRAV=48,CAT={x:9,y:GY-9};
+const MAT={wood:{hp:1.6,col:'#c8915a',edge:'#9a6a3a'},stone:{hp:3.4,col:'#a4a4ac',edge:'#76767e'},glass:{hp:.6,col:'rgba(120,200,255,.55)',edge:'#64b8e8'}};
+let state='menu',lvl=1,grid,cols,rows,x0,soldiers,ammo,shot,cur,proj,fx,pull,wind,settleT,endT,score,stars,quiet,debris,total;
+const u=()=>view.h/100,W=()=>view.w/u();
+function gen(n){const R=Kit.rng('siege'+n);cols=Math.min(8,5+Math.floor(n/3));rows=14;x0=W()-cols*S-3;
+  grid=Array.from({length:cols},()=>Array(rows).fill(null));soldiers=[];
+  const maxH=Math.min(10,4+Math.floor(n*.6));
+  const H=Array.from({length:cols},(_,c)=>{const base=2+Math.floor(R()*(maxH-1));return c===0?Math.min(base,3+Math.floor(R()*2)):base});
+  for(let c=0;c<cols;c++){for(let r=0;r<H[c];r++){const m=r<2&&n>3&&R()<.5?'stone':(R()<(n>2?.18:0)?'glass':(R()<Math.min(.45,n*.05)?'stone':'wood'));grid[c][r]={m,hp:MAT[m].hp,dy:0}}
+    /* 部屋（空洞） */
+    if(H[c]>4&&R()<.5){const r=1+Math.floor(R()*(H[c]-3));grid[c][r]=null;if(R()<.6)soldiers.push({c,r,y:0,alive:true,fall:0})}}
+  const nTop=Math.min(cols,2+Math.floor(n/2));const order=[...Array(cols).keys()].sort(()=>R()-.5);
+  for(let i=0;i<nTop;i++){const c=order[i];let r=0;while(r<rows&&grid[c][r])r++;if(r<rows-1)soldiers.push({c,r,y:0,alive:true,fall:0})}
+  const kinds=['stone','stone','stone'];if(n>=2)kinds.push('bomb');if(n>=4)kinds.push('iron');if(n>=6)kinds.push('stone');if(n>=8)kinds.push('bomb');
+  ammo=kinds.slice(0,Math.min(6,3+Math.floor(n/2)));wind=n>=3?Math.round((R()-.5)*Math.min(10,2+n)*10)/10:0}
+function startLvl(n){Kit.hideSheet();lvl=n;gen(n);shot=0;proj=null;fx=[];debris=[];pull=null;settleT=0;endT=0;quiet=0;state='aim';renderAmmo();hud()}
+function start(){score=0;total=0;startLvl(1)}
+const cellAt=(x,y)=>{const c=Math.floor((x-x0)/S),r=Math.floor((GY-y)/S);if(c<0||c>=cols||r<0||r>=rows)return null;return{c,r,b:grid[c][r]}};
+function launch(vx,vy){const k=ammo[shot];if(!k)return;proj={x:CAT.x,y:CAT.y,vx,vy,k,t:0,r:k==='iron'?1.5:1.25,hits:0};state='fly';Kit.tone(200,.12,'triangle',.07);Kit.buzz(10)}
+function hitBlock(c,r,dmg){const b=grid[c][r];if(!b)return false;b.hp-=dmg;b.flash=.12;if(b.hp<=0){grid[c][r]=null;breakFx(c,r,b.m);return true}return false}
+function breakFx(c,r,m){const cx=x0+(c+.5)*S,cy=GY-(r+.5)*S;for(let i=0;i<6;i++)debris.push({x:cx,y:cy,vx:(Math.random()-.5)*24,vy:-Math.random()*18,life:1,m});
+  Kit.tone(m==='glass'?1500:m==='stone'?160:260,.06,m==='glass'?'triangle':'square',.04);score+=m==='stone'?30:m==='glass'?10:20}
+function boom(x,y,R){fx.push({x,y,r:0,R,life:1});Kit.chord([90,70],.25,'sawtooth',.09);Kit.buzz([40,30,40]);
+  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){const b=grid[c][r];if(!b)continue;const d=Math.hypot(x0+(c+.5)*S-x,GY-(r+.5)*S-y);if(d<R*S)hitBlock(c,r,(1-d/(R*S))*5+1)}
+  for(const s of soldiers)if(s.alive){const sp=spos(s);if(Math.hypot(sp.x-x,sp.y-y)<R*S*1.05)killS(s)}}
+const spos=s=>({x:x0+(s.c+.5)*S,y:GY-s.r*S-s.y*S-S*.45});
+function killS(s){if(!s.alive)return;s.alive=false;score+=200;const p=spos(s);for(let i=0;i<8;i++)debris.push({x:p.x,y:p.y,vx:(Math.random()-.5)*20,vy:-Math.random()*20,life:1,m:'man'});Kit.chord([660,520],.08,'square',.04)}
+function stepProj(dt){const p=proj;const n=6,h=dt/n;
+  for(let i=0;i<n&&proj;i++){p.vy+=GRAV*h;p.vx+=wind*h*.6;const px=p.x,py=p.y;p.x+=p.vx*h;p.y+=p.vy*h;p.t+=h;
+    for(const s of soldiers){if(!s.alive)continue;const sp=spos(s);if(Math.hypot(sp.x-p.x,sp.y-p.y)<p.r+1.4){killS(s);p.vx*=.75;p.vy*=.75}}
+    const hit=cellAt(p.x+Math.sign(p.vx)*p.r*.7,p.y+Math.sign(p.vy)*p.r*.7);
+    if(hit&&hit.b){const sp=Math.hypot(p.vx,p.vy);
+      if(p.k==='bomb'){boom(p.x,p.y,2.2);proj=null;break}
+      const dmg=sp/(p.k==='iron'?14:24);const broke=hitBlock(hit.c,hit.r,dmg);p.hits++;
+      if(broke){const keep=hit.b.m==='glass'?.88:p.k==='iron'?.8:.55;p.vx*=keep;p.vy*=keep}
+      else{const wasIn=cellAt(px,p.y);if(wasIn&&wasIn.b){p.vy=-p.vy*.35;p.y=py}else{p.vx=-p.vx*.3;p.x=px}p.vx*=.8;p.vy*=.8}}
+    if(p.y>GY-p.r){p.y=GY-p.r;if(p.k==='bomb'){boom(p.x,p.y,2.2);proj=null;break}p.vy=-p.vy*.3;p.vx*=.7}
+    if(p.x>W()+8||p.x<-8||p.t>7){proj=null}}
+  if(proj){const sp=Math.hypot(proj.vx,proj.vy);if(sp<4&&proj.y>=GY-proj.r-.5){quiet+=dt;if(quiet>.5)proj=null}else quiet=0}}
+/* 支えを失ったブロックと兵士は落ちる */
+function settle(dt){let moving=false;
+  for(let c=0;c<cols;c++)for(let r=1;r<rows;r++){const b=grid[c][r];if(!b||grid[c][r-1])continue;
+    b.dy+=dt*14;moving=true;if(b.dy>=1){grid[c][r-1]=b;grid[c][r]=null;b.dy-=1;b.fall=(b.fall||0)+1;
+      for(const s of soldiers)if(s.alive&&s.c===c&&s.r===r-1&&s.y<.5)killS(s)}}
+  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){const b=grid[c][r];if(!b)continue;if((r===0||grid[c][r-1])&&b.dy<1&&b.fall){b.dy=0;if(b.fall>=2){const broke=hitBlock(c,r,b.fall*.6)}b.fall=0}else if(r===0||grid[c][r-1])b.dy=0}
+  for(const s of soldiers){if(!s.alive)continue;const below=s.r>0?grid[s.c][s.r-1]:true;const inside=grid[s.c][s.r];
+    if(inside&&!inside.dy){killS(s);continue}
+    if(!below){s.y-=dt*14;moving=true;if(s.y<=-1){s.r--;s.y+=1;s.fall++}}
+    else{if(s.fall>=2)killS(s);s.fall=0;s.y=0}}
+  return moving}
+function step(dt){if(proj)stepProj(dt);
+  const moving=settle(dt);
+  for(const d of debris){d.x+=d.vx*dt;d.y+=d.vy*dt;d.vy+=GRAV*dt;d.life-=dt*1.2}debris=debris.filter(d=>d.life>0&&d.y<GY+2);
+  for(const f of fx){f.r+=dt*40;f.life-=dt*2.4}fx=fx.filter(f=>f.life>0);
+  if(state==='fly'&&!proj){settleT+=dt;if(settleT>.5&&!moving){settleT=0;shot++;renderAmmo();
+      const left=soldiers.filter(s=>s.alive).length;
+      if(!left)win();else if(shot>=ammo.length)lose();else state='aim'}}
+  hud()}
+function win(){state='over';const rem=ammo.length-shot;const st=rem>=2?3:rem>=1?2:1;score+=rem*500;total=(total||0)+st;
+  const nb=Kit.best(ID,lvl);Kit.chord([523,659,784,1047],.14,'triangle',.07);
+  Kit.sheet({title:'第 '+lvl+' 面 攻略',text:'★'.repeat(st)+'☆'.repeat(3-st),body:Kit.list([['残った弾',rem+' 発（+'+rem*500+'）'],['得点',score.toLocaleString()+' 点'],['ベスト',Kit.best(ID)+' 面',nb]]),
+    primary:{label:'次の城へ',on:()=>startLvl(lvl+1)},secondary:{label:'この面をやり直す',on:()=>startLvl(lvl)}})}
+function lose(){state='over';const left=soldiers.filter(s=>s.alive).length;Kit.tone(180,.3,'sawtooth',.05);
+  Kit.sheet({title:'弾が尽きました',text:'兵士があと '+left+' 人残っています。',body:Kit.list([['面',lvl+''],['ベスト',Kit.best(ID)+' 面']]),
+    primary:{label:'もう一度',on:()=>startLvl(lvl)},secondary:{label:'第 1 面から',on:start}})}
+function renderAmmo(){$('ammo').innerHTML=(ammo||[]).map((k,i)=>'<i class="'+k+(i<shot?' used':i===shot?' cur':'')+'" aria-label="'+(k==='bomb'?'爆弾':k==='iron'?'鉄球':'石')+'">'+(k==='bomb'?'B':k==='iron'?'Fe':'')+'</i>').join('')}
+/* 引く量から初速 */
+function vel(p){const dx=p.x0-p.x,dy=p.y0-p.y;const L=Math.min(28,Math.hypot(dx,dy));const a=Math.atan2(dy,dx);return{vx:Math.cos(a)*L*3.1,vy:Math.sin(a)*L*3.1,L}}
+/* ---- 描画 ---- */
+function draw(){const w=view.w,h=view.h,U=u();ctx.clearRect(0,0,w,h);
+  const dk=/\d+/.exec(C.card||'');const dark=dk&&+dk[0]<100;
+  const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,dark?'#0e1a33':'#8ec9ff');g.addColorStop(1,dark?'#24344f':'#e4f3ff');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  ctx.fillStyle=dark?'#1e3b26':'#7cc46a';ctx.beginPath();ctx.moveTo(0,GY*U);ctx.quadraticCurveTo(CAT.x*U,(GY-9)*U,22*U,GY*U);ctx.lineTo(w,GY*U);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.fill();
+  ctx.fillStyle=dark?'#163020':'#5ea84f';ctx.fillRect(0,GY*U,w,1.2*U);
+  if(!grid)return;
+  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){const b=grid[c][r];if(!b)continue;const M=MAT[b.m];const x=(x0+c*S)*U,y=(GY-(r+1)*S+b.dy*-S*0-b.dy*0)*U+b.dy*S*U;
+    ctx.fillStyle=b.flash>0?'#fff':M.col;b.flash=Math.max(0,(b.flash||0)-.016);ctx.fillRect(x+.5,y+.5,S*U-1,S*U-1);ctx.strokeStyle=M.edge;ctx.lineWidth=1.2;ctx.strokeRect(x+1,y+1,S*U-2,S*U-2);
+    if(b.hp<MAT[b.m].hp*.6&&b.m!=='glass'){ctx.strokeStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.moveTo(x+S*U*.2,y+S*U*.3);ctx.lineTo(x+S*U*.55,y+S*U*.55);ctx.lineTo(x+S*U*.45,y+S*U*.85);ctx.stroke()}
+    if(b.m==='wood'){ctx.strokeStyle='rgba(0,0,0,.12)';ctx.beginPath();ctx.moveTo(x+2,y+S*U*.5);ctx.lineTo(x+S*U-2,y+S*U*.5);ctx.stroke()}}
+  for(const s of soldiers)if(s.alive){const p=spos(s);const x=p.x*U,y=p.y*U,r=1.25*U;ctx.fillStyle='#f5c9a0';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+    ctx.fillStyle=C.red;ctx.beginPath();ctx.arc(x,y-r*.2,r*1.05,Math.PI,0);ctx.fill();ctx.fillStyle='#1c1c1e';ctx.beginPath();ctx.arc(x-r*.35,y+r*.2,r*.15,0,7);ctx.arc(x+r*.35,y+r*.2,r*.15,0,7);ctx.fill()}
+  for(const d of debris){ctx.globalAlpha=Math.max(0,d.life);ctx.fillStyle=d.m==='man'?C.red:MAT[d.m].edge;ctx.fillRect(d.x*U-1.5,d.y*U-1.5,3,3)}ctx.globalAlpha=1;
+  for(const f of fx){ctx.globalAlpha=Math.max(0,f.life);ctx.fillStyle=C.orange;ctx.beginPath();ctx.arc(f.x*U,f.y*U,Math.min(f.R*S,f.r)*U,0,7);ctx.fill();ctx.fillStyle=C.yellow;ctx.beginPath();ctx.arc(f.x*U,f.y*U,Math.min(f.R*S,f.r)*U*.55,0,7);ctx.fill()}ctx.globalAlpha=1;
+  // 投石機
+  const cx=CAT.x*U,cy=CAT.y*U;ctx.fillStyle='#7a4a24';ctx.fillRect(cx-4*U,cy+4*U,8*U,2*U);ctx.strokeStyle='#7a4a24';ctx.lineWidth=1.6*U;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(cx-3*U,cy+4.5*U);ctx.lineTo(cx,cy);ctx.lineTo(cx+3*U,cy+4.5*U);ctx.stroke();
+  let arm=-.9;if(pull){const v=vel(pull);arm=-.9+v.L/28*1.2}if(state==='fly'&&proj&&proj.t<.25)arm=-2.2;
+  ctx.strokeStyle='#a0632a';ctx.lineWidth=1.1*U;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(Math.PI+arm)*6*U,cy+Math.sin(Math.PI+arm)*6*U);ctx.stroke();
+  const k=state==='aim'&&ammo?ammo[shot]:null;
+  if(k){const bx=cx+Math.cos(Math.PI+arm)*6*U,by=cy+Math.sin(Math.PI+arm)*6*U;ballAt(bx,by,k,U)}
+  if(pull&&state==='aim'){const v=vel(pull);let x=CAT.x,y=CAT.y,vx=v.vx,vy=v.vy;ctx.fillStyle=C.ink;for(let i=0;i<40;i++){const hh=.025;vy+=GRAV*hh;vx+=wind*hh*.6;x+=vx*hh;y+=vy*hh;if(i%3===0&&i<27){ctx.globalAlpha=1-i/30;ctx.beginPath();ctx.arc(x*U,y*U,U*.45,0,7);ctx.fill()}}ctx.globalAlpha=1}
+  if(proj)ballAt(proj.x*U,proj.y*U,proj.k,U,proj.r);
+  if(wind){ctx.strokeStyle=C.ink2;ctx.lineWidth=2;const y=12*U,x=w/2,L=Math.min(14,Math.abs(wind)*1.6)*U*Math.sign(wind);ctx.beginPath();ctx.moveTo(x-L,y);ctx.lineTo(x+L,y);ctx.lineTo(x+L-Math.sign(wind)*U*1.4,y-U*1.2);ctx.moveTo(x+L,y);ctx.lineTo(x+L-Math.sign(wind)*U*1.4,y+U*1.2);ctx.stroke()}}
+function ballAt(x,y,k,U,r=1.25){ctx.fillStyle=k==='bomb'?'#1c1c1e':k==='iron'?C.indigo:'#8e8e93';ctx.beginPath();ctx.arc(x,y,r*U,0,7);ctx.fill();
+  if(k==='bomb'){ctx.strokeStyle=C.orange;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x+r*U*.6,y-r*U*.6);ctx.lineTo(x+r*U*1.1,y-r*U*1.2);ctx.stroke()}}
+/* ---- HUD ---- */
+const L$={};const setT=(id,v)=>{if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+function hud(){setT('sLvl',String(lvl));setT('sAmmo',String(ammo?ammo.length-shot-(state==='fly'?1:0):0));setT('sFoe',String(soldiers?soldiers.filter(s=>s.alive).length:0));
+  setT('chipL',wind?'風 '+(wind>0?'→ ':'← ')+Math.abs(wind).toFixed(1):'風 なし');setT('chipR','ベスト '+Kit.best(ID)+' 面');$('hint').style.opacity=state==='aim'&&shot===0&&lvl===1?1:0}
+function menu(){Kit.sheet({title:'Siege',text:'投石機で城を崩し、赤い兜の兵士を全員倒します。支えを失ったブロックは落ち、2 段以上落ちた兵士は倒れます。',
+  body:Kit.list([['引いて離す','反対向きに投げる（強く引くほど遠くへ）'],['石','木やガラスを割る'],['爆弾 B','当たった所で爆発'],['鉄球 Fe','重く、石も割りやすい'],['ガラス','割れても弾が抜けていく'],['ベスト',Kit.best(ID)+' 面']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state==='menu'||state==='over'||state==='paused')return;const prev=state;state='paused';pull=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['面',lvl+''],['得点',(score||0).toLocaleString()+' 点']])+Kit.soundRow(),
+  primary:{label:'再開',on:()=>{state=prev}},secondary:{label:'この面をやり直す',on:()=>startLvl(lvl)}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+const board=$('board');
+const pt=e=>{const r=board.getBoundingClientRect();return{x:(e.clientX-r.left)/u(),y:(e.clientY-r.top)/u()}};
+board.addEventListener('pointerdown',e=>{e.preventDefault();if(state!=='aim')return;const p=pt(e);pull={x0:p.x,y0:p.y,x:p.x,y:p.y,id:e.pointerId};try{board.setPointerCapture(e.pointerId)}catch(_){}});
+board.addEventListener('pointermove',e=>{if(!pull||pull.id!==e.pointerId)return;const p=pt(e);pull.x=p.x;pull.y=p.y});
+board.addEventListener('pointerup',e=>{if(!pull||pull.id!==e.pointerId)return;const v=vel(pull);pull=null;if(state==='aim'&&v.L>3&&v.vx>0)launch(v.vx,v.vy)});
+board.addEventListener('pointercancel',()=>{pull=null});board.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==='Escape')pause()});
+let last=performance.now();
+function frame(now){const dt=Math.min(.04,(now-last)/1000||0);last=now;if(state==='aim'||state==='fly')step(dt);draw();hud();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);menu();
+window.__siege={start,startLvl,launch,
+  end(){if(state!=='over'){state='over';lose()}},
+  auto(i){if(state!=='aim'||i%30)return;const al=soldiers.filter(s=>s.alive);if(!al.length)return;const s=al[i%al.length],p=spos(s);
+    /* 目標へ届く角度を総当たりで探す */
+    let best=null;for(let a=-1.3;a<-.05;a+=.03)for(let L=8;L<=28;L+=1){let x=CAT.x,y=CAT.y,vx=Math.cos(a)*L*3.1,vy=Math.sin(a)*L*3.1,hit=false;for(let k=0;k<300;k++){const hh=.01;vy+=GRAV*hh;vx+=wind*hh*.6;x+=vx*hh;y+=vy*hh;
+      const c=cellAt(x,y);if(Math.hypot(x-p.x,y-p.y)<2){hit=true;break}if(c&&c.b||y>GY)break}if(hit&&(!best||L<best.L))best={a,L}}
+    if(best)launch(Math.cos(best.a)*best.L*3.1,Math.sin(best.a)*best.L*3.1);else launch(60,-50)},
+  get s(){return{state,lvl,shot,ammo:ammo&&ammo.length,left:soldiers?soldiers.filter(s=>s.alive).length:0,score}}};
+}
+</script>
+</body>
+</html>

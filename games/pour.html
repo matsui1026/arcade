@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Pour</title>
+<meta name="claude:search" content="Pour はスマートフォン向けの色分けパズル。試験管に混ざって入った色水を、同じ色どうし 1 本ずつにそろえる。注げるのは、注ぎ先が空か一番上が同じ色で、空きがあるときだけ。面が進むと色の数が増える。どの面も解けることを確かめてから出題し、詰まったときはヒントで次の一手を示す。取り消しとやり直しは何度でもできる。進んだ面は保存され、続きから遊べる。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: トクトクと注いで、色がそろう気持ちよさ。
+IDEA: 空の試験管をどう使うか、先を読んで並べ替える。
+PICTURE: 透明なガラス管に鮮やかな色水。
+COLOUR and TYPE: apple.css のシステムカラーを色水に使う。
+LAYOUT: 戻る → 大見出し → 成績行（面/手数/ベスト）→ 試験管 → 取り消し・ヒント・やり直し。
+*/
+.tools2{display:flex;gap:10px;justify-content:center;margin:12px 0 4px}.tools2 button{flex:1;max-width:130px;height:44px;border-radius:12px;border:0;background:var(--fill,rgba(120,120,128,.16));color:var(--label,inherit);font:600 15px -apple-system,system-ui}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">色分けパズル</div><h1>Pour</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sLv">1</b><span>面</span></div><div class="stat"><b id="sMv">0</b><span>手数</span></div><div class="stat"><b id="sBest">0</b><span>ベスト 面</span></div></div>
+  <div class="board" id="board" aria-label="色水の入った試験管が並ぶ。試験管を押して選び、別の試験管を押して注ぐ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint">試験管を押して選び、注ぎたい試験管を押します。上の色が同じか空のときだけ注げます</div>
+  </div>
+  <div class="tools2"><button id="bUndo">取り消し</button><button id="bHint">ヒント</button><button id="bReset">やり直し</button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='pour';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const last$={};const setT=(id,v)=>{v=String(v);if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+const rr=(x,y,w,h,r)=>{ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h)};
+const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
+let state='menu',level=1,tubes=[],cap=4,sel=-1,hist=[],moves=0,hints=0,fx=[],clearT=0,hintMv=null,bestAt=0,solvedRun=0,lifted=[];
+const COLS=['#ff3b30','#ff9500','#ffcc00','#34c759','#00c7be','#007aff','#5856d6','#af52de','#ff2d55','#a2845e','#32ade6','#8e8e93'];
+const LVK='arcade-pour-lv';
+const getLv=()=>{const v=parseInt(localStorage.getItem(LVK)||'1',10);return v>0?v:1};
+const setLv=v=>{try{localStorage.setItem(LVK,String(v))}catch(e){}};
+function canPour(T,i,j){if(i===j)return false;const a=T[i],b=T[j];if(!a.length||b.length>=cap)return false;const c=a[a.length-1];return !b.length||b[b.length-1]===c}
+function pourN(T,i,j){const a=T[i],b=T[j];const c=a[a.length-1];let n=0;while(a.length&&a[a.length-1]===c&&b.length<cap){b.push(a.pop());n++}return n}
+const done=T=>T.every(t=>!t.length||(t.length===cap&&t.every(x=>x===t[0])));
+const key=T=>T.map(t=>t.join('')).sort().join('|');
+function solve(T0,limit=60000){const seen=new Set();let nodes=0;const path=[];
+  function dfs(T){if(done(T))return true;if(++nodes>limit)return false;const k=key(T);if(seen.has(k))return false;seen.add(k);
+    const mv=[];for(let i=0;i<T.length;i++){const a=T[i];if(!a.length)continue;const c=a[a.length-1];let run=0;for(let q=a.length-1;q>=0&&a[q]===c;q--)run++;
+      if(run===cap)continue;for(let j=0;j<T.length;j++){if(!canPour(T,i,j))continue;const b=T[j];if(!b.length&&run===a.length)continue;
+        const fits=cap-b.length;mv.push({i,j,sc:(b.length?2:0)+(fits>=run?1:0)})}}
+    mv.sort((x,y)=>y.sc-x.sc);let emptyTried=false;
+    for(const m of mv){if(!T[m.j].length){if(emptyTried)continue;emptyTried=true}const N=T.map(t=>t.slice());pourN(N,m.i,m.j);path.push([m.i,m.j]);if(dfs(N))return true;path.pop()}return false}
+  return dfs(T0.map(t=>t.slice()))?path.slice():null}
+function gen(lv){const nc=Math.min(10,3+Math.floor((lv-1)/2)),ne=lv>=12&&lv%3===0?1:2;const nc2=ne===1?Math.min(nc,7):nc;
+  for(let tries=0;tries<40;tries++){const bag=[];for(let c=0;c<nc2;c++)for(let k=0;k<cap;k++)bag.push(c);
+    for(let i=bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}
+    const T=[];for(let c=0;c<nc2;c++)T.push(bag.slice(c*cap,c*cap+cap));for(let e=0;e<ne;e++)T.push([]);
+    if(done(T))continue;if(T.some(t=>t.length===cap&&t.every(x=>x===t[0])))continue;if(solve(T,40000))return T}
+  const T=[];for(let c=0;c<nc;c++)T.push([]);for(let e=0;e<2;e++)T.push([]);let k=0;for(let r=0;r<cap;r++)for(let c=0;c<nc;c++)T[(c+r)%nc].push(c);return T}
+function setup(){tubes=gen(level);sel=-1;hist=[];moves=0;hints=0;hintMv=null;clearT=0;fx=[];lifted=tubes.map(()=>0);Kit.toast('第 '+level+' 面：'+tubes.filter(t=>t.length).length+' 色')}
+function start(){Kit.hideSheet();level=getLv();solvedRun=0;bestAt=Kit.best(ID);setup();state='play';hud()}
+function geo(){const w=view.w,h=view.h,n=tubes.length;const rows=n>6?2:1,per=Math.ceil(n/rows);const tw=Math.min(52,w/(per*1.55)),th=Math.min(tw*3.6,(h-60)/rows*.72);const gap=(w-per*tw)/(per+1);
+  const R=[];for(let i=0;i<n;i++){const r=Math.floor(i/per),c=i%per;const cnt=r===rows-1?n-per*(rows-1):per;const g2=(w-cnt*tw)/(cnt+1);const x=g2+c*(tw+g2);const y=rows===1?h*.5-th/2+10:(r===0?h*.27-th/2+12:h*.72-th/2+8);R.push({x,y,w:tw,h:th})}return R}
+function tap(i){if(state!=='play'||clearT>0)return;hintMv=null;
+  if(sel<0){if(!tubes[i].length){Kit.tone(220,.05,'sine',.03);return}sel=i;Kit.tone(660,.04,'sine',.04);return}
+  if(sel===i){sel=-1;return}
+  if(canPour(tubes,sel,i)){hist.push(tubes.map(t=>t.slice()));const c=tubes[sel][tubes[sel].length-1];const n=pourN(tubes,sel,i);moves++;fx.push({a:sel,b:i,c,t:0});
+    for(let q=0;q<n;q++)Kit.tone(520+q*90+tubes[i].length*40,.06,'sine',.05);Kit.buzz(6);
+    if(tubes[i].length===cap&&tubes[i].every(x=>x===tubes[i][0]))Kit.chord([880,1320],.08,'triangle',.05);
+    sel=-1;if(done(tubes))win()}else{if(tubes[i].length){sel=i;Kit.tone(660,.04,'sine',.04)}else{Kit.tone(200,.08,'square',.03);sel=-1}}}
+function win(){clearT=1.2;solvedRun++;Kit.best(ID,level);Kit.chord([523,659,784,1046],.12,'sine',.07);Kit.toast('クリア：'+moves+' 手');setLv(level+1)}
+function step(dt){for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.35);for(let i=0;i<lifted.length;i++){const tg=i===sel?1:0;lifted[i]+=(tg-lifted[i])*Math.min(1,dt*14)}
+  if(clearT>0){clearT-=dt;if(clearT<=0){level++;setup()}}}
+function undo(){if(state!=='play'||!hist.length||clearT>0)return;tubes=hist.pop();moves=Math.max(0,moves-1);sel=-1;hintMv=null;Kit.tone(440,.05,'sine',.04)}
+function hint(){if(state!=='play'||clearT>0)return;const p=solve(tubes,120000);if(!p){Kit.toast('この形からは解けません。取り消しかやり直しを');return}hints++;hintMv=p[0];sel=-1;Kit.toast('光っている 2 本を順に押します')}
+function reset(){if(state!=='play'||clearT>0||!hist.length)return;tubes=hist[0];hist=[];moves=0;sel=-1;hintMv=null;Kit.toast('最初に戻しました')}
+function over(){state='over';hud();const b=Kit.best(ID);
+  Kit.sheet({title:'ここまでの記録',text:'次は第 '+getLv()+' 面から続けられます。',body:Kit.list([['今回クリア',solvedRun+' 面'],['ベスト',b+' 面'],['次の面','第 '+getLv()+' 面']]),primary:{label:'続きから',on:start},secondary:{label:'第 1 面から',on:()=>{setLv(1);start()}}})}
+function draw(){const w=view.w,h=view.h;ctx.clearRect(0,0,w,h);if(!tubes.length)return;const R=geo();
+  for(let i=0;i<tubes.length;i++){const r=R[i];const ly=-lifted[i]*16;const x=r.x,y=r.y+ly,tw=r.w,th=r.h;const seg=(th-tw*.35)/cap;
+    const hl=hintMv&&(hintMv[0]===i||hintMv[1]===i);
+    ctx.save();ctx.beginPath();const rad=tw/2;ctx.moveTo(x,y);ctx.lineTo(x,y+th-rad);ctx.arc(x+rad,y+th-rad,rad,Math.PI,0,true);ctx.lineTo(x+tw,y);ctx.closePath();
+    ctx.save();ctx.clip();const t=tubes[i];for(let k=0;k<t.length;k++){ctx.fillStyle=COLS[t[k]];const yy=y+th-(k+1)*seg-tw*.35+ (k===0?0:0);ctx.fillRect(x,k===0?yy:yy,tw,k===0?seg+tw*.35+2:seg+.5)}
+    ctx.fillStyle='rgba(255,255,255,.22)';ctx.fillRect(x+tw*.18,y+6,tw*.13,th-tw*.7);ctx.restore();
+    ctx.lineWidth=hl?3.5:2.2;ctx.strokeStyle=hl?C.blue||'#0a84ff':i===sel?(C.label||'#888'):'rgba(140,140,150,.75)';ctx.stroke();
+    ctx.fillStyle='rgba(140,140,150,.75)';rr(x-4,y-3,tw+8,6,3);ctx.fill();
+    if(t.length===cap&&t.every(q=>q===t[0])){ctx.fillStyle=C.green||'#30d158';ctx.font='700 14px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText('✓',x+tw/2,y-10)}
+    if(hl){ctx.fillStyle=C.blue||'#0a84ff';ctx.font='800 13px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(hintMv[0]===i?'1':'2',x+tw/2,y+th+18)}ctx.restore()}
+  for(const f of fx){const a=R[f.a],b=R[f.b];const p=f.t/.35;ctx.strokeStyle=COLS[f.c];ctx.lineWidth=5;ctx.globalAlpha=1-p;ctx.beginPath();ctx.moveTo(a.x+a.w/2,a.y-16);ctx.quadraticCurveTo((a.x+b.x)/2+a.w/2,Math.min(a.y,b.y)-60,b.x+b.w/2,b.y-4);ctx.stroke();ctx.globalAlpha=1}
+  if(clearT>0){ctx.fillStyle=C.green||'#30d158';ctx.font='800 28px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText('クリア',w/2,34)}}
+function hud(){setT('sLv',String(level));setT('sMv',String(moves));setT('sBest',String(Math.max(Kit.best(ID),0)));setT('chipL',tubes.filter(t=>t.length).length+' 色');setT('chipR','ヒント '+hints+' 回');$('hint').style.opacity=state==='play'&&level===1&&moves===0?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Pour',text:'色水を注ぎ分けて、1 本の試験管に 1 色ずつそろえます。',
+  body:Kit.list([['注ぎ方','試験管を押して選び、注ぎ先を押す'],['注げるとき','注ぎ先が空か、一番上が同じ色で空きがある'],['取り消し','何度でも 1 手ずつ戻せる'],['ヒント','次の一手を光らせる'],['続きから','第 '+getLv()+' 面'],['ベスト',Kit.best(ID)+' 面']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';Kit.sheet({title:'一時停止中',text:'第 '+level+' 面、'+moves+' 手目です。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'ここでやめる',on:over}})}
+$('board').addEventListener('pointerdown',e=>{if(state!=='play')return;const b=$('board').getBoundingClientRect();const px=e.clientX-b.left,py=e.clientY-b.top;const R=geo();
+  for(let i=0;i<R.length;i++){const r=R[i];if(px>r.x-10&&px<r.x+r.w+10&&py>r.y-30&&py<r.y+r.h+20){tap(i);return}}sel=-1});
+$('bUndo').addEventListener('click',undo);$('bHint').addEventListener('click',hint);$('bReset').addEventListener('click',reset);
+let plan=null;
+const T={start,end(){if(state!=='over')over()},tick(n=1){for(let i=0;i<n;i++)if(state==='play')step(1/60);if(view.w)draw();hud()},
+  auto(f){if(state!=='play'||clearT>0||f%6)return;if(!plan||!plan.length){plan=solve(tubes,120000)||[]}const m=plan.shift();if(!m)return;sel=-1;tap(m[0]);tap(m[1])},get s(){return{state,level,moves,solvedRun}}};
+
+let lastT=performance.now();
+function frame(now){const dt=Math.min(.033,(now-lastT)/1000||0);lastT=now;if(state==='play')step(dt);if(view.w&&view.h)draw();hud();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);menu();
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+addEventListener('keydown',e=>{if((e.key==='p'||e.key==='Escape')&&!Kit.sheetOpen())pause()});
+window.__pour=T;
+}
+</script>
+</body>
+</html>

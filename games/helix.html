@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Helix</title>
+<meta name="claude:search" content="Helix はスマートフォン向けの落下アクション。弾み続けるボールの下で、指を左右になぞって塔を回し、円盤のすき間からボールを下へ落としていく。赤い部分に当たると終わり。弾まずに 3 段続けて落ちると、ボールが燃えて次の段を赤ごと砕ける。一番下まで落ちると次の塔へ。進むほど赤が増え、円盤が動きはじめる。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: ぽよん、ぽよん、すとん。連続で落ちたときの爽快感。
+IDEA: ボールは止まらない。塔を回して、落ちる道をつくる。
+PICTURE: 淡いパステルの塔、白い柱、黄色いボール、赤い危険地帯。
+COLOUR and TYPE: apple.css のシステムカラー。塔ごとに色が変わる。
+LAYOUT: 戻る → 大見出し → 成績行（点/塔/ベスト）→ 塔。
+*/
+
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">らせん落下</div><h1>Helix</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sSc">0</b><span>点</span></div><div class="stat"><b id="sLv">1</b><span>塔</span></div><div class="stat"><b id="sBest">0</b><span>ベスト</span></div></div>
+  <div class="board" id="board" aria-label="回る塔。左右になぞると塔が回る">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint">左右になぞって塔を回し、すき間から落とします。赤い段に当てないように</div>
+  </div>
+  
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='helix';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const last$={};const setT=(id,v)=>{v=String(v);if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+const rr=(x,y,w,h,r)=>{ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h)};
+const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
+let state='menu',score=0,tower=1,levels=[],theta=0,by=0,vy=0,streak=0,fire=false,passed=0,fx=[],pops=[],bestAt=0,clearT=0,dragX=null,camY=0,squash=0,deadT=0,keyDir=0;
+const N=12,TAU=Math.PI*2,FRONT=Math.PI/2;
+const PAL=[['#ffd1dc','#ff7aa2'],['#c8f7dc','#34c759'],['#d6e4ff','#5e5ce6'],['#fff1c1','#ff9f0a'],['#e6d6ff','#bf5af2'],['#c9f3f7','#30b0c7']];
+function geo(){const w=view.w,h=view.h;const R=Math.min(w*.4,h*.32);return{cx:w/2,R,k:.36,gap:Math.max(90,h*.19),thick:12,by0:h*.38}}
+function build(){const g=geo();levels=[];const n=12+Math.min(18,tower*2);const pr=Math.min(.42,.1+tower*.035);
+  for(let i=0;i<n;i++){const s=[];const gapAt=Math.floor(Math.random()*N);const gw=i===0?2:1+(Math.random()<.5?1:0);
+    for(let j=0;j<N;j++){let t=0;const dj=(j-gapAt+N)%N;if(dj<gw)t=1;else if(i>0&&Math.random()<pr&&dj!==gw&&dj!==N-1)t=2;s.push(t)}
+    if(i===0)for(let j=0;j<N;j++)if(s[j]===2)s[j]=0;
+    const mv=tower>=3&&i>2&&Math.random()<Math.min(.4,tower*.05)?rnd(.6,1.2)*(Math.random()<.5?1:-1):0;
+    levels.push({y:(i+1)*g.gap,s,rot:Math.random()*TAU,mv,gone:0})}
+  levels.push({y:(n+1)*g.gap,s:Array(N).fill(3),rot:0,mv:0,finish:1})}
+function start(){Kit.hideSheet();score=0;tower=1;passed=0;fx=[];pops=[];bestAt=Kit.best(ID);begin();state='play';hud()}
+function begin(){build();theta=0;by=geo().gap*.4;vy=0;streak=0;fire=false;clearT=0;camY=0;deadT=0}
+function slot(L){/* ボールの真下に来ている区画 */const a=((FRONT-theta-L.rot)%TAU+TAU)%TAU;return Math.floor(a/TAU*N)%N}
+function step(dt){const g=geo();if(deadT){deadT+=dt;if(deadT>.7)over();return}
+  if(keyDir)theta+=keyDir*3.2*dt;
+  for(const L of levels)if(L.mv)L.rot+=L.mv*dt;
+  if(clearT){clearT+=dt;if(clearT>1.2){tower++;begin();Kit.toast('塔 '+tower)}stepFx(dt);return}
+  const G=g.gap*13,J=Math.sqrt(2*G*g.gap*.62);vy+=G*dt;const ny=by+vy*dt;if(squash>0)squash-=dt;
+  for(const L of levels){if(L.gone)continue;if(by<=L.y-8&&ny>=L.y-8&&vy>0){const t=L.finish?3:L.s[slot(L)];
+      if(t===1){passLevel(L);continue}
+      if(L.finish){clearT=.001;score+=50*tower;Kit.chord([523,659,784,1046,1318],.09,'triangle',.06);Kit.buzz(20);by=L.y-8;vy=-J*.6;pops.push({y:L.y,t:0,txt:'クリア +'+50*tower});return}
+      if(fire){smash(L);continue}
+      if(t===2){deadT=.001;Kit.tone(160,.5,'sawtooth',.07);Kit.buzz([40,40,80]);by=L.y-8;return}
+      by=L.y-8;vy=-J;squash=.1;streak=0;fire=false;Kit.tone(300,.05,'sine',.05);
+      for(let i=0;i<5;i++)fx.push({x:g.cx+rnd(-8,8),y:L.y,vx:rnd(-60,60),vy:rnd(-80,-20),t:0,c:'#ffd60a'});return}}
+  by=ny;camY+=(by-g.by0-camY)*Math.min(1,dt*8);stepFx(dt)}
+function passLevel(L){L.gone=1;streak++;passed++;const pts=streak*(1+Math.floor(tower/3));score+=pts;pops.push({y:L.y,t:0,txt:'+'+pts});Kit.tone(500+streak*70,.06,'triangle',.05);if(streak>=3&&!fire){fire=true;Kit.chord([880,1175],.06,'sawtooth',.04)}}
+function smash(L){const g=geo();L.gone=1;passed++;score+=2*tower;fire=false;streak=0;Kit.tone(120,.2,'square',.07);Kit.buzz(25);vy=-Math.sqrt(2*g.gap*13*g.gap*.62)*.5;
+  for(let i=0;i<24;i++){const a=rnd(0,TAU);fx.push({x:g.cx+Math.cos(a)*rnd(10,g.R),y:L.y+Math.sin(a)*g.R*g.k*.5,vx:Math.cos(a)*rnd(80,260),vy:rnd(-220,40),t:0,c:PAL[(tower-1)%PAL.length][1]})}pops.push({y:L.y,t:0,txt:'粉砕'})}
+function stepFx(dt){for(const f of fx){f.vy+=700*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.t+=dt}fx=fx.filter(f=>f.t<.8);for(const p of pops)p.t+=dt;pops=pops.filter(p=>p.t<.8)}
+function over(){state='over';Kit.best(ID,score);const isNew=score>bestAt;hud();Kit.chord(isNew?[523,659,784,1046]:[392,330,262],.14,'sine',.07);
+  Kit.sheet({title:isNew&&score?'新記録':'赤い段に当たりました',text:'塔 '+tower+' で '+score+' 点',body:Kit.list([['点',score+' 点',isNew&&score>0],['ベスト',Kit.best(ID)+' 点'],['塔',tower+' 本目'],['くぐった段',passed+' 段']]),primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})}
+function disk(L,cy,col,dark){const g=geo();const st=TAU/N;
+  for(const back of [true,false]){for(let j=0;j<N;j++){const t=L.s[j];if(t===1)continue;const a0=L.rot+theta+j*st,a1=a0+st;const mid=(a0+a1)/2;const front=Math.sin(mid)>0;if(front===back)continue;
+    const c=t===2?'#ff3b30':t===3?'#8e8e93':col;
+    if(front){ctx.fillStyle=t===2?'#c1121f':t===3?'#636366':dark;ctx.beginPath();ctx.ellipse(g.cx,cy+g.thick,g.R,g.R*g.k,0,a0,a1);ctx.ellipse(g.cx,cy,g.R,g.R*g.k,0,a1,a0,true);ctx.closePath();ctx.fill()}
+    ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(g.cx,cy);ctx.ellipse(g.cx,cy,g.R,g.R*g.k,0,a0,a1);ctx.closePath();ctx.fill()}}}
+function draw(){const w=view.w,h=view.h,g=geo();const [c1,c2]=PAL[(tower-1)%PAL.length];
+  const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,c1);bg.addColorStop(1,'#ffffff');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+  const oy=-camY;ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(g.cx-g.R*.17,0,g.R*.34,h);ctx.fillStyle='rgba(0,0,0,.05)';ctx.fillRect(g.cx+g.R*.08,0,g.R*.09,h);
+  const vis=levels.filter(L=>!L.gone&&L.y+oy>-60&&L.y+oy<h+60);
+  const ballDrawn={v:false};const ballY=by+oy;
+  /* 上の段ほど手前：下の段から描き、ボールはその上の段の直前に描く */
+  const sorted=[...vis].sort((a,b)=>b.y-a.y);
+  for(const L of sorted){const cy=L.y+oy;if(!ballDrawn.v&&L.y<by+1){ball(ballY);ballDrawn.v=true}disk(L,cy,c2,shade(c2))}
+  if(!ballDrawn.v)ball(ballY);
+  for(const f of fx){ctx.globalAlpha=Math.max(0,1-f.t/.8);ctx.fillStyle=f.c;ctx.fillRect(f.x-3,f.y+oy-3,6,6)}ctx.globalAlpha=1;
+  ctx.textAlign='center';for(const p of pops){ctx.globalAlpha=1-p.t/.8;ctx.fillStyle='#1c1c1e';ctx.font='800 18px -apple-system,system-ui';ctx.fillText(p.txt,g.cx+g.R*.7,p.y+oy-p.t*30)}ctx.globalAlpha=1;
+  const tot=levels.length-1,pr=clamp(levels.filter(L=>L.gone).length/tot,0,1);ctx.fillStyle='rgba(0,0,0,.1)';rr(w*.25,h-14,w*.5,5,3);ctx.fill();ctx.fillStyle=c2;rr(w*.25,h-14,w*.5*pr,5,3);ctx.fill()}
+function shade(hex){const n=parseInt(hex.slice(1),16);const f=v=>Math.round(v*.72);return 'rgb('+f(n>>16)+','+f(n>>8&255)+','+f(n&255)+')'}
+function ball(y){const g=geo();const x=g.cx,yy=y+g.R*g.k*.9-10;const s=squash>0?1.3:1;if(fire){ctx.fillStyle='rgba(255,69,58,.35)';ctx.beginPath();ctx.arc(x,yy-8,16,0,TAU);ctx.fill()}
+  ctx.fillStyle='rgba(0,0,0,.12)';ctx.beginPath();ctx.ellipse(x,yy+10,9,3,0,0,TAU);ctx.fill();
+  ctx.save();ctx.translate(x,yy);ctx.scale(s,1/s);ctx.fillStyle=fire?'#ff453a':deadT?'#8e8e93':'#ffcc00';ctx.beginPath();ctx.arc(0,0,10,0,TAU);ctx.fill();ctx.fillStyle='rgba(255,255,255,.6)';ctx.beginPath();ctx.arc(-3,-3,3,0,TAU);ctx.fill();ctx.restore()}
+function hud(){setT('sSc',String(score));setT('sLv',String(tower));setT('sBest',String(Math.max(Kit.best(ID),score)));setT('chipL',fire?'🔥 粉砕モード':streak>1?streak+' 段連続':'塔 '+tower);setT('chipR','残り '+Math.max(0,levels.filter(L=>!L.gone&&!L.finish).length)+' 段');$('hint').style.opacity=state==='play'&&tower===1&&passed<2?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Helix',text:'塔を回して、ボールをすき間から下へ落としていきます。',
+  body:Kit.list([['回す','画面を左右になぞる（左右キーでも）'],['赤い部分','当たると終わり'],['粉砕','弾まずに 3 段続けて落ちると、次の段を赤ごと砕ける'],['点','続けて落ちるほど増える'],['塔','一番下まで落ちると次の塔。円盤が動きはじめる'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';dragX=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['点',score+' 点'],['塔',tower+' 本目']])+Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+const board=$('board');
+board.addEventListener('pointerdown',e=>{e.preventDefault();board.setPointerCapture&&board.setPointerCapture(e.pointerId);dragX=e.clientX});
+board.addEventListener('pointermove',e=>{if(dragX===null||state!=='play')return;const g=geo();theta+=(e.clientX-dragX)/(g.R*1.1)*1.6;dragX=e.clientX});
+const up=()=>{dragX=null};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
+const keys={};addEventListener('keydown',e=>{keys[e.key]=1;keyDir=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0)});addEventListener('keyup',e=>{keys[e.key]=0;keyDir=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0)});
+const T={start,end(){if(state!=='over')over()},tick(n=1){for(let i=0;i<n;i++)if(state==='play')step(1/60);if(view.w)draw();hud()},
+  auto(f){if(state!=='play'||clearT||deadT)return;const L=levels.find(L=>!L.gone&&L.y>by);if(!L||L.finish)return;const st=TAU/N;let bj=-1;for(let j=0;j<N;j++)if(L.s[j]===1){bj=j;break}if(bj<0)return;
+    const want=FRONT-L.rot-(bj+.5)*st;let d=((want-theta)%TAU+TAU)%TAU;if(d>Math.PI)d-=TAU;theta+=clamp(d,-.12,.12)},get s(){return{state,score,tower,passed}}};
+
+let lastT=performance.now();
+function frame(now){const dt=Math.min(.033,(now-lastT)/1000||0);lastT=now;if(state==='play')step(dt);if(view.w&&view.h)draw();hud();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);menu();
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+addEventListener('keydown',e=>{if((e.key==='p'||e.key==='Escape')&&!Kit.sheetOpen())pause()});
+window.__helix=T;
+}
+</script>
+</body>
+</html>

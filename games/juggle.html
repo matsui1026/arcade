@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Juggle</title>
+<meta name="claude:search" content="Juggle はスマートフォン向けのリフティング。落ちてくるボールをたたいて蹴り上げ、地面に落とさずに何回続けられるかを競う。ボールの左側をたたくと右へ、右側をたたくと左へ飛ぶ。回数が増えるとボールは小さく速くなり、横風も吹く。ときどき出るコインに当てると 5 回分の加点。みんなで遊ぶ（スコア勝負）にも対応。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 校庭の昼休み。ポン、ポンと続く音。
+IDEA: 当てる場所で飛ぶ向きが変わる。真下をたたけば真上へ。
+PICTURE: 空と芝生、白黒のボール、落ちる位置の影、ときどき光るコイン。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。コインは黄。
+LAYOUT: 戻る → 大見出し → 成績行（回数/ベスト/風）→ 空と地面 → ヒント。
+*/
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">リフティング</div><h1>Juggle</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sN">0</b><span>回</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+    <div class="stat"><b id="sWind">なし</b><span>風</span></div>
+  </div>
+  <div class="board" id="board" aria-label="リフティング。ボールをたたくと蹴り上がる">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">ボールをたたく</div><div class="chip" id="chipR">コイン +5</div></div>
+    <div class="hint" id="hint">ボールの少し下をたたくと真上へ。左をたたくと右へ飛ぶ</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='juggle',W=10,H=14,GROUND=12.6;
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+let state='menu',n=0,ball,coin=null,wind=0,windT=0,cool=0,fx=[],tPlay=0,last,shake=0;
+function start(){Kit.hideSheet();n=0;tPlay=0;wind=0;windT=6;coin=null;fx=[];ball={x:5,y:4,vx:0,vy:0,r:.8,a:0,va:0};state='play';hud()}
+const R=()=>Math.max(.5,.8-n*.004),G=()=>16+Math.min(12,n*.12);
+function kick(px,py){if(state!=='play'||cool>0)return;const b=ball;const d=Math.hypot(px-b.x,py-b.y);if(d>b.r*1.9)return false;
+  cool=.12;const off=Math.max(-1,Math.min(1,(b.x-px)/b.r));const up=py>b.y-b.r*.3;
+  b.vy=-(10.5+Math.random()*1.5+Math.min(4,n*.03))*(up?1:.55);b.vx=b.vx*.3+off*4.2;b.va=-off*8;
+  n++;Kit.tone(260+Math.min(500,n*6),.07,'triangle',.08);Kit.buzz(8);fx.push({x:b.x,y:b.y+b.r*.8,k:0,t:'ring'});
+  if(n%10===0){fx.push({x:b.x,y:b.y-1.2,k:0,t:'txt',s:n+' 回'});Kit.chord([784,988],.06,'triangle',.05)}
+  if(!coin&&n>=8&&Math.random()<.22){coin={x:1.5+Math.random()*7,y:2+Math.random()*5,k:0}}
+  if(n>=20&&windT<=0){wind=(Math.random()<.5?-1:1)*(1+Math.random()*Math.min(3,n*.03));windT=4+Math.random()*4}
+  hud();return true}
+function step(dt){tPlay+=dt;cool=Math.max(0,cool-dt);const b=ball;b.r+=(R()-b.r)*dt*2;
+  windT-=dt;if(windT<=0&&wind){wind*=.97;if(Math.abs(wind)<.05){wind=0;windT=3+Math.random()*4}}
+  b.vy+=G()*dt;b.vx+=wind*dt;b.vx*=1-dt*.15;b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=b.va*dt;b.va*=1-dt*.5;
+  if(b.x<b.r){b.x=b.r;b.vx=Math.abs(b.vx)*.7;Kit.tone(180,.04,'square',.03)}if(b.x>W-b.r){b.x=W-b.r;b.vx=-Math.abs(b.vx)*.7;Kit.tone(180,.04,'square',.03)}
+  if(coin){coin.k+=dt;if(Math.hypot(b.x-coin.x,b.y-coin.y)<b.r+.45){n+=5;fx.push({x:coin.x,y:coin.y,k:0,t:'txt',s:'+5'});coin=null;Kit.chord([1319,1760],.06,'triangle',.07);hud()}else if(coin.k>7)coin=null}
+  if(b.y+b.r>=GROUND){b.y=GROUND-b.r;over()}
+  for(const f of fx)f.k+=dt;fx=fx.filter(f=>f.k<.8);
+  if(window.Net&&Net.on)Net.score(n)}
+function over(){state='over';shake=.3;Kit.tone(110,.3,'sawtooth',.07);Kit.buzz(40);hud();
+  if(window.Net&&Net.on&&Net.info&&Net.info.me>=0){Net.score(n,true);Net.waitRank();return}
+  const nb=Kit.best(ID,n);setTimeout(()=>Kit.sheet({title:nb?'ベスト更新':'ボールが落ちました',text:n+' 回続きました。',body:Kit.list([['回数',n+' 回',nb],['ベスト',Kit.best(ID)+' 回'],['時間',tPlay.toFixed(1)+' 秒']]),primary:{label:'もう一度',on:start}}),500)}
+/* ---- 入力 ---- */
+const board=$('board');let sc=1,ox=0,oy=0;
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();const r=board.getBoundingClientRect();const x=(e.clientX-r.left-ox)/sc,y=(e.clientY-r.top-oy)/sc;if(!kick(x,y)){fx.push({x,y,k:.4,t:'miss'})}});
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key===' '||e.key==='ArrowUp'){e.preventDefault();kick(ball.x,ball.y+ball.r*.5)}if(e.key==='ArrowLeft')kick(ball.x+ball.r*.6,ball.y+ball.r*.4);if(e.key==='ArrowRight')kick(ball.x-ball.r*.6,ball.y+ball.r*.4);if(e.key==='p'||e.key==='Escape')pause()});
+/* ---- 描画 ---- */
+function draw(){const w=view.w,h=view.h;ctx.clearRect(0,0,w,h);const dk=/\d+/.exec(C.card||'');const dark=dk&&+dk[0]<100;
+  sc=Math.min(w/W,h/H);ox=(w-W*sc)/2;oy=h-H*sc;if(shake>0){shake-=1/60;ox+=(Math.random()-.5)*6;oy+=(Math.random()-.5)*6}const X=x=>ox+x*sc,Y=y=>oy+y*sc;
+  const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,dark?'#0b1830':'#8fd0ff');g.addColorStop(1,dark?'#1b2b44':'#e6f5ff');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  /* 雲 */
+  ctx.fillStyle=dark?'rgba(255,255,255,.06)':'rgba(255,255,255,.8)';const tt=performance.now()/1000;for(let i=0;i<3;i++){const cx=((i*3.7+tt*(.15+i*.05)+wind*0)%13)-1.5,cy=1.5+i*2.3;ctx.beginPath();ctx.arc(X(cx),Y(cy),.7*sc,0,7);ctx.arc(X(cx+.8),Y(cy-.3),.9*sc,0,7);ctx.arc(X(cx+1.7),Y(cy),.6*sc,0,7);ctx.fill()}
+  /* 地面 */
+  ctx.fillStyle=dark?'#1f4a28':'#5cbf5a';ctx.fillRect(0,Y(GROUND),w,h-Y(GROUND));ctx.fillStyle=dark?'#245530':'#6dcc69';for(let i=0;i<12;i+=2)ctx.fillRect(X(i),Y(GROUND),sc,h-Y(GROUND));
+  if(!ball)return;const b=ball;
+  /* 影 */
+  const hgt=Math.max(0,GROUND-b.y);ctx.fillStyle='rgba(0,0,0,'+Math.max(.06,.3-hgt*.02)+')';ctx.beginPath();ctx.ellipse(X(b.x),Y(GROUND)+3,b.r*sc*(1.1-Math.min(.6,hgt*.05)),b.r*sc*.25,0,0,7);ctx.fill();
+  /* コイン */
+  if(coin){const s=Math.abs(Math.cos(coin.k*4));ctx.globalAlpha=coin.k>5?(Math.sin(coin.k*20)>0?1:.3):1;ctx.fillStyle=C.yellow;ctx.beginPath();ctx.ellipse(X(coin.x),Y(coin.y),.45*sc*Math.max(.2,s),.45*sc,0,0,7);ctx.fill();ctx.strokeStyle=C.orange;ctx.lineWidth=2;ctx.stroke();ctx.globalAlpha=1}
+  /* ボール */
+  if(b.y<-b.r){ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.roundRect(X(b.x)-26,6,52,22,11);ctx.fill();ctx.fillStyle='#fff';ctx.font='600 12px -apple-system,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('▲',X(b.x),17)}
+  ctx.save();ctx.translate(X(b.x),Y(b.y));ctx.rotate(b.a);const r=b.r*sc;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();ctx.strokeStyle='#1c1c1e';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.fillStyle='#1c1c1e';const pent=(cx,cy,s)=>{ctx.beginPath();for(let i=0;i<5;i++){const a=-Math.PI/2+i*Math.PI*2/5;ctx.lineTo(cx+Math.cos(a)*s,cy+Math.sin(a)*s)}ctx.fill()};pent(0,0,r*.32);
+  for(let i=0;i<5;i++){const a=-Math.PI/2+i*Math.PI*2/5;ctx.save();ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.clip();pent(Math.cos(a)*r*.92,Math.sin(a)*r*.92,r*.28);ctx.restore();ctx.strokeStyle='#1c1c1e';ctx.beginPath();ctx.moveTo(Math.cos(a)*r*.32,Math.sin(a)*r*.32);ctx.lineTo(Math.cos(a)*r*.7,Math.sin(a)*r*.7);ctx.stroke()}
+  ctx.restore();
+  for(const f of fx){const k=f.k/.8;if(f.t==='ring'){ctx.strokeStyle='rgba(255,255,255,'+(1-k)+')';ctx.lineWidth=3;ctx.beginPath();ctx.arc(X(f.x),Y(f.y),(.3+k*1.2)*sc,0,7);ctx.stroke()}
+    else if(f.t==='miss'){ctx.strokeStyle='rgba(255,59,48,'+(1-k)+')';ctx.lineWidth=2;ctx.beginPath();ctx.arc(X(f.x),Y(f.y),(.2+k*.5)*sc,0,7);ctx.stroke()}
+    else{ctx.globalAlpha=1-k;ctx.fillStyle=dark?'#fff':'#1c1c1e';ctx.font='800 '+(.9*sc)+'px -apple-system,system-ui,sans-serif';ctx.textAlign='center';ctx.fillText(f.s,X(f.x),Y(f.y-k))
+;ctx.globalAlpha=1}}
+  if(wind){ctx.save();ctx.translate(w/2,24);ctx.strokeStyle=dark?'rgba(255,255,255,.7)':'rgba(0,0,0,.45)';ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=3;const L=Math.abs(wind)*12+10,s=Math.sign(wind);ctx.beginPath();ctx.moveTo(-L*s,0);ctx.lineTo(L*s,0);ctx.stroke();ctx.beginPath();ctx.moveTo(L*s+6*s,0);ctx.lineTo(L*s-3*s,-6);ctx.lineTo(L*s-3*s,6);ctx.fill();ctx.restore()}}
+const L$={};const setT=(id,v)=>{if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+function hud(){setT('sN',String(n));setT('sBest',String(Kit.best(ID)));setT('sWind',!wind?'なし':(wind<0?'← ':'→ ')+Math.abs(wind).toFixed(1));$('hint').style.opacity=state==='play'&&n<3?1:0}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play'){step(dt);if(Math.random()<.1)hud()}draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Juggle',text:'ボールをたたいて蹴り上げ、地面に落とさずに続けます。',
+  body:Kit.list([['ボールをたたく','蹴り上げる（下側ほど高く）'],['左側・右側をたたく','反対側へ飛ぶ'],['コイン','ボールを当てると +5 回'],['20 回から','横風が吹く'],['ベスト',Kit.best(ID)+' 回']])+Kit.soundRow(),primary:{label:'スタート',on:start}})}
+function pause(){if(state!=='play')return;state='paused';Kit.sheet({title:'一時停止中',text:'再開するとボールはその場から落ち始めます。',body:Kit.list([['回数',n+' 回']])+Kit.soundRow(),
+  primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'やり直す',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+if(window.Net)Net.init({game:ID,title:'Juggle',min:2,max:8,mode:'score',unit:'回',onStart(){start()}});
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__juggle={start,end(){if(state==='play'){ball.y=GROUND;over()}},
+  auto(i){if(state!=='play')return;const b=ball;if(b.vy>0&&b.y>GROUND-3.2){const tx=Math.max(1.2,Math.min(8.8,coin?coin.x:5));kick(b.x+Math.max(-.8,Math.min(.8,(b.x-tx)*.25))*b.r,b.y+b.r*.6)}},
+  get s(){return{state,n,best:Kit.best(ID),wind:+wind.toFixed(2)}}};
+}
+</script>
+</body>
+</html>

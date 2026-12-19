@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Coast</title>
+<meta name="claude:search" content="Coast はスマートフォン向けの奥行きのあるドライブレース。カーブと坂の続く海沿いの道を、制限時間のうちにどこまで走れるかを競う。車は自動で加速し、指を置いた方向へハンドルを切る。道から外れると減速し、前の車にぶつかると大きく速度が落ちる。チェックポイントを通ると残り時間が増える。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 風を切る夕方のドライブ。速さと景色の気持ちよさ。
+IDEA: 奥へ伸びる道を、指を置いた方へ流れるように曲がる。時間を延ばしながら、遠くへ。
+PICTURE: 夕焼けの空と海、うねる道路、赤白の縁石、前を走る色とりどりの車。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。自分の車は青。
+LAYOUT: 戻る → 大見出し → 成績行（距離/時速/残り時間）→ 盤（チェックポイント・ベストのチップ）。
+*/
+.board .chip{background:rgba(0,0,0,.28);color:#fff}
+.board .hint{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4)}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ドライブレース</div><h1>Coast</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sDist">0.0</b><span>距離 km</span></div>
+    <div class="stat"><b id="sSpeed">0</b><span>時速</span></div>
+    <div class="stat"><b id="sTime">40</b><span>残り秒</span></div>
+  </div>
+  <div class="board" id="board" aria-label="ドライブの盤。指を置いた方向へ曲がる">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">次の地点まで 1.2 km</div><div class="chip" id="chipR">ベスト 0.0 km</div></div>
+    <div class="hint" id="hint">指を置いた方向へ曲がる。アクセルは自動</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='coast';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const SEG=200,ROADW=2000,CAMH=1000,DRAW=140,N=6000,MAXV=SEG*52,CP=1200,CAMD=1/Math.tan(50*Math.PI/180);
+let curves,hills,state='menu',pos,px,v,time,dist,cars,touchX=null,nextCP,cps,crash,t=0,hitT=0;
+function build(seed){const r=Kit.rng(seed);curves=new Float32Array(N);let i=0;
+  while(i<N){const len=60+((r()*160)|0),c=r()<.3?0:(r()*2-1)*(2+r()*3);for(let k=0;k<len&&i<N;k++,i++){const e=Math.min(1,k/25,(len-k)/25);curves[i]=c*e}}
+  hills=new Float32Array(N+1);const ph=[r()*7,r()*7,r()*7];for(let k=0;k<=N;k++)hills[k]=Math.sin(k/N*Math.PI*2*6+ph[0])*1400+Math.sin(k/N*Math.PI*2*15+ph[1])*600+Math.sin(k/N*Math.PI*2*31+ph[2])*200}
+const segI=i=>((i%N)+N)%N;const hy=z=>{const s=z/SEG,i=Math.floor(s),f=s-i;return hills[segI(i)]*(1-f)+hills[segI(i)+1]*f};
+const COLS=['#ff3b30','#ffcc00','#34c759','#af52de','#ff9500','#ffffff','#5ac8fa','#ff2d55'];
+function start(){Kit.hideSheet();build(Date.now()>>>0);pos=0;px=0;v=0;time=40;dist=0;nextCP=CP;cps=0;crash=0;hitT=0;
+  cars=Array.from({length:22},(_,k)=>({z:(30+k*55+Math.random()*30)*SEG,x:(Math.random()*1.6-.8),v:MAXV*(.28+Math.random()*.3),c:COLS[k%COLS.length]}));state='play';hud()}
+function step(dt){t+=dt;const sp=v/MAXV;
+  /* 加速と減速 */
+  const off=Math.abs(px)>1;v+=(off?-MAXV*.9:MAXV*.32)*dt*(off&&v<MAXV*.3?0:1);if(off&&v>MAXV*.3)v-=MAXV*.6*dt;v=Math.max(0,Math.min(MAXV,v));
+  if(hitT>0){hitT-=dt}
+  /* ハンドル */
+  let steer=0;if(touchX!==null){const target=(touchX/(view.w||390))*2.6-1.3;steer=Math.max(-1,Math.min(1,(target-px)*3))}
+  px+=steer*dt*2.2*Math.max(.25,sp);const ci=segI(Math.floor(pos/SEG));px-=curves[ci]*.0045*sp*sp*60*dt;px=Math.max(-2.2,Math.min(2.2,px));
+  pos+=v*dt;dist+=v*dt;time-=dt;
+  /* 車 */
+  for(const c of cars){c.z+=c.v*dt;if(c.z<pos-SEG*4)c.z+=SEG*(DRAW+40+Math.random()*60);
+    const dz=c.z-pos;if(dz>0&&dz<SEG*.9&&Math.abs(c.x-px)<.32&&v>c.v&&hitT<=0){v=c.v*.5;hitT=.8;crash++;Kit.tone(110,.25,'sawtooth',.07);Kit.buzz([30,20,30]);px+=px<c.x?-.08:.08}}
+  if(dist>=nextCP*SEG){cps++;nextCP+=CP;const add=Math.max(12,26-cps*1.5);time+=add;Kit.chord([659,784,988],.12,'sine',.07);Kit.toast('チェックポイント  +'+Math.round(add)+' 秒')}
+  if(off&&Math.random()<sp*.5)Kit.tone(70+Math.random()*30,.05,'square',.012);
+  if(time<=0){time=0;over()}}
+function over(){state='over';const m=Math.round(dist/SEG),km=m/1000,isNew=Kit.best(ID,m);Kit.tone(220,.3,'triangle',.06);hud();
+  setTimeout(()=>Kit.sheet({title:isNew?'ベスト更新':'時間切れ',text:'残り時間がなくなりました。',
+    body:Kit.list([['走った距離',km.toFixed(1)+' km',isNew],['通過したチェックポイント',cps+''],['ぶつかった回数',crash+''],['ベスト',(Kit.best(ID)/1000).toFixed(1)+' km']]),
+    primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}}),600)}
+
+function poly(x1,y1,w1,x2,y2,w2,c){ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(x1-w1,y1);ctx.lineTo(x1+w1,y1);ctx.lineTo(x2+w2,y2);ctx.lineTo(x2-w2,y2);ctx.closePath();ctx.fill()}
+function draw(){const w=view.w,h=view.h;if(!w||!h||!curves)return;ctx.clearRect(0,0,w,h);
+  const dark=(()=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(C.card||'');return m&&(+m[1]+ +m[2]+ +m[3])<300})();
+  const hor=h*.42;const g=ctx.createLinearGradient(0,0,0,hor);if(dark){g.addColorStop(0,'#0d1236');g.addColorStop(1,'#6b3a6b')}else{g.addColorStop(0,'#5aa8ff');g.addColorStop(1,'#ffc38a')}ctx.fillStyle=g;ctx.fillRect(0,0,w,hor+2);
+  ctx.fillStyle=dark?'#ffd6a0':'#fff2c8';ctx.beginPath();ctx.arc(w*.72,hor*.62,hor*.16,0,7);ctx.fill();
+  const base=Math.floor(pos/SEG),pct=(pos%SEG)/SEG;let shift=0;for(let k=0;k<200;k++)shift+=curves[segI(base-k)]*0;
+  ctx.fillStyle=dark?'#2a2550':'#7c8fc4';ctx.beginPath();ctx.moveTo(0,hor);for(let x=0;x<=w;x+=w/16){const s=x+((pos/SEG)*0.0+0);ctx.lineTo(x,hor-18-Math.abs(Math.sin(s*.013+1))*28)}ctx.lineTo(w,hor);ctx.fill();
+  const camY=CAMH+hy(pos),camX=px*ROADW;let x=0,dx=-curves[segI(base)]*pct,maxy=h;const proj=[];
+  ctx.fillStyle=dark?'#1d5a3a':'#5cbf6e';ctx.fillRect(0,hor,w,h-hor);
+  for(let n=0;n<DRAW;n++){const i=base+n,si=segI(i);const z1=(n-pct)*SEG+.0001,z2=z1+SEG;if(z1<=CAMD*20){x+=dx;dx+=curves[si];proj[n]=null;continue}
+    const s1=CAMD/z1,s2=CAMD/z2;const X1=w/2+s1*(-camX-x)*w/2/1,Y1=h/2-s1*(hills[si]-camY)*h/2/1+h*.0,X2=w/2+s2*(-camX-x-dx)*w/2,Y2=h/2-s2*(hills[segI(i+1)]-camY)*h/2;
+    const W1=s1*ROADW*w/2,W2=s2*ROADW*w/2;proj[n]={X:X1,Y:Y1,W:W1,s:s1,clip:maxy};x+=dx;dx+=curves[si];
+    if(Y2>=maxy||Y1<=Y2-0.0001&&Y1<0)continue;const alt=Math.floor(i/3)%2;
+    ctx.fillStyle=alt?(dark?'#1d5a3a':'#5cbf6e'):(dark?'#235f40':'#66c878');ctx.fillRect(0,Y2,w,Y1-Y2+1);
+    poly(X1,Y1,W1*1.12,X2,Y2,W2*1.12,alt?'#ff3b30':'#f2f2f7');poly(X1,Y1,W1,X2,Y2,W2,alt?(dark?'#48484a':'#8e8e93'):(dark?'#3a3a3c':'#86868b'));
+    if(alt){const lw1=W1*.025,lw2=W2*.025;poly(X1,Y1,lw1,X2,Y2,lw2,'#fff');poly(X1-W1*.5,Y1,lw1,X2-W2*.5,Y2,lw2,'rgba(255,255,255,.6)');poly(X1+W1*.5,Y1,lw1,X2+W2*.5,Y2,lw2,'rgba(255,255,255,.6)')}
+    if(Math.floor(i/CP)!==Math.floor((i+1)/CP)){poly(X1,Y1,W1,X2,Y2,W2,'rgba(255,255,255,.85)')}
+    maxy=Y2}
+  /* 車（奥から手前へ） */
+  const vis=cars.map(c=>({c,n:Math.floor((c.z-pos)/SEG)+0})).filter(o=>o.n>=1&&o.n<DRAW-1&&proj[o.n]).sort((a,b)=>b.n-a.n);
+  for(const {c,n} of vis){const p=proj[n];const cw=p.W*.36,ch=cw*.62,cx=p.X+c.x*p.W,cy=p.Y;if(cy>p.clip+ch)continue;
+    ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(cx-cw*.55,cy-ch*.15,cw*1.1,ch*.2);ctx.fillStyle=c.c;ctx.beginPath();ctx.roundRect(cx-cw/2,cy-ch,cw,ch*.9,cw*.12);ctx.fill();
+    ctx.fillStyle='rgba(28,28,30,.75)';ctx.beginPath();ctx.roundRect(cx-cw*.36,cy-ch*1.18,cw*.72,ch*.36,cw*.1);ctx.fill();
+    ctx.fillStyle='#ff453a';ctx.fillRect(cx-cw*.45,cy-ch*.55,cw*.16,ch*.12);ctx.fillRect(cx+cw*.29,cy-ch*.55,cw*.16,ch*.12)}
+  /* 自分の車 */
+  const pw=Math.min(w*.3,130),ph=pw*.55,bx=w/2,by=h-16-(hitT>0?Math.sin(t*40)*3:0);const tilt=touchX!==null?Math.max(-1,Math.min(1,((touchX/w)*2.6-1.3-px)*2))*.06:0;
+  ctx.save();ctx.translate(bx,by);ctx.rotate(tilt);ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(0,0,pw*.55,ph*.14,0,0,7);ctx.fill();
+  ctx.fillStyle='#1c1c1e';ctx.fillRect(-pw*.48,-ph*.32,pw*.16,ph*.32);ctx.fillRect(pw*.32,-ph*.32,pw*.16,ph*.32);
+  ctx.fillStyle='#0a84ff';ctx.beginPath();ctx.roundRect(-pw/2,-ph*.8,pw,ph*.62,pw*.1);ctx.fill();ctx.fillStyle='#5ac8fa';ctx.beginPath();ctx.roundRect(-pw*.34,-ph*1.08,pw*.68,ph*.36,pw*.08);ctx.fill();
+  ctx.fillStyle='#ff453a';ctx.fillRect(-pw*.44,-ph*.62,pw*.18,ph*.1);ctx.fillRect(pw*.26,-ph*.62,pw*.18,ph*.1);ctx.restore();
+  /* 速度線 */
+  if(v>MAXV*.8){ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=1.5;for(let k=0;k<6;k++){const a=(k*1.7+t*9)%6;const yy=hor+(h-hor)*((t*3+k/6)%1);ctx.beginPath();ctx.moveTo(k%2?8:w-8,yy);ctx.lineTo(k%2?28:w-28,yy+14);ctx.stroke()}}}
+
+const last$={};const setT=(id,v2)=>{if(last$[id]!==v2){last$[id]=v2;$(id).textContent=v2}};
+function hud(){setT('sDist',((dist||0)/SEG*0.001).toFixed(1));setT('sSpeed',String(Math.round((v||0)/MAXV*240)));setT('sTime',String(Math.ceil(time??40)));$('sTime').style.color=time<=8?'var(--red)':'';
+  setT('chipL','次の地点まで '+Math.max(0,((nextCP||CP)*SEG-(dist||0))/SEG*0.001).toFixed(1)+' km');setT('chipR','ベスト '+(Kit.best(ID)/1000).toFixed(1)+' km');$('hint').style.opacity=state==='play'&&t<5?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Coast',text:'カーブと坂の続く道を、残り時間のうちにどこまで走れるかを競います。アクセルは自動で、指を置いた方向へ車が曲がります。カーブでは外側へ流されるので、早めに内側へ。',
+  body:Kit.list([['操作','行きたい位置に指を置く（左右キーでも可）'],['道の外','大きく減速する'],['前の車','ぶつかると速度が半分に'],['チェックポイント','1.2 km ごと。残り時間が増える'],['ベスト',(Kit.best(ID)/1000).toFixed(1)+' km']])+Kit.soundRow(),
+  primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';touchX=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['距離',(dist/SEG*0.001).toFixed(1)+' km'],['残り時間',Math.ceil(time)+' 秒']])+Kit.soundRow(),
+  primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+const board=$('board');const bx=e=>e.clientX-board.getBoundingClientRect().left;
+board.addEventListener('pointerdown',e=>{e.preventDefault();if(state!=='play')return;board.setPointerCapture&&board.setPointerCapture(e.pointerId);touchX=bx(e)});
+board.addEventListener('pointermove',e=>{if(touchX!==null)touchX=bx(e)});
+['pointerup','pointercancel'].forEach(k=>board.addEventListener(k,()=>{touchX=null}));
+board.addEventListener('contextmenu',e=>e.preventDefault());
+const keys={};addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==='Escape'){pause();return}keys[e.key]=1});addEventListener('keyup',e=>{keys[e.key]=0});
+let last=performance.now(),kt=false;
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  if(state==='play'){const k=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);if(k){touchX=((px+1.3+k*.9)/2.6)*(view.w||390);kt=true}else if(kt){touchX=null;kt=false}step(dt)}draw();hud();requestAnimationFrame(frame)}
+build(1);pos=0;px=0;v=0;time=40;dist=0;nextCP=CP;cars=[];
+requestAnimationFrame(frame);menu();
+window.__coast={start,end(){if(state!=='over'){state='play';time=0;over()}},auto(i){touchX=(view.w||390)*(.5+Math.sin(i/50)*.2)},get s(){return{state,dist:Math.round(dist/SEG),v:Math.round(v/MAXV*240),time:Math.round(time),px:+px.toFixed(2),crash}}};
+}
+</script>
+</body>
+</html>

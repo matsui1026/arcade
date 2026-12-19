@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Spin</title>
+<meta name="claude:search" content="Spin はスマートフォン向けの卓球ゲーム。手前から奥を見下ろす青い卓で、指でラケットを動かしてボールに当て、振る速さと向きで打球の強さ・方向・上回転／下回転／横回転を打ち分ける。回転で曲がり落ちる 3D の弾道、11 点先取・2 本交代のサーブ・デュースの正式ルール、4 段階の AI と 3 ゲームマッチ、回転を選べる球出しマシンの練習モードがある。iOS 純正アプリ風のデザインでダークモードにも対応するスポーツゲーム。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かな体育館の卓球台。コンッと澄んだ打球音と、回転で沈むボールの手応え。
+IDEA: 当てる瞬間のラケットの速さと向きが、そのまま球速・コース・回転になる。弾道は重力・空気抵抗・マグヌス効果で計算する。
+PICTURE: 手前から見下ろす深い青の卓、白いライン、メッシュのネット。奥に浮かぶ相手のラケット、影で高さがわかる白いボール、回転の色の軌跡。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。卓は青を暗くした色、自分のラバーは赤、相手は黒。上回転＝オレンジ、下回転＝グリーン、横回転＝ピンク。
+LAYOUT: 戻る → 大見出し → 成績行（自分／相手／ゲーム）→ 卓のカード（上にサーブ権とゲームのチップ、下半分がラケットの操作域）。
+*/
+.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;background:var(--card);border-radius:12px;padding:8px 12px;margin-bottom:16px}
+.lg{display:flex;align-items:center;gap:9px;min-height:44px;font-size:14px;line-height:1.25}
+.lg canvas{width:30px;height:30px;flex:none}
+.lg small{display:block;font-size:12px;color:var(--ink2)}
+[hidden]{display:none!important}
+#sMe{color:var(--red)}
+.stat b{transform-origin:left center}
+.stat b.bump{animation:bump .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.45)}100%{transform:scale(1)}}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--ink3);display:inline-block}
+.chip i.on{background:var(--orange)}
+@media(prefers-reduced-motion:reduce){.stat b.bump{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">卓球</div><h1>Spin</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sMe">0</b><span id="lMe">自分</span></div>
+    <div class="stat"><b id="sOpp">0</b><span id="lOpp">相手</span></div>
+    <div class="stat"><b id="sGame">0−0</b><span id="lGame">ゲーム</span></div>
+  </div>
+  <div class="board" id="board" aria-label="卓球台。画面の下半分でラケットを動かし、振ってボールを打つ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='spin',$=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FONT='-apple-system,BlinkMacSystemFont,"SF Pro Display","Hiragino Sans",system-ui,sans-serif';
+let C=Kit.colors(),RGB={},dark=false;
+const parse=()=>{for(const k in C){const m=String(C[k]).match(/[\d.]+/g);RGB[k]=m?m.slice(0,3).map(Number):[128,128,128]}const b=RGB.bg||[255,255,255];dark=b[0]+b[1]+b[2]<200};parse();
+Kit.onTheme(c=>{C=c;parse()});
+const ca=(k,a=1)=>{const c=RGB[k]||[128,128,128];return'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')'};
+const mix=(k,m,a=1)=>{const c=RGB[k]||[128,128,128];return'rgba('+c.map(v=>Math.round(v*m)).join(',')+','+a+')'};
+const cl=(v,a,b)=>v<a?a:v>b?b:v,hyp=Math.hypot;
+let rnd=Math.random;
+const gauss=()=>{let u=0;while(!u)u=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(6.2832*rnd())};
+
+/* ---- 物理定数（メートル・秒。卓面 z=0、ネット y=0、手前が y<0 ＝側 0） ---- */
+const HL=1.37,HW=.7625,NH=.1525,NX=.9145,BR=.02,FLOOR=-.76,GR=9.81,KD=.14,KM=.0042,EB=.88,MU=.25,H=1/240,TS=.62;
+const HS=[-1,1];
+const LV=[null,
+  {n:'初心者',react:.4,spd:1.0,pe:.11,sx:.2,sy:.2,comp:.25,pmin:.15,pmax:.45,smash:0,spin:.15,reach:.19,wide:.35,deep:0,clr:-.01},
+  {n:'ふつう',react:.3,spd:1.35,pe:.07,sx:.14,sy:.15,comp:.5,pmin:.3,pmax:.72,smash:.25,spin:.45,reach:.2,wide:.55,deep:.08,clr:.015},
+  {n:'上級',react:.22,spd:1.75,pe:.045,sx:.1,sy:.11,comp:.72,pmin:.45,pmax:.92,smash:.6,spin:.75,reach:.21,wide:.72,deep:.14,clr:.025},
+  {n:'最強',react:.15,spd:2.15,pe:.03,sx:.075,sy:.085,comp:.88,pmin:.6,pmax:1.05,smash:.9,spin:1,reach:.22,wide:.85,deep:.18,clr:.035}];
+const SPC={top:'orange',back:'green',side:'pink',none:'grey'};
+const FEEDN={top:'上回転',back:'下回転',side:'横回転',mix:'ミックス'};
+
+/* ---- ボール：重力・空気抵抗・マグヌス効果・卓/ネット/床 ---- */
+function bounce(b){const vz=b.vz;b.vz=-EB*vz;
+  const ux=b.vx-b.wy*BR,uy=b.vy+b.wx*BR,un=hyp(ux,uy);
+  if(un>1e-6){const dv=Math.min(.4*un,MU*(1+EB)*Math.abs(vz)),dx=-ux/un*dv,dy=-uy/un*dv;b.vx+=dx;b.vy+=dy;b.wx+=1.5*dy/BR;b.wy-=1.5*dx/BR}}
+function stepBall(b,h,ev,inf){
+  const sp=hyp(b.vx,b.vy,b.vz);
+  b.vx+=(-KD*sp*b.vx+KM*(b.wy*b.vz-b.wz*b.vy))*h;
+  b.vy+=(-KD*sp*b.vy+KM*(b.wz*b.vx-b.wx*b.vz))*h;
+  b.vz+=(-KD*sp*b.vz+KM*(b.wx*b.vy-b.wy*b.vx)-GR)*h;
+  const py=b.y,pz=b.z;b.x+=b.vx*h;b.y+=b.vy*h;b.z+=b.vz*h;
+  const d=1-.12*h;b.wx*=d;b.wy*=d;b.wz*=d;
+  if(inf){if(b.z<BR&&b.vz<0){b.z=BR;bounce(b);ev('table',{side:b.y<0?0:1,edge:false})}return}
+  if(py*b.y<=0&&py!==b.y&&Math.abs(b.x)<NX+BR&&b.z-BR<NH&&b.z>-.01){
+    const sg=Math.sign(py)||1;
+    if(b.z>NH-BR*.9){b.vy*=rnd()-.25;b.vx*=.6;b.vz=Math.abs(b.vz)*.3+.5+.7*rnd();b.wx*=.5;b.wy*=.5;b.y=(Math.sign(b.vy)||1)*BR*.7;ev('net',{cord:1})}
+    else{b.y=sg*BR*1.2;b.vy=-b.vy*.1;b.vx*=.4;b.vz=Math.min(b.vz,0)*.3;b.wx*=.3;b.wy*=.3;ev('net',{cord:0})}}
+  if(b.vz<0&&b.z<BR&&pz>=BR-.004&&Math.abs(b.x)<=HW+BR*.6&&Math.abs(b.y)<=HL+BR*.6){
+    b.z=BR;bounce(b);ev('table',{side:b.y<0?0:1,edge:Math.abs(b.x)>HW-.008||Math.abs(b.y)>HL-.008})}
+  else if(b.z<FLOOR+BR&&b.vz<0){b.z=FLOOR+BR;b.vz=-b.vz*.55;b.vx*=.7;b.vy*=.7;b.wx*=.5;b.wy*=.5;ev('floor',{})}}
+/* 狙った地点（サーブは 2 バウンド目）に落ちる上下の初速を二分法で解く。回転も含めて同じ積分器で計算する */
+function aim(b,o){if(o.serve)return aimServe(b,o);const dx=o.tx-b.x,dy=o.ty-b.y,dist=hyp(dx,dy)||1,ux=dx/dist,uy=dy/dist;
+  const w={wx:-o.top*uy,wy:o.top*ux,wz:o.side};
+  const f=vz=>{const t={x:b.x,y:b.y,z:b.z,vx:ux*o.vh,vy:uy*o.vh,vz,wx:w.wx,wy:w.wy,wz:w.wz};let n=0;
+    for(let i=0;i<1500;i++){stepBall(t,H,()=>{n++},true);if(n)return(t.x-b.x)*ux+(t.y-b.y)*uy-dist}return 99};
+  const solve=()=>{let lo=-6,hi=7;if(f(hi)<0)return hi;if(f(lo)>0)return lo;for(let i=0;i<22;i++){const m=(lo+hi)/2;if(f(m)>0)hi=m;else lo=m}return(lo+hi)/2};
+  /* ネットの上の余裕 o.clr が取れなければ、球速を落として山なりにする（上手いほど余裕を正しく取る） */
+  const clear=vz=>{const t={x:b.x,y:b.y,z:b.z,vx:ux*o.vh,vy:uy*o.vh,vz,wx:w.wx,wy:w.wy,wz:w.wz};if(b.y*o.ty>0)return 1;
+    for(let i=0;i<1500;i++){const py=t.y;stepBall(t,H,()=>{},true);if(py*t.y<=0)return t.z-NH-BR;if(t.z<0)return -1}return 1};
+  let vz=solve();if(o.clr!=null)for(let k=0;k<10&&clear(vz)<o.clr&&o.vh>2.4;k++){o.vh*=.88;vz=solve()}
+  return{vx:ux*o.vh,vy:uy*o.vh,vz,wx:w.wx,wy:w.wy,wz:w.wz}}
+/* サーブ：1 バウンド目の位置 p1 をネット上の余裕 o.clr に合わせて探し、その中で 2 バウンド目が狙いに届く球速を二分法で探す */
+function aimServe(b,o){const hs=Math.sign(b.y)||-1,dx=o.tx-b.x,dy=o.ty-b.y,L=hyp(dx,dy)||1,ux=dx/L,uy=dy/L;let v=null;
+  const sec=(vh,p1)=>{v=aim(b,{vh,top:o.top,side:o.side,tx:p1.x,ty:p1.y});const t=Object.assign({x:b.x,y:b.y,z:b.z},v);let n=0,zn=null;
+    for(let i=0;i<2500;i++){const py=t.y;stepBall(t,H,()=>{n++},true);if(py*t.y<=0&&zn===null)zn=t.z;if(n>=2)return[(t.x-b.x)*ux+(t.y-b.y)*uy-L,zn===null?1:zn-NH-BR]}return[99,1]};
+  const solve=y1=>{const k=(hs*y1-b.y)/uy,p1={x:b.x+ux*k,y:b.y+uy*k};let lo=1.8,hi=11;
+    if(sec(lo,p1)[0]>0)return sec(lo,p1)[1];if(sec(hi,p1)[0]<0)return sec(hi,p1)[1];
+    for(let i=0;i<13;i++){const m=(lo+hi)/2;if(sec(m,p1)[0]>0)hi=m;else lo=m}return sec((lo+hi)/2,p1)[1]};
+  const want=o.clr==null?.05:o.clr;let lo=.6,hi=Math.min(1.3,Math.abs(b.y)-.05);
+  if(solve(lo)>want)return v;if(solve(hi)<want)return v;
+  for(let i=0;i<9;i++){const m=(lo+hi)/2;if(solve(m)>want)hi=m;else lo=m}solve((lo+hi)/2);return v}
+const spinIn=b=>{const v=hyp(b.vx,b.vy)||1;return -b.wx*(b.vy/v)+b.wy*(b.vx/v)};
+
+/* ---- ルール ---- */
+const srv=(a,b,first)=>((a+b<20?Math.floor((a+b)/2):a+b)%2)?1-first:first;
+const gameOver=s=>(s[0]>=11||s[1]>=11)&&Math.abs(s[0]-s[1])>=2;
+
+/* ---- 試合の状態 ---- */
+let mode=Kit.store.get('arcade-spin-mode','ai')==='practice'?'practice':'ai';
+let level=cl(+Kit.store.get('arcade-spin-level',1)||1,1,4);
+let bo=Kit.store.get('arcade-spin-bo','1')==='3'?3:1;
+let feed=Kit.store.get('arcade-spin-feed','top');if(!FEEDN[feed])feed='top';
+let state='demo',G=null,T=0;
+const mkR=s=>({x:0,y:HS[s]*1.65,z:.12,tx:0,ty:HS[s]*1.65,vx:0,vy:0,pk:0,pkx:0,pd:null,sx:0,lab:null});
+function newMatch(o){G={ctl:o.ctl,lv:o.lv,bo:o.bo||1,prac:!!o.prac,feed:o.feed||'top',silent:!!o.silent,quick:!!o.quick,
+  sc:[0,0],gw:[0,0],games:[],first:o.prac?1:(o.first||0),
+  ball:{x:0,y:-1.5,z:.1,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0},rk:[mkR(0),mkR(1)],ai:[{w:0,plan:null},{w:0,plan:null}],
+  phase:'serve',server:0,pt:0,hitter:-1,need:0,nb:0,sv:1,netT:false,isServe:false,canHit:[false,false],tossT:0,deadT:0,wait:0,rally:0,lastBY:0,
+  st:{long:0,fast:0,ret:0,miss:0,streak:0,hits:0,edges:0},trail:[],ghost:0,spinK:'none',marks:[],pops:[],parts:[],banner:null,shake:0,winner:-1,over:false,gameEnd:false,hint:1,events:[]};
+  startPoint()}
+function startPoint(){const g=G;g.server=g.prac?1:srv(g.sc[0],g.sc[1],g.first);
+  Object.assign(g,{phase:'serve',pt:0,hitter:-1,nb:0,sv:1,netT:false,isServe:false,canHit:[false,false],rally:0,tossT:0,trail:[],ghost:0,banner:null});
+  g.wait=g.ctl[g.server]==='human'?0:(g.quick?.2:.95);
+  const rk=g.rk[g.server];rk.sx=(rnd()*2-1)*.32;
+  for(const a of g.ai){a.w=0;a.plan=null}
+  holdBall();if(!g.silent)hud()}
+function holdBall(){const g=G,s=g.server,rk=g.rk[s],b=g.ball;
+  Object.assign(b,{x:rk.x,y:HS[s]*Math.max(HL+.07,Math.abs(rk.y)),z:Math.max(rk.z,.02)+.1,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0})}
+function toss(s){const g=G;if(g.phase!=='serve'||g.server!==s)return;holdBall();g.ball.vz=2.3;g.phase='toss';g.tossT=0;g.hint=0;
+  if(!g.silent&&live())Kit.tone(420,.05,'sine',.04)}
+const live=()=>state==='play';
+const snd=(f,d,t,v)=>{if(live())Kit.tone(f,d,t,v)};
+
+/* 打球：狙い・誤差・相手の回転の影響（回転の扱い comp）をまとめて初速にする */
+function shoot(s,o){const g=G,b=g.ball,hs=HS[s];
+  const sIn=spinIn(b),wzIn=b.wz;
+  const tx=o.tx+gauss()*o.ex,ty=-hs*Math.max(.05,o.depth+gauss()*o.ey);
+  const v=aim(b,{vh:o.vh,top:o.top,side:o.side,tx,ty,serve:o.serve,clr:o.clr==null?(o.serve?.05:.03):o.clr});
+  if(!o.serve){v.vz+=.0048*sIn*(1-o.comp);v.vx-=.0026*wzIn*(1-o.comp)}
+  Object.assign(b,v);
+  g.hitter=s;g.need=1-s;g.sv=o.serve?0:1;g.nb=0;g.netT=false;g.isServe=!!o.serve;g.canHit=[false,false];
+  g.phase='rally';g.pt=0;g.rally++;g.rk[0].pd=g.rk[1].pd=null;
+  const a=g.ai[1-s];a.w=(LV[g.lv[1-s]]||LV[1]).react;a.plan=null;
+  const k=Math.abs(o.side)>Math.max(35,Math.abs(o.top)*.6)?'side':o.top>35?'top':o.top<-30?'back':'none';
+  g.spinK=k;g.trail=[];const spd=hyp(v.vx,v.vy,v.vz);
+  if(s===0)g.st.fast=Math.max(g.st.fast,spd);
+  g.ghost=o.kind==='smash'?1:0;
+  g.events.push({t:'hit',s,kind:o.kind,spin:k});
+  if(g.silent)return;
+  const pw=cl((spd-3)/9,0,1.4);snd(650+520*pw,.05,'triangle',.07+.05*pw);snd(170+120*pw,.035,'square',.025);
+  if(s===0&&live())Kit.buzz(o.kind==='smash'?18:8);
+  const KN={drive:'ドライブ',smash:'スマッシュ',push:'ツッツキ',block:'ブロック',serve:'サーブ'},SN={top:'上回転',back:'下回転',side:'横回転',none:'ナックル'};
+  g.pops.push({x:b.x,y:b.y,z:b.z+.16,t:0,text:KN[o.kind]+'・'+SN[k],col:SPC[k],small:s!==0})}
+function humanHit(s){const g=G,b=g.ball,rk=g.rk[s],serve=g.phase==='toss';
+  const fwd=rk.pk,lat=Math.abs(rk.pkx)>Math.abs(rk.vx)?rk.pkx:rk.vx,vin=hyp(b.vx,b.vy),sIn=serve?0:spinIn(b);
+  let kind,vh,top,depth,ex,ey,comp,p=0;
+  if(fwd>1.1){p=cl(fwd/7.5,.15,1.5);kind=p>=1&&b.z>.17&&!serve?'smash':'drive';
+    vh=4+7*Math.min(p,1)+4*Math.max(0,p-1);top=kind==='smash'?25:30+100*Math.min(p,1.2);
+    depth=.7+.4*Math.min(p,1)+.5*Math.max(0,p-1);ex=.04+.06*p;ey=(.05+.25*Math.max(0,p-.85))*(kind==='smash'?.7:1);
+    comp=sIn<0?Math.min(.9,.4+p*.5):Math.min(.8,.3+p*.5)}
+  else if(fwd<-1.1){p=cl(-fwd/4,.1,1);kind='push';vh=2.8+1.6*p;top=-(45+75*p);depth=.45+.35*p;ex=.05;ey=.07;comp=sIn<0?.8:.1}
+  else{kind='block';vh=cl(2.6+.4*vin,2.6,7);top=.25*sIn;depth=.8;ex=.05;ey=.07+(sIn>80?.05:0);comp=sIn>0?.55:.2}
+  const hard=serve?1:1+vin/10+Math.abs(sIn)/150;ex*=hard;ey*=hard;
+  let side=cl(lat*22,-75,75),tx=b.x*.35+lat*.24;
+  if(serve){if(kind==='block')return;vh=kind==='push'?3+1.2*p:cl(3.2+3*p,3.2,6.4);depth=.5+.5*Math.min(p,1);ex=.05;ey=.07;tx=b.x*.3+lat*.2;
+    if(kind==='smash')kind='drive'}
+  shoot(s,{kind:serve?'serve':kind,vh,top,side,tx,depth,ex,ey,comp,serve,clr:.05+gauss()*(.012+.02*Math.max(0,p-.8))});const e=g.events[g.events.length-1];if(e)e.fwd=+fwd.toFixed(2)}
+function aiHit(s){const g=G,b=g.ball,L=LV[g.lv[s]],serve=g.phase==='toss',sIn=serve?0:spinIn(b),vin=hyp(b.vx,b.vy);
+  let kind,p,vh,top,depth,side=0;
+  if(serve){const r=rnd(),k=r<L.spin*.35?'back':r<L.spin*.6?'side':'top';kind='serve';vh=3.4+1.8*L.spin*rnd();
+    top=k==='back'?-(50+40*L.spin):k==='top'?30+50*L.spin:15;side=k==='side'?(rnd()<.5?-1:1)*(35+35*L.spin):0;depth=.55+.55*rnd();
+    return shoot(s,{kind,vh,top,side,tx:(rnd()*2-1)*HW*.7,depth,ex:.05,ey:L.sy*.5,comp:1,serve:true,clr:.045+gauss()*L.sy*.13})}
+  if(b.z>.3&&rnd()<L.smash){kind='smash';p=1.08+rnd()*.15}
+  else if(sIn<-30&&rnd()<.55-L.spin*.25){kind='push';p=.3+.5*rnd()}
+  else if(vin>9&&rnd()<.5-L.spin*.3){kind='block';p=0}
+  else{kind='drive';p=L.pmin+(L.pmax-L.pmin)*rnd()}
+  if(kind==='push'){vh=2.8+1.6*p;top=-(45+75*p*L.spin);depth=.45+.4*rnd()}
+  else if(kind==='block'){vh=cl(2.6+.4*vin,2.6,7);top=.25*sIn;depth=.7+.3*rnd()}
+  else{vh=4+7*Math.min(p,1)+4*Math.max(0,p-1);top=kind==='smash'?25:20+(20+90*Math.min(p,1))*(.4+.6*L.spin);depth=.6+.55*rnd()}
+  if(rnd()<L.spin*.3)side=(rnd()<.5?-1:1)*(30+40*L.spin);
+  const big=Math.max(0,p-.9),hard=1+vin/9+Math.abs(sIn)/160+Math.abs(b.x-g.rk[s].x)*2;depth+=L.deep;
+  shoot(s,{kind,vh,top,side,tx:(rnd()*2-1)*HW*L.wide,depth,ex:(L.sx+big*.1)*hard,ey:(L.sy+big*.3)*hard,comp:L.comp,serve:false,clr:L.clr})}
+function feedBall(){const g=G,b=g.ball,k=g.feed==='mix'?['top','back','side'][rnd()*3|0]:g.feed;
+  Object.assign(b,{x:(rnd()*2-1)*.25,y:1.62,z:.26,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0});
+  const P={top:[5.6,95,0],back:[4.3,-85,0],side:[5,20,(rnd()<.5?-1:1)*70]}[k];
+  snd(300,.06,'sine',.04);
+  shoot(1,{kind:'drive',vh:P[0],top:P[1],side:P[2],tx:(rnd()*2-1)*.45,depth:.6+.45*rnd(),ex:.04,ey:.05,comp:1,serve:false})}
+
+/* AI：反応の遅れ→弾道予測（誤差つき）→最高速度で移動→打球範囲に入れば打つ */
+function predict(s,err){const g=G,t=Object.assign({},g.ball);let bounced=g.nb>=1&&g.need===s,sv=g.sv,yb=Math.abs(g.lastBY),stop=false,last=null;
+  const ev=(ty,inf)=>{if(ty==='floor'){stop=true;return}if(ty!=='table')return;
+    if(sv===0){if(inf.side!==s)sv=1;else stop=true;return}
+    if(!bounced&&inf.side===s){bounced=true;yb=Math.abs(t.y)}else stop=true};
+  for(let i=0;i<1400&&!stop;i++){stepBall(t,H,ev);
+    if(bounced&&!stop){const yi=Math.max(1.42,yb+.3);if(Math.abs(t.y)>=yi||(t.vz<0&&t.z<.12&&Math.abs(t.y)>yb+.15))return{x:t.x+gauss()*err,y:t.y};if(t.z>-.35)last={x:t.x,y:t.y}}}
+  return last?{x:last.x+gauss()*err,y:last.y}:null}
+function aiMove(s,h){const g=G,a=g.ai[s],rk=g.rk[s],L=LV[g.lv[s]],hs=HS[s],b=g.ball;let tx=rk.sx*.4,ty=hs*1.62;
+  if(g.phase==='serve'&&g.server===s){tx=rk.sx;ty=hs*1.55}
+  else if(g.phase==='toss'&&g.server===s){tx=b.x;ty=b.y+hs*.03}
+  else if(g.phase==='rally'&&g.hitter===1-s){if(a.w>0)a.w-=h;else if(!a.plan)a.plan=predict(s,L.pe);if(a.plan){tx=a.plan.x;ty=a.plan.y}else{tx=rk.x;ty=rk.y}}
+  else if(g.phase==='dead'){tx=rk.x;ty=rk.y}
+  ty=hs*cl(ty*hs,.5,2.3);tx=cl(tx,-1.3,1.3);
+  const dx=tx-rk.x,dy=ty-rk.y,d=hyp(dx,dy),m=L.spd*h;
+  const ox=rk.x,oy=rk.y;if(d<=m){rk.x=tx;rk.y=ty}else{rk.x+=dx/d*m;rk.y+=dy/d*m}
+  rk.vx=(rk.x-ox)/h;rk.vy=(rk.y-oy)/h}
+function humanMove(s,h){const g=G,rk=g.rk[s],rh=h/TS;
+  if(keys.l||keys.r||keys.u||keys.d){rk.tx+=((keys.r?1:0)-(keys.l?1:0))*2.4*rh;rk.ty+=((keys.u?1:0)-(keys.d?1:0))*3*rh}
+  let ty=rk.ty;if(kick>0){kick-=rh;ty+=kick>.07?.5:.25}
+  const maxY=(g.phase==='serve'||g.phase==='toss')&&g.server===s?-1.42:-.6;
+  rk.tx=cl(rk.tx,-1.15,1.15);rk.ty=cl(rk.ty,-2.05,-.6);
+  const k=1-Math.exp(-rh*38),ox=rk.x,oy=rk.y;
+  rk.x+=(rk.tx-rk.x)*k;rk.y+=(cl(ty,-2.05,maxY)-rk.y)*k;
+  const a=1-Math.exp(-rh/.035);rk.vx+=((rk.x-ox)/rh-rk.vx)*a;rk.vy+=((rk.y-oy)/rh-rk.vy)*a;
+  /* 振りの記憶：直前 0.1 秒ほどの最も速い振りを打球に使う（少し早く振っても打てる） */
+  const f=-HS[s]*rk.vy,dk=Math.exp(-rh/.1);rk.pk*=dk;rk.pkx*=dk;if(Math.abs(f)>=Math.abs(rk.pk)){rk.pk=f;rk.pkx=rk.vx}}
+function tryHit(s){const g=G,b=g.ball,rk=g.rk[s],hs=HS[s],ctl=g.ctl[s];
+  const dy=(b.y-rk.y)*-hs,prev=rk.pd;rk.pd=dy;
+  const tossing=g.phase==='toss'&&g.server===s;
+  if(!(g.phase==='rally'&&g.canHit[s])&&!tossing)return;
+  if(ctl==='machine'||b.z<-.55)return;
+  const reach=ctl==='human'?.21:LV[g.lv[s]].reach;
+  if(Math.abs(b.x-rk.x)>reach)return;
+  const back=ctl==='human'&&rk.pk<-1.1?.3:0;
+  if(!((dy>-.13&&dy<.13+back)||(prev!=null&&prev>0&&dy<=0)))return;
+  if(tossing){if(ctl==='human'){if(g.tossT<.2||hyp(rk.vx,rk.vy)<.6)return}else if(!(b.vz<0&&b.z<.26))return}
+  if(ctl==='human')humanHit(s);else aiHit(s)}
+
+/* ---- 判定 ---- */
+function onEv(ty,inf){const g=G,b=g.ball;
+  if(ty==='table'){g.marks.push({x:b.x,y:b.y,t:0});snd(b.y<0?1250:1050,.03,'sine',.05)}
+  if(ty==='net')snd(150,.08,'sine',.08);
+  if(ty==='floor')snd(520,.03,'sine',.02);
+  if(g.phase!=='rally')return;
+  if(ty==='net'){g.netT=true;return}
+  if(ty==='table'){const t=inf.side;g.lastBY=b.y;
+    if(g.sv===0){if(t===g.hitter){g.sv=1;return}return award(1-g.hitter,'サーブミス')}
+    if(t!==g.need)return award(1-g.hitter,g.netT?'ネット':'ミス');
+    if(g.nb===0){g.nb=1;
+      if(g.netT){if(g.isServe)return award(-1,'レット');pop(b,'ネットイン','purple')}
+      if(inf.edge){pop(b,'エッジ','yellow');if(g.hitter===0)g.st.edges++}
+      g.canHit[t]=true;const a=g.ai[t];if(a&&g.ctl[t]==='ai'&&a.w<=0)a.plan=predict(t,LV[g.lv[t]].pe*.35);
+      if(g.prac&&t===1)return award(0,'ナイス');return}
+    return award(g.hitter,'2 バウンド')}
+  if(ty==='floor'){if(g.nb>=1)award(g.hitter,'返球ミス');else award(1-g.hitter,g.netT?'ネット':'アウト')}}
+function pop(b,text,col){if(G.silent)return;G.pops.push({x:b.x,y:b.y,z:b.z+.1,t:0,text,col,big:1})}
+function award(w,why){const g=G;if(g.phase==='dead')return;g.phase='dead';g.deadT=g.quick?.02:1.25;g.canHit=[false,false];g.events.push({t:'pt',w,why});
+  if(w<0){g.banner={t:0,text:'レット',sub:'サーブをやり直します',w};return}
+  if(g.prac){const st=g.st;if(w===0){st.ret++;st.streak++;if(st.streak>+Kit.store.get('arcade-spin-streak',0)&&!g.silent)Kit.store.set('arcade-spin-streak',st.streak)}else{st.miss++;st.streak=0}
+    g.deadT=g.quick?.02:.9;if(!g.silent){g.banner={t:0,text:w===0?'ナイスリターン':why,sub:w===0?st.streak+' 球連続':'もう一球',w};fxPoint(w);hud(w===0?'sMe':'sOpp')}return}
+  g.sc[w]++;g.st.long=Math.max(g.st.long,g.rally);
+  if(gameOver(g.sc))g.gameEnd=true;
+  if(g.silent)return;
+  const deuce=g.sc[0]>=10&&g.sc[1]>=10&&!g.gameEnd;
+  g.banner={t:0,text:(w===0?'自分の得点':'相手の得点')+'・'+why,sub:g.sc[0]+' − '+g.sc[1],w};if(deuce)g.banner.text+='・デュース';
+  fxPoint(w);hud(w===0?'sMe':'sOpp')}
+function fxPoint(w){const g=G;if(!live())return;
+  if(w===0){Kit.chord([660,880],.1,'sine',.07,.07);if(!reduce)for(let i=0;i<26;i++){const a=rnd()*6.28,v=40+rnd()*120;g.parts.push({x:0,y:0,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,t:0,c:['orange','yellow','green','red'][i%4]})}}
+  else{Kit.tone(240,.18,'triangle',.06);Kit.buzz([20]);if(!reduce)g.shake=1}}
+function nextPoint(){const g=G;
+  if(g.gameEnd){g.gameEnd=false;const w=g.sc[0]>g.sc[1]?0:1;g.gw[w]++;g.games.push(g.sc.slice());
+    if(g.gw[w]*2>g.bo){g.over=true;g.winner=w;g.phase='over';if(!g.silent)finish();return}
+    g.sc=[0,0];g.first=1-g.first;startPoint();if(!g.silent&&state==='play')between(w);return}
+  if(g.prac&&g.ctl[0]==='human'&&state!=='play')return;
+  startPoint()}
+
+/* ---- 固定ステップ更新 ---- */
+function update(h){const g=G;if(g.over)return;g.pt+=h;
+  for(let s=0;s<2;s++){if(g.ctl[s]==='human')humanMove(s,h);else if(g.ctl[s]==='ai')aiMove(s,h)}
+  for(const rk of g.rk){const b=g.ball,near=Math.abs(b.y-rk.y)<.7&&g.phase!=='serve';rk.z+=((near?cl(b.z,-.4,.6):.12)-rk.z)*Math.min(1,h*14)}
+  if(g.phase==='serve'){holdBall();if(g.ctl[g.server]!=='human'){g.wait-=h;if(g.wait<=0){if(g.ctl[g.server]==='machine')feedBall();else toss(g.server)}}return}
+  if(g.phase==='toss'){g.tossT+=h;let touched=false;stepBall(g.ball,h,()=>{touched=true});tryHit(g.server);
+    if(g.phase==='toss'&&(g.ball.z<-.2||touched||g.tossT>1.6)){g.phase='serve';holdBall();g.hint=1;if(!g.silent)pop(g.ball,'もう一度トス','blue')}return}
+  stepBall(g.ball,h,onEv);const b=g.ball;
+  if(g.phase==='rally'){if(Math.abs(b.x)>3.5||Math.abs(b.y)>5)onEv('floor',{});else for(let s=0;s<2;s++)tryHit(s);
+    if(g.phase==='rally'&&g.pt>7)onEv('floor',{})}
+  else if(g.phase==='dead'){g.deadT-=h;if(g.deadT<=0){if(g.banner&&g.banner.text==='レット'){startPoint();return}nextPoint()}}}
+
+/* ---- 描画：疑似 3D の透視投影 ---- */
+const cam={x:0,y:-3.0,z:1.5},look={x:0,y:.2,z:-.4};
+const fv=(()=>{const x=look.x-cam.x,y=look.y-cam.y,z=look.z-cam.z,l=hyp(x,y,z);return{x:x/l,y:y/l,z:z/l}})(),uv={y:-fv.z,z:fv.y};
+let Fc=300,ox=0,oy=0;
+const nrm=(x,y,z)=>{const py=y-cam.y,pz=z-cam.z,zc=py*fv.y+pz*fv.z;return[(x-cam.x)/zc,(py*uv.y+pz*uv.z)/zc]};
+function proj(x,y,z){const py=y-cam.y,pz=z-cam.z,zc=Math.max(.05,py*fv.y+pz*fv.z),k=Fc/zc;return{X:ox+(x-cam.x)*k,Y:oy-(py*uv.y+pz*uv.z)*k,s:k,d:zc}}
+function unproj(X,Y,zp){const a=(X-ox)/Fc,bb=(oy-Y)/Fc,dx=a,dy=uv.y*bb+fv.y,dz=uv.z*bb+fv.z;if(dz>-.02)return{x:dx*30,y:4};const t=(zp-cam.z)/dz;return{x:cam.x+t*dx,y:cam.y+t*dy}}
+const view=Kit.canvas($('cv'),(w,h)=>{const nx=nrm(HW,-HL,0)[0],top=nrm(0,HL,0)[1],bot=nrm(0,-2.05,-.06)[1];
+  const Fw=.47*w/nx,Fh=(h-74)/(top-bot);Fc=Math.min(Fw,Fh);ox=w/2;const ch=(top-bot)*Fc;oy=Math.max(58,(h-ch)*.62)+top*Fc});
+const cx=()=>view.ctx;
+function poly(pts,fill){const c=cx();c.beginPath();pts.forEach((p,i)=>{const P=proj(p[0],p[1],p[2]);i?c.lineTo(P.X,P.Y):c.moveTo(P.X,P.Y)});c.closePath();c.fillStyle=fill;c.fill()}
+function rect3(x0,x1,y0,y1,z,fill){poly([[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]],fill)}
+function drawTable(){const c=cx(),blue=dark?.62:.5;
+  rect3(-HW+.05,HW-.05,-HL+.1,HL-.1,FLOOR,'rgba(0,0,0,'+(dark?.16:.045)+')');
+  c.lineCap='round';for(const lx of[-.6,.6])for(const ly of[-1,1]){const a=proj(lx,ly,-.03),b=proj(lx,ly,FLOOR);c.strokeStyle=ca('grey');c.lineWidth=.035*b.s;c.beginPath();c.moveTo(a.X,a.Y);c.lineTo(b.X,b.Y);c.stroke()}
+  poly([[-HW,-HL,0],[HW,-HL,0],[HW,-HL,-.04],[-HW,-HL,-.04]],mix('blue',blue*.55));
+  const f=proj(0,HL,0),n=proj(0,-HL,0),gr=c.createLinearGradient(0,f.Y,0,n.Y);gr.addColorStop(0,mix('blue',blue*.78));gr.addColorStop(1,mix('blue',blue*1.05));
+  rect3(-HW,HW,-HL,HL,0,gr);
+  const wl='rgba(255,255,255,.92)',lw=.02;
+  rect3(-HW,-HW+lw,-HL,HL,0,wl);rect3(HW-lw,HW,-HL,HL,0,wl);rect3(-HW,HW,-HL,-HL+lw,0,wl);rect3(-HW,HW,HL-lw,HL,0,wl);
+  rect3(-.0025,.0025,-HL,HL,0,'rgba(255,255,255,.7)');
+  for(const m of G.marks){const P=proj(m.x,m.y,0),a=1-m.t/.6;if(a<=0)continue;c.strokeStyle='rgba(255,255,255,'+(a*.7)+')';c.lineWidth=1.5;c.beginPath();c.ellipse(P.X,P.Y,P.s*(.02+m.t*.08),P.s*(.008+m.t*.03),0,0,6.283);c.stroke()}}
+function drawNet(){const c=cx();
+  poly([[-NX,0,0],[NX,0,0],[NX,0,NH],[-NX,0,NH]],dark?'rgba(10,12,20,.55)':'rgba(20,24,40,.32)');
+  c.strokeStyle='rgba(255,255,255,.13)';c.lineWidth=1;c.beginPath();
+  for(let x=-NX;x<=NX+1e-6;x+=.061){const a=proj(x,0,0),b=proj(x,0,NH);c.moveTo(a.X,a.Y);c.lineTo(b.X,b.Y)}
+  for(let z=.03;z<NH;z+=.03){const a=proj(-NX,0,z),b=proj(NX,0,z);c.moveTo(a.X,a.Y);c.lineTo(b.X,b.Y)}c.stroke();
+  poly([[-NX,0,NH-.014],[NX,0,NH-.014],[NX,0,NH],[-NX,0,NH]],'rgba(255,255,255,.95)');
+  for(const x of[-NX,NX]){const a=proj(x,0,-.02),b=proj(x,0,NH+.01);c.strokeStyle=ca('grey');c.lineWidth=Math.max(2,.018*a.s);c.beginPath();c.moveTo(a.X,a.Y);c.lineTo(b.X,b.Y);c.stroke()}}
+function shadowAt(x,y,z,r,al){const c=cx(),on=Math.abs(x)<=HW&&Math.abs(y)<=HL&&z>=-.005,fz=on?0:FLOOR,P=proj(x,y,fz),hgt=Math.max(0,z-fz);
+  c.fillStyle='rgba(0,0,0,'+(al/(1+hgt*3.5))+')';c.beginPath();c.ellipse(P.X,P.Y,P.s*r*(1+hgt*.6),P.s*r*.42*(1+hgt*.6),0,0,6.283);c.fill()}
+function drawBall(){const g=G,b=g.ball,c=cx(),P=proj(b.x,b.y,b.z),r=Math.max(3,P.s*BR*1.7);
+  if(g.trail.length>1&&g.phase!=='serve'){c.lineCap='round';c.lineJoin='round';const col=SPC[g.spinK];
+    for(let i=1;i<g.trail.length;i++){const a=proj(...g.trail[i-1]),q=proj(...g.trail[i]),f=i/g.trail.length;c.strokeStyle=ca(col,f*.75);c.lineWidth=r*1.1*f;c.beginPath();c.moveTo(a.X,a.Y);c.lineTo(q.X,q.Y);c.stroke()}
+    if(g.ghost>0)for(let i=0;i<g.trail.length;i+=2){const q=proj(...g.trail[i]),f=i/g.trail.length;c.fillStyle='rgba(255,255,255,'+(f*.35*g.ghost*(reduce?.4:1))+')';c.beginPath();c.arc(q.X,q.Y,r*(1+f*.3),0,6.283);c.fill()}}
+  const gr=c.createRadialGradient(P.X-r*.35,P.Y-r*.4,r*.1,P.X,P.Y,r);gr.addColorStop(0,'#fff');gr.addColorStop(1,'rgb(214,214,220)');
+  c.fillStyle=gr;c.beginPath();c.arc(P.X,P.Y,r,0,6.283);c.fill();c.strokeStyle='rgba(0,0,0,.18)';c.lineWidth=.8;c.stroke()}
+function drawRacket(s){const g=G,rk=g.rk[s],c=cx(),P=proj(rk.x,rk.y,rk.z),k=P.s,me=s===0,rx=.078*k,ry=.084*k;
+  c.save();c.translate(P.X,P.Y);c.rotate(cl(rk.vx*.05,-.45,.45)*(me?1:-1));c.globalAlpha=me?.9:1;
+  c.fillStyle=mix('orange',.62);c.beginPath();c.roundRect(-.017*k,ry*.8,.034*k,.11*k,.012*k);c.fill();
+  c.fillStyle=mix('orange',.45);c.beginPath();c.ellipse(0,0,rx*1.07,ry*1.07,0,0,6.283);c.fill();
+  c.fillStyle=me?ca('red'):(dark?'rgb(58,58,64)':'rgb(30,30,34)');c.beginPath();c.ellipse(0,0,rx,ry,0,0,6.283);c.fill();
+  const hg=c.createRadialGradient(-rx*.4,-ry*.45,1,0,0,rx*1.1);hg.addColorStop(0,'rgba(255,255,255,.32)');hg.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=hg;c.fill();
+  c.restore()}
+function drawMachine(){const c=cx(),P=proj(0,1.78,.12),k=P.s,w=.3*k,h=.2*k;
+  c.fillStyle=ca('grey');c.beginPath();c.roundRect(P.X-w/2,P.Y-h/2,w,h,h*.35);c.fill();
+  c.fillStyle=dark?'rgb(30,30,34)':'rgb(60,60,66)';c.beginPath();c.ellipse(P.X,P.Y,h*.3,h*.3,0,0,6.283);c.fill();
+  c.fillStyle=ca(SPC[G.feed==='mix'?'side':G.feed]);c.beginPath();c.arc(P.X+w*.36,P.Y-h*.22,Math.max(2,.012*k),0,6.283);c.fill()}
+function pill(x,y,text,col,size,alpha){const c=cx();c.font='600 '+size+'px '+FONT;const tw=c.measureText(text).width,ph=size*1.75,dot=col?size*.55:0,pw=tw+size*1.3+(dot?dot+size*.45:0);
+  c.globalAlpha=alpha;c.fillStyle=dark?'rgba(44,44,46,.92)':'rgba(255,255,255,.94)';c.beginPath();c.roundRect(x-pw/2,y-ph/2,pw,ph,ph/2);c.fill();
+  let tx=x;if(dot){const dx=x-pw/2+size*.65+dot/2;c.fillStyle=ca(col);c.beginPath();c.arc(dx,y,dot/2,0,6.283);c.fill();tx+=(dot+size*.45)/2}
+  c.fillStyle=ca('ink');c.textAlign='center';c.textBaseline='middle';c.fillText(text,tx,y+.5);c.globalAlpha=1}
+function draw(rdt){const g=G,c=cx(),w=view.w,h=view.h;if(!g)return;
+  c.save();c.clearRect(0,0,w,h);
+  if(g.shake>0){c.translate((rnd()-.5)*8*g.shake,(rnd()-.5)*5*g.shake);g.shake=Math.max(0,g.shake-rdt*3)}
+  const fl=c.createLinearGradient(0,0,0,h);fl.addColorStop(0,ca('card2'));fl.addColorStop(1,ca('card'));c.fillStyle=fl;c.fillRect(-10,-10,w+20,h+20);
+  const b=g.ball,items=[];
+  const under=(y,z)=>y>HL-.02&&z<0;
+  shadowAt(b.x,b.y,b.z,BR*1.6,.4);for(let s=0;s<2;s++)if(g.ctl[s]!=='machine')shadowAt(g.rk[s].x,g.rk[s].y,g.rk[s].z-.05,.07,.18);
+  items.push({d:proj(b.x,b.y,b.z).d,f:drawBall,u:under(b.y,b.z)});
+  for(let s=0;s<2;s++){const r=g.rk[s];if(g.ctl[s]==='machine')items.push({d:proj(0,1.78,.1).d,f:drawMachine,u:false});else items.push({d:proj(r.x,r.y,r.z).d,f:()=>drawRacket(s),u:under(r.y,r.z)})}
+  items.sort((a,b)=>b.d-a.d);
+  for(const it of items)if(it.u)it.f();
+  drawTable();
+  const sb=Math.abs(b.x)<=HW&&Math.abs(b.y)<=HL&&b.z>=0;if(sb)shadowAt(b.x,b.y,b.z,BR*1.6,.4);
+  const nd=proj(0,0,0).d;let netDone=false;
+  for(const it of items){if(it.u)continue;if(!netDone&&it.d<nd){drawNet();netDone=true}it.f()}
+  if(!netDone)drawNet();
+  for(const p of g.pops){const P=proj(p.x,p.y,p.z),a=p.t<.15?p.t/.15:Math.max(0,1-(p.t-.7)/.4);if(a<=0)continue;pill(P.X,P.Y-p.t*(reduce?4:22),p.text,p.col,p.big?15:p.small?11:12,a)}
+  if(g.banner){const bn=g.banner,P=proj(0,.45,0),a=Math.min(1,bn.t/.15),sc=reduce?1:1+.15*Math.max(0,1-bn.t/.2);
+    c.save();c.translate(w/2,P.Y);c.scale(sc,sc);pill(0,-14,bn.text,bn.w===0?'green':bn.w===1?'red':'ink',15,a);
+    c.font='700 '+Math.round(Math.min(40,w*.1))+'px '+FONT;c.textAlign='center';c.textBaseline='middle';c.globalAlpha=a;
+    c.lineWidth=4;c.strokeStyle='rgba(0,0,0,.25)';c.strokeText(bn.sub,0,26);c.fillStyle='#fff';c.fillText(bn.sub,0,26);c.globalAlpha=1;
+    for(const p of g.parts){const al=1-p.t/.9;if(al<=0)continue;c.fillStyle=ca(p.c,al);c.beginPath();c.arc(p.x,p.y,3,0,6.283);c.fill()}c.restore()}
+  if(state==='play'&&g.ctl[0]==='human'&&g.phase==='serve'&&g.server===0&&g.hint){const P=proj(0,-.6,0);pill(w/2,P.Y,'タップでトス → 落ちてくる球を上へスワイプ',null,13,.95)}
+  if(state==='play'&&g.prac&&g.phase==='serve'&&g.st.ret+g.st.miss===0){const P=proj(0,-.6,0);pill(w/2,P.Y,'球が来たらラケットを合わせて振る',null,13,.95)}
+  c.restore()}
+
+/* ---- HUD・チップ ---- */
+const setT=(id,t)=>{const e=$(id);if(e.textContent!==t)e.textContent=t};
+function hud(bump){const g=G,on=state!=='demo'&&g;
+  if(on&&g.prac){setT('lMe','返球');setT('lOpp','ミス');setT('lGame','連続');setT('sMe',String(g.st.ret));setT('sOpp',String(g.st.miss));setT('sGame',String(g.st.streak))}
+  else{setT('lMe','自分');setT('lOpp','相手');setT('lGame','ゲーム');setT('sMe',String(on?g.sc[0]:0));setT('sOpp',String(on?g.sc[1]:0));setT('sGame',on?g.gw[0]+'−'+g.gw[1]:'0−0')}
+  if(bump&&!reduce){const e=$(bump);e.classList.remove('bump');void e.offsetWidth;e.classList.add('bump')}
+  if(on){const me=g.server===0,left=g.prac?1:(g.sc[0]>=10&&g.sc[1]>=10?1:2-(g.sc[0]+g.sc[1])%2);
+    $('chipL').innerHTML=g.prac?'球出しマシン':Kit.esc(me?'自分のサーブ':'相手のサーブ')+' <i class="on"></i>'+(left>1?'<i class="on"></i>':'<i></i>');
+    $('chipR').textContent=g.prac?'練習・'+FEEDN[g.feed]:(g.bo>1?'第 '+(g.games.length+1)+' ゲーム':'1 ゲーム')+'・'+LV[g.lv[1]].n}
+  else{$('chipL').textContent='デモ';$('chipR').textContent='AI 同士'}}
+
+/* ---- シート ---- */
+const rec=()=>{try{return JSON.parse(Kit.store.get('arcade-spin-rec','{}'))||{}}catch(e){return{}}};
+const lvName=b=>b?LV[b].n:'まだなし';
+const kmh=v=>Math.round(v*3.6)+' km/h';
+function demo(){state='demo';newMatch({ctl:['ai','ai'],lv:[2,3],bo:1,silent:true});hud()}
+function start(){Kit.hideSheet();clearInput();state='play';
+  if(mode==='practice')newMatch({ctl:['human','machine'],lv:[0,1],prac:true,feed});
+  else newMatch({ctl:['human','ai'],lv:[0,level],bo});last=performance.now();hud()}
+function between(w){const g=G;state='between';const s=g.games[g.games.length-1];
+  Kit.sheet({title:'第 '+g.games.length+' ゲーム'+(w===0?'を取りました':'を落としました'),text:'ゲームカウント '+g.gw[0]+' − '+g.gw[1]+'。次は'+(g.server===0?'自分':'相手')+'のサーブから。',
+    body:Kit.list([['スコア',s[0]+' − '+s[1],w===0],['最長ラリー',g.st.long+' 本']]),
+    primary:{label:'次のゲームへ',on:()=>{state='play';last=performance.now();hud()}},secondary:{label:'メニュー',on:menu}})}
+function finish(){const g=G;state='over';const lv=g.lv[1],win=g.winner===0,r=rec();r[lv]=r[lv]||[0,0];r[lv][win?0:1]++;Kit.store.set('arcade-spin-rec',JSON.stringify(r));
+  const isNew=win&&Kit.best(ID,lv);
+  if(win&&live())Kit.chord([523,659,784,1047],.14,'sine',.08,.08);
+  Kit.sheet({title:win?'勝ち':'負け',text:win?(isNew?LV[lv].n+'に初勝利。ベスト更新です。':LV[lv].n+'に勝ちました。')+(lv<4?'次は「'+LV[lv+1].n+'」に挑戦してみましょう。':''):LV[lv].n+'に敗れました。球の影の真下ではなく、少し後ろで待って振るのがコツです。',
+    body:Kit.list([['ゲーム',g.gw[0]+' − '+g.gw[1],win],['各ゲーム',g.games.map(s=>s[0]+'-'+s[1]).join('　')],['最長ラリー',g.st.long+' 本'],['最速打球',kmh(g.st.fast)],['勝てた最高',lvName(Kit.best(ID)),isNew]]),
+    primary:{label:'もう一度',on:start},secondary:{label:'メニュー',on:menu}})}
+function pause(){if(state!=='play')return;state='paused';clearInput();const g=G;
+  Kit.sheet({title:'一時停止中',body:Kit.list(g.prac?[['返球／ミス',g.st.ret+'／'+g.st.miss],['回転',FEEDN[g.feed]]]:[['スコア',g.sc[0]+' − '+g.sc[1]],['ゲーム',g.gw[0]+' − '+g.gw[1]],['相手','AI・'+LV[g.lv[1]].n]])+Kit.soundRow(),
+    primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'メニュー',on:menu}})}
+const LEG=[['top','上へ振る','ドライブ・上回転'],['back','下へ引く','ツッツキ・下回転'],['side','横に払う','横回転で曲がる'],['none','止めて当てる','ブロック']];
+function legend(){return'<div class="legend">'+LEG.map(l=>'<div class="lg"><canvas data-lg="'+l[0]+'"></canvas><span>'+Kit.esc(l[1])+'<small>'+Kit.esc(l[2])+'</small></span></div>').join('')+'</div>'}
+function drawLegends(){document.querySelectorAll('canvas[data-lg]').forEach(cv=>{const d=Math.min(devicePixelRatio||1,3);cv.width=30*d;cv.height=30*d;const c=cv.getContext('2d');c.setTransform(d,0,0,d,0,0);
+  const k=cv.dataset.lg,col=ca(SPC[k]);c.fillStyle=ca('fill');c.beginPath();c.arc(15,15,15,0,6.283);c.fill();
+  c.strokeStyle=col;c.fillStyle=col;c.lineWidth=2.4;c.lineCap='round';c.beginPath();
+  const ar=(x0,y0,x1,y1)=>{c.moveTo(x0,y0);c.lineTo(x1,y1);const a=Math.atan2(y1-y0,x1-x0);c.moveTo(x1,y1);c.lineTo(x1-6*Math.cos(a-.5),y1-6*Math.sin(a-.5));c.moveTo(x1,y1);c.lineTo(x1-6*Math.cos(a+.5),y1-6*Math.sin(a+.5))};
+  if(k==='top')ar(15,23,15,7);else if(k==='back')ar(15,7,15,23);else if(k==='side')ar(7,15,23,15);else{c.arc(15,15,5,0,6.283)}c.stroke()})}
+function recTxt(){const r=rec()[level]||[0,0];return r[0]+' 勝 '+r[1]+' 敗'}
+function menu(){clearInput();if(state!=='demo')demo();hud();
+  Kit.sheet({title:'Spin',text:'画面の下半分でラケットを動かし、ボールに当てて相手コートへ返します。当てる瞬間の振りの速さと向きで、強さ・コース・回転が決まります。11 点先取、2 本ごとにサーブ交代。',
+    body:Kit.seg('sp-mode',[['ai','AI と対戦'],['practice','練習']],mode,v=>{mode=v;Kit.store.set('arcade-spin-mode',v);$('sp-ai').hidden=v!=='ai';$('sp-pr').hidden=v==='ai'})+
+      '<div id="sp-ai"'+(mode==='ai'?'':' hidden')+'><div class="cap">AI の強さ</div>'+Kit.seg('sp-lv',[1,2,3,4].map(i=>[i,LV[i].n]),level,v=>{level=+v;Kit.store.set('arcade-spin-level',v);$('sp-reck').textContent='対 '+LV[level].n;$('sp-rec').textContent=recTxt()})+
+      '<div class="cap">試合</div>'+Kit.seg('sp-bo',[[1,'1 ゲーム'],[3,'3 ゲームマッチ']],bo,v=>{bo=+v;Kit.store.set('arcade-spin-bo',v)})+'</div>'+
+      '<div id="sp-pr"'+(mode==='ai'?' hidden':'')+'><div class="cap">球出しマシンの回転</div>'+Kit.seg('sp-feed',Object.keys(FEEDN).map(k=>[k,FEEDN[k]]),feed,v=>{feed=v;Kit.store.set('arcade-spin-feed',v)})+'</div>'+
+      '<div class="cap">打ち方（軌跡の色が回転）</div>'+legend()+
+      '<div class="list"><div class="row"><span class="k" id="sp-reck">対 '+LV[level].n+'</span><b id="sp-rec">'+recTxt()+'</b></div><div class="row"><span class="k">勝てた最高レベル</span><b>'+lvName(Kit.best(ID))+'</b></div><div class="row"><span class="k">練習の最高連続</span><b>'+(+Kit.store.get('arcade-spin-streak',0)||0)+' 球</b></div><div class="row"><span class="k">操作</span><b>ドラッグ／矢印・スペース</b></div></div>'+Kit.soundRow(),
+    primary:{label:'はじめる',on:start}});drawLegends()}
+
+/* ---- 入力 ---- */
+const board=$('board'),keys={};let kick=0,pid=null;
+function clearInput(){pid=null;kick=0;for(const k in keys)keys[k]=0}
+function aimAt(e){const r=board.getBoundingClientRect(),P=unproj(e.clientX-r.left,e.clientY-r.top-30,.12),rk=G.rk[0];rk.tx=cl(P.x,-1.15,1.15);rk.ty=cl(P.y,-2.05,-.6)}
+board.addEventListener('pointerdown',e=>{if(state!=='play'||!G||G.ctl[0]!=='human')return;e.preventDefault();pid=e.pointerId;aimAt(e);
+  try{board.setPointerCapture(e.pointerId)}catch(_){}if(G.phase==='serve'&&G.server===0)toss(0)});
+board.addEventListener('pointermove',e=>{if(state!=='play'||!G||G.ctl[0]!=='human')return;if(e.pointerId===pid||(e.pointerType==='mouse'&&!e.buttons))aimAt(e)});
+['pointerup','pointercancel'].forEach(n=>board.addEventListener(n,e=>{if(e.pointerId===pid)pid=null}));
+board.addEventListener('contextmenu',e=>e.preventDefault());
+const KB={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d'};
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='Escape'||e.key==='p'){pause();return}if(state!=='play')return;
+  const k=KB[e.key];if(k){keys[k]=1;e.preventDefault()}else if(e.key===' '){e.preventDefault();if(G.phase==='serve'&&G.server===0)toss(0);else kick=.14}});
+addEventListener('keyup',e=>{const k=KB[e.key];if(k)keys[k]=0});
+$('pause').addEventListener('click',()=>{if(state==='play')pause();else if(!Kit.sheetOpen())menu()});Kit.onHide(pause);
+
+/* ---- ループ ---- */
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,(now-last)/1000||0);last=now;T+=rdt;const g=G;
+  if(g&&(state==='play'||state==='demo')){acc+=rdt*TS;let n=0;while(acc>=H&&n<80){update(H);acc-=H;n++}if(n>=80)acc=0;
+    if(state==='demo'&&G.over)demo();
+    const b=G.ball;if(G.phase==='rally'||G.phase==='dead'){G.trail.push([b.x,b.y,b.z]);if(G.trail.length>(G.ghost?14:10))G.trail.shift()}
+    G.ghost=Math.max(0,G.ghost-rdt*.8);
+    for(const m of G.marks)m.t+=rdt;G.marks=G.marks.filter(m=>m.t<.6);
+    for(const p of G.pops)p.t+=rdt;G.pops=G.pops.filter(p=>p.t<1.1);
+    if(G.banner)G.banner.t+=rdt;
+    for(const p of G.parts){p.t+=rdt;p.x+=p.vx*rdt;p.y+=p.vy*rdt;p.vy+=260*rdt}G.parts=G.parts.filter(p=>p.t<.9);
+    if(state==='play'&&G.events.length>50)G.events.length=0}
+  draw(rdt);requestAnimationFrame(frame)}
+/* テスト用フック */
+window.__spin={HL,HW,NH,NX,BR,H,TS,LV,stepBall,bounce,aim,srv,gameOver,proj,unproj,spinIn,
+  G:()=>G,state:()=>state,award,setRnd:f=>{rnd=f},newMatch,update,start,menu,
+  setMode:(m,l,b,f)=>{mode=m;if(l)level=l;if(b)bo=b;if(f)feed=f},
+  simMatch(a,b,n,first){newMatch({ctl:['ai','ai'],lv:[a,b],bo:n||1,silent:true,quick:true,first:first||0});let i=0;while(!G.over&&i<6e6){update(H);i++}return{w:G.winner,games:G.games,gw:G.gw}},
+  predict};
+demo();requestAnimationFrame(frame);menu();
+}
+</script>
+</body>
+</html>

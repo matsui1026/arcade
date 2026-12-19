@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Carrom</title>
+<meta name="claude:search" content="Carrom はスマートフォン向けのキャロム（おはじきビリヤード）。正方形の盤の手前の線にストライカーを置き、引っぱって離すとはじける。中央に集まったコマを四隅の穴へ落とす。赤いクイーンは 50 点、ストライカーを落とすと減点。15 打以内にすべて落とすと残り打数がボーナス。物理で弾く手ざわりのテーブルゲーム。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 木の盤とパウダーの、さらりとした音。落ち着いて一打ずつ。
+IDEA: 手前の線でストライカーの位置を決め、引いて離して弾く。角度と強さでコマを四隅へ。
+PICTURE: 明るい木目の正方形の盤、濃い木の縁、四隅に黒い穴、中央に円の模様。黒と白のコマ、赤いクイーン。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。盤は木の色、狙い線は白。
+LAYOUT: 戻る → 大見出し → 成績行（得点/残り打数/ベスト）→ 盤。
+*/
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">キャロム</div><h1>Carrom</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sScore">0</b><span>得点</span></div>
+    <div class="stat"><b id="sShots">15</b><span>残り打数</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+  </div>
+  <div class="board" id="board" aria-label="キャロム盤。手前の帯でストライカーを動かし、盤の上を引いて離すと打つ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">残りコマ 9</div><div class="chip" id="chipR">狙う</div></div>
+    <div class="hint" id="hint">手前の帯を左右になぞって位置合わせ。盤の上を下へ引いて離すと打つ</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='carrom';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const SHOTS=15,BASE=.80,PR=.055,CR=.033,SR=.045;
+let state='menu',score=0,shots=SHOTS,coins=[],st=null,phase='aim',aim=null,fx=[],stats,bestAt=0,shotGain=0,banner='',bT=0;
+function geo(){const w=view.w,h=view.h;const S=Math.min(w-16,h-70);return{S,ox:(w-S)/2,oy:Math.max(8,(h-S)/2-10)}}
+function rack(){coins=[];const cx=.5,cy=.5;coins.push({x:cx,y:cy,k:'q',vx:0,vy:0,in:0});
+  for(let i=0;i<6;i++){const a=i/6*Math.PI*2;coins.push({x:cx+Math.cos(a)*CR*2.05,y:cy+Math.sin(a)*CR*2.05,k:i%2?'w':'b',vx:0,vy:0,in:0})}
+  coins.push({x:cx,y:cy-CR*4.2,k:'b',vx:0,vy:0,in:0});coins.push({x:cx,y:cy+CR*4.2,k:'w',vx:0,vy:0,in:0})}
+function newStriker(){st={x:st?st.x:.5,y:BASE,vx:0,vy:0,k:'s',in:0};phase='aim';shotGain=0}
+function start(){Kit.hideSheet();bestAt=Kit.best(ID);score=0;shots=SHOTS;fx=[];stats={pocketed:0,fouls:0,queen:0};st=null;rack();newStriker();state='play';hud()}
+function shoot(dx,dy,pw){if(phase!=='aim'||state!=='play')return;const L=Math.hypot(dx,dy)||1;const sp=.25+pw*2.2;st.vx=dx/L*sp;st.vy=dy/L*sp;phase='roll';shots--;Kit.tone(220+pw*200,.06,'triangle',.07);Kit.buzz(10);aim=null;hud()}
+function all(){return[st,...coins].filter(b=>b&&!b.in)}
+function physics(dt){const sub=4,h=dt/sub;for(let s=0;s<sub;s++){const bs=all();
+  for(const b of bs){b.x+=b.vx*h;b.y+=b.vy*h;const r=b.k==='s'?SR:CR;
+    for(const [px,py] of [[PR*.9,PR*.9],[1-PR*.9,PR*.9],[PR*.9,1-PR*.9],[1-PR*.9,1-PR*.9]]){if(Math.hypot(b.x-px,b.y-py)<PR*.85){b.in=1;b.vx=b.vy=0;pocket(b,px,py);break}}
+    if(b.in)continue;
+    if(b.x<r){b.x=r;b.vx=-b.vx*.75;bump(b)}if(b.x>1-r){b.x=1-r;b.vx=-b.vx*.75;bump(b)}if(b.y<r){b.y=r;b.vy=-b.vy*.75;bump(b)}if(b.y>1-r){b.y=1-r;b.vy=-b.vy*.75;bump(b)}}
+  for(let i=0;i<bs.length;i++)for(let j=i+1;j<bs.length;j++){const a=bs[i],b=bs[j];if(a.in||b.in)continue;const ra=a.k==='s'?SR:CR,rb=b.k==='s'?SR:CR,ma=a.k==='s'?1.6:1,mb=b.k==='s'?1.6:1;
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d>0&&d<ra+rb){const nx=dx/d,ny=dy/d,ov=ra+rb-d;a.x-=nx*ov*mb/(ma+mb);a.y-=ny*ov*mb/(ma+mb);b.x+=nx*ov*ma/(ma+mb);b.y+=ny*ov*ma/(ma+mb);
+      const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const J=-(1.9)*rv/(1/ma+1/mb);a.vx-=J*nx/ma;a.vy-=J*ny/ma;b.vx+=J*nx/mb;b.vy+=J*ny/mb;if(-rv>.08)Kit.tone(700+Math.random()*200,.03,'triangle',Math.min(.06,-rv*.05))}}}}
+  for(const b of all()){const sp=Math.hypot(b.vx,b.vy);if(sp>0){const ns=Math.max(0,sp-dt*.55);b.vx*=ns/sp;b.vy*=ns/sp}}}
+let bumpT=0;function bump(b){if(Math.hypot(b.vx,b.vy)>.1&&bumpT<=0){bumpT=.05;Kit.tone(260,.03,'square',.03)}}
+function pocket(b,px,py){fx.push({x:px,y:py,t:0});if(b.k==='s'){score=Math.max(0,score-10);stats.fouls++;shotGain-=10;Kit.tone(130,.25,'sawtooth',.06);Kit.buzz([30,30]);banner='ストライカーを落とした −10';bT=1.2;return}
+  const p=b.k==='q'?50:10;score+=p;shotGain+=p;stats.pocketed++;if(b.k==='q')stats.queen=1;Kit.chord(b.k==='q'?[784,988,1175]:[880,1175],.08,'sine',.06);Kit.buzz(15)}
+function step(dt){if(bumpT>0)bumpT-=dt;if(bT>0)bT-=dt;for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.6);
+  if(phase==='roll'){physics(dt);if(all().every(b=>Math.hypot(b.vx,b.vy)<.004)){
+    const left=coins.filter(c=>!c.in).length;
+    if(shotGain>0){banner='+'+shotGain;bT=1}
+    if(!left){const bonus=shots*15;score+=bonus;banner='全部落とした！ ボーナス +'+bonus;bT=2;over(true);return}
+    if(shots<=0){over(false);return}
+    newStriker();if(!canPlace(st.x)){st.x=.5;for(let k=0;k<20&&!canPlace(st.x);k++)st.x=.2+Math.random()*.6}hud()}}}
+function canPlace(x){return coins.every(c=>c.in||Math.hypot(c.x-x,c.y-BASE)>CR+SR+.005)}
+function over(clear){state='over';Kit.best(ID,score);const isNew=score>bestAt;hud();Kit.chord(isNew?[523,659,784,1046]:clear?[523,659,784]:[392,330,262],.14,'sine',.07);
+if(window.Net&&Net.on&&Net.info&&Net.info.me>=0){Net.score(score,true);Net.waitRank();return}  Kit.sheet({title:isNew&&score?'新記録':clear?'盤がきれいになりました':'打ち切りです',text:score+' 点でした',body:Kit.list([['得点',score+' 点',isNew&&score>0],['ベスト',Kit.best(ID)+' 点'],['落としたコマ',stats.pocketed+' 個'],['クイーン',stats.queen?'落とした':'残った'],['ファウル',stats.fouls+' 回']]),
+    primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})}
+
+function coin(b,g){if(b.in)return;const x=g.ox+b.x*g.S,y=g.oy+b.y*g.S,r=(b.k==='s'?SR:CR)*g.S;
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(x+1.5,y+2,r,0,7);ctx.fill();
+  const col={w:'#f5ecd7',b:'#2c2c2e',q:'#ff3b30',s:'#e5e5ea'}[b.k];ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  ctx.strokeStyle=b.k==='b'?'rgba(255,255,255,.25)':'rgba(0,0,0,.18)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y,r*.62,0,7);ctx.stroke();
+  if(b.k==='s'){ctx.strokeStyle='#0a84ff';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,y,r*.8,0,7);ctx.stroke()}}
+function draw(){const w=view.w,h=view.h;if(!w||!h)return;const g=geo(),S=g.S;
+  ctx.fillStyle=C.card2||'#222';ctx.fillRect(0,0,w,h);
+  ctx.fillStyle='#5d3a1a';ctx.fillRect(g.ox-10,g.oy-10,S+20,S+20);
+  const wood=ctx.createLinearGradient(g.ox,g.oy,g.ox+S,g.oy+S);wood.addColorStop(0,'#f0d9a8');wood.addColorStop(1,'#e2c287');ctx.fillStyle=wood;ctx.fillRect(g.ox,g.oy,S,S);
+  ctx.strokeStyle='rgba(93,58,26,.55)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(g.ox+S/2,g.oy+S/2,S*.16,0,7);ctx.stroke();ctx.beginPath();ctx.arc(g.ox+S/2,g.oy+S/2,S*.03,0,7);ctx.stroke();
+  for(const yy of [BASE,1-BASE]){ctx.beginPath();ctx.moveTo(g.ox+S*.2,g.oy+S*yy-S*.025);ctx.lineTo(g.ox+S*.8,g.oy+S*yy-S*.025);ctx.moveTo(g.ox+S*.2,g.oy+S*yy+S*.025);ctx.lineTo(g.ox+S*.8,g.oy+S*yy+S*.025);ctx.stroke()}
+  for(const xx of [BASE,1-BASE]){ctx.beginPath();ctx.moveTo(g.ox+S*xx-S*.025,g.oy+S*.2);ctx.lineTo(g.ox+S*xx-S*.025,g.oy+S*.8);ctx.moveTo(g.ox+S*xx+S*.025,g.oy+S*.2);ctx.lineTo(g.ox+S*xx+S*.025,g.oy+S*.8);ctx.stroke()}
+  ctx.fillStyle='#1c1c1e';for(const [px,py] of [[PR*.9,PR*.9],[1-PR*.9,PR*.9],[PR*.9,1-PR*.9],[1-PR*.9,1-PR*.9]]){ctx.beginPath();ctx.arc(g.ox+px*S,g.oy+py*S,PR*S,0,7);ctx.fill()}
+  for(const f of fx){ctx.strokeStyle='rgba(255,214,10,'+(1-f.t/.6)+')';ctx.lineWidth=3;ctx.beginPath();ctx.arc(g.ox+f.x*S,g.oy+f.y*S,PR*S*(1+f.t*2),0,7);ctx.stroke()}
+  for(const c of coins)coin(c,g);if(st)coin(st,g);
+  if(aim&&phase==='aim'&&state==='play'){const x=g.ox+st.x*S,y=g.oy+st.y*S;const L=Math.hypot(aim.dx,aim.dy)||1;const pw=Math.min(1,aim.len/(S*.45));
+    ctx.strokeStyle='rgba(255,255,255,.85)';ctx.setLineDash([6,6]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+aim.dx/L*S*(.2+pw*.5),y+aim.dy/L*S*(.2+pw*.5));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(g.ox,g.oy+S+12,S,6);ctx.fillStyle=pw>.85?'#ff453a':pw>.5?'#ff9f0a':'#30d158';ctx.fillRect(g.ox,g.oy+S+12,S*pw,6)}
+  if(bT>0&&banner){ctx.globalAlpha=Math.min(1,bT*2);ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=4;ctx.font='700 22px -apple-system,system-ui';ctx.textAlign='center';ctx.strokeText(banner,w/2,g.oy+S*.32);ctx.fillText(banner,w/2,g.oy+S*.32);ctx.globalAlpha=1}}
+
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){if(window.Net&&Net.on&&state!=='over')Net.score(score);setT('sScore',String(score));setT('sShots',String(shots));setT('sBest',String(Math.max(Kit.best(ID),score)));
+  setT('chipL','残りコマ '+coins.filter(c=>!c.in).length);setT('chipR',phase==='roll'?'転がり中':'狙う');$('hint').style.opacity=state==='play'&&shots===SHOTS&&phase==='aim'?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Carrom',text:'ストライカーを弾いて、コマを四隅の穴に落とします。',
+  body:Kit.list([['位置','手前の帯（線より下）を左右になぞる'],['打つ','盤の上に指を置き、打ちたい向きと逆へ引いて離す'],['コマ','黒・白 10 点、赤のクイーン 50 点'],['ファウル','ストライカーを落とすと −10 点'],['ボーナス','全部落とすと残り打数 × 15 点'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';aim=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['得点',score+' 点'],['残り打数',shots+' 打']])+Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+const board=$('board');let drag=null;
+const pos=e=>{const r=board.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+function moveStriker(px){const g=geo();let x=(px-g.ox)/g.S;x=Math.max(.2,Math.min(.8,x));if(canPlace(x))st.x=x}
+board.addEventListener('pointerdown',e=>{e.preventDefault();if(state!=='play'||phase!=='aim')return;const [x,y]=pos(e),g=geo();board.setPointerCapture&&board.setPointerCapture(e.pointerId);
+  if(y>g.oy+g.S*(BASE+.035)){drag={mode:'pos'};moveStriker(x)}else drag={mode:'aim',x0:x,y0:y}});
+board.addEventListener('pointermove',e=>{if(!drag)return;const [x,y]=pos(e);if(drag.mode==='pos'){moveStriker(x);return}
+  const dx=drag.x0-x,dy=drag.y0-y,len=Math.hypot(dx,dy);aim=len>8?{dx,dy:Math.min(dy,-1e-3)<0?dy:dy,len}:null});
+const up=e=>{if(!drag)return;if(drag.mode==='aim'&&aim){const g=geo();shoot(aim.dx,aim.dy,Math.min(1,aim.len/(g.S*.45)))}drag=null;aim=null};
+board.addEventListener('pointerup',up);board.addEventListener('pointercancel',()=>{drag=null;aim=null});board.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==='Escape')pause();if(phase==='aim'&&st){if(e.key==='ArrowLeft'&&canPlace(st.x-.02))st.x=Math.max(.2,st.x-.02);if(e.key==='ArrowRight'&&canPlace(st.x+.02))st.x=Math.min(.8,st.x+.02)}});
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state==='play')step(dt);draw();hud();requestAnimationFrame(frame)}
+rack();newStriker();requestAnimationFrame(frame);menu();
+window.__carrom={start,end(){if(state!=='over')over(false)},
+  auto(i){if(state!=='play'||phase!=='aim'||i%30)return;const c=coins.filter(c=>!c.in&&c.y<BASE-.06).sort((a,b)=>Math.abs(a.x-st.x)-Math.abs(b.x-st.x))[0];if(!c){shoot(0,-1,.6);return}shoot(c.x-st.x,c.y-st.y,.55+Math.random()*.3)},
+  get s(){return{state,score,shots,left:coins.filter(c=>!c.in).length,phase}}};
+if(window.Net)Net.init({game:ID,title:'Carrom',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+}
+</script>
+</body>
+</html>

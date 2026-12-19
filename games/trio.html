@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Trio</title>
+<meta name="claude:search" content="Trio はスマートフォン向けの 3 つそろえパズル。何層にも重なった白い角丸タイルから、上に何も乗っていないタイルをタップして下の 7 枠のトレイへ送り、同じ絵柄（葉・雲・星・月・しずく・音符・ベル・傘など 14 種）が 3 つそろうと消える。トレイが 7 枚で埋まるとゲームオーバー。ピラミッド・十字・リングなど 6 種類の形で全 30 ステージと日替わりのデイリーがあり、どのステージも解けることをソルバーで保証する。元に戻す・取り出す・シャッフルの道具つき。iOS 純正アプリ風のデザインでダークモードに対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 落ち着いた手ざわりの整理整頓。積み重なった小さなカードを一枚ずつほどき、3 つそろう度にすっきりする。
+IDEA: 重なった山から「いま取れる」タイルを見極め、7 枠のトレイがあふれる前に 3 枚ずつ片づける。
+PICTURE: 灰色の卓に積まれた iOS アイコン風の白いカード。取れないカードは影に沈み、取ったカードは弧を描いてトレイへ飛び、3 枚そろうと寄り合って弾ける。
+COLOUR and TYPE: shared/apple.css のシステムカラーで絵柄を塗り分け、タイルは白、卓は fill を重ねた灰。SF Pro、数字は等幅。
+LAYOUT: 戻る → 大見出し → 成績行（残りタイル／ステージ／トレイ）→ 盤面カード（山・脇の棚・トレイ）→ 道具 3 つ
+*/
+.board{background:linear-gradient(var(--fill),var(--fill)),linear-gradient(var(--fill),var(--fill)),var(--card)}
+.board.shake{animation:shk .42s}
+@keyframes shk{20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+.ctl{gap:6px;white-space:nowrap;padding:0 6px}
+.ctl svg{flex:none}
+@media(max-width:380px){.ctl{font-size:14px}.ctl svg{width:20px;height:20px}}
+.stat b.warn{color:var(--red)}
+.lv{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 4px;background:var(--card);border-radius:14px;padding:14px 8px;margin-bottom:16px}
+.lvb{justify-self:center;width:46px;height:46px;border-radius:50%;border:0;background:var(--fill);color:var(--ink);font:600 17px/1 var(--display);font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .12s}
+.lvb:active{transform:scale(.92)}.lvb.done{background:var(--blue);color:#fff}.lvb.cur{box-shadow:inset 0 0 0 2px var(--blue)}.lvb:disabled{opacity:.35;cursor:default}
+.lg .row{gap:14px}.lg svg{width:30px;height:30px;flex:none}.lg .k{font-weight:500}
+.icons{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;background:var(--card);border-radius:12px;padding:10px;margin-bottom:16px}
+.icons span{display:grid;place-items:center}.icons canvas{width:40px;height:44px}
+@media(prefers-reduced-motion:reduce){.board.shake{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">3つそろえ</div><h1>Trio</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sTiles">0</b><span>残りタイル</span></div>
+    <div class="stat"><b id="sStage">1</b><span>ステージ</span></div>
+    <div class="stat"><b id="sTray">0/7</b><span>トレイ</span></div>
+  </div>
+  <div class="board" id="board"><canvas id="cv"></canvas></div>
+  <div class="controls">
+    <button class="ctl" id="tUndo" aria-label="元に戻す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>戻す</button>
+    <button class="ctl" id="tOut" aria-label="トレイから 3 枚取り出す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M12 11V3M8 6.5 12 3l4 3.5"/></svg>取り出す</button>
+    <button class="ctl" id="tMix" aria-label="シャッフル"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>シャッフル</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='trio',TOTAL=30,SLOTS=7,AR=1.1,$=id=>document.getElementById(id);
+let C=Kit.colors();
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const num3=s=>s.match(/[\d.]+/g).map(Number);
+const rgba=(c,a)=>{const m=num3(c);return 'rgba('+m[0]+','+m[1]+','+m[2]+','+a+')'};
+const isDark=()=>num3(C.bg)[0]<60;
+
+/* ---------- 絵柄（canvas で描く 14 種） ---------- */
+const P=x=>x.beginPath();
+const ICONS=[
+ ['葉','green',(x,r)=>{P(x);x.moveTo(-.72*r,.72*r);x.bezierCurveTo(-.95*r,-.3*r,-.2*r,-.88*r,.82*r,-.82*r);x.bezierCurveTo(.88*r,.2*r,.3*r,.95*r,-.72*r,.72*r);x.fill();
+   x.strokeStyle='rgba(255,255,255,.9)';x.lineWidth=r*.11;x.lineCap='round';P(x);x.moveTo(-.88*r,.88*r);x.quadraticCurveTo(-.05*r,.15*r,.55*r,-.55*r);x.stroke()}],
+ ['星','yellow',(x,r)=>{P(x);for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?.42*r:.95*r;x.lineTo(Math.cos(a)*q,Math.sin(a)*q+.06*r)}x.closePath();x.fill();
+   x.strokeStyle=C.orange;x.lineWidth=r*.09;x.lineJoin='round';x.stroke()}],
+ ['しずく','blue',(x,r)=>{P(x);x.moveTo(0,-.92*r);x.quadraticCurveTo(.72*r,-.05*r,.66*r,.3*r);x.arc(0,.3*r,.66*r,0,Math.PI);x.quadraticCurveTo(-.72*r,-.05*r,0,-.92*r);x.fill();
+   x.fillStyle='rgba(255,255,255,.75)';P(x);x.ellipse(-.28*r,.3*r,.12*r,.22*r,.3,0,7);x.fill()}],
+ ['ハート','red',(x,r)=>{P(x);x.moveTo(0,.82*r);x.bezierCurveTo(-1.15*r,.02*r,-.72*r,-1*r,0,-.4*r);x.bezierCurveTo(.72*r,-1*r,1.15*r,.02*r,0,.82*r);x.fill()}],
+ ['雲','cyan',(x,r)=>{P(x);x.arc(-.4*r,.12*r,.36*r,0,7);x.arc(.04*r,-.16*r,.5*r,0,7);x.arc(.46*r,.14*r,.34*r,0,7);x.fill();x.beginPath();x.roundRect(-.76*r,.05*r,1.56*r,.45*r,.22*r);x.fill()}],
+ ['月','indigo',(x,r)=>{P(x);x.arc(-.05*r,0,.82*r,0,7);x.fill();x.globalCompositeOperation='destination-out';P(x);x.arc(.38*r,-.28*r,.66*r,0,7);x.fill();x.globalCompositeOperation='source-over'}],
+ ['ベル','orange',(x,r)=>{P(x);x.moveTo(-.74*r,.5*r);x.lineTo(.74*r,.5*r);x.quadraticCurveTo(.5*r,.36*r,.52*r,-.08*r);x.quadraticCurveTo(.5*r,-.72*r,0,-.72*r);x.quadraticCurveTo(-.5*r,-.72*r,-.52*r,-.08*r);x.quadraticCurveTo(-.5*r,.36*r,-.74*r,.5*r);x.fill();
+   P(x);x.arc(0,.68*r,.18*r,0,7);x.fill();P(x);x.arc(0,-.8*r,.11*r,0,7);x.fill()}],
+ ['音符','pink',(x,r)=>{P(x);x.ellipse(-.42*r,.58*r,.27*r,.21*r,-.4,0,7);x.ellipse(.5*r,.42*r,.27*r,.21*r,-.4,0,7);x.fill();
+   x.lineWidth=r*.13;x.strokeStyle=x.fillStyle;P(x);x.moveTo(-.2*r,.55*r);x.lineTo(-.2*r,-.55*r);x.moveTo(.72*r,.4*r);x.lineTo(.72*r,-.72*r);x.stroke();
+   P(x);x.moveTo(-.26*r,-.5*r);x.lineTo(.78*r,-.78*r);x.lineTo(.78*r,-.5*r);x.lineTo(-.26*r,-.22*r);x.fill()}],
+ ['傘','purple',(x,r)=>{P(x);x.arc(0,.05*r,.86*r,Math.PI,0);for(let i=0;i<3;i++){const cx=.86*r-(i*2+1)*.86*r/3;x.arc(cx,.05*r,.287*r,0,Math.PI,true)}x.fill();
+   x.strokeStyle=x.fillStyle;x.lineWidth=r*.12;x.lineCap='round';P(x);x.moveTo(0,0);x.lineTo(0,.62*r);x.arc(.18*r,.62*r,.18*r,Math.PI,0,true);x.stroke()}],
+ ['クローバー','mint',(x,r)=>{for(let i=0;i<4;i++){const a=i*Math.PI/2;P(x);x.arc(Math.cos(a)*.38*r,Math.sin(a)*.38*r-.12*r,.34*r,0,7);x.fill()}
+   x.strokeStyle=x.fillStyle;x.lineWidth=r*.12;x.lineCap='round';P(x);x.moveTo(0,.1*r);x.quadraticCurveTo(.1*r,.6*r,.4*r,.86*r);x.stroke()}],
+ ['魚','teal',(x,r)=>{P(x);x.ellipse(-.12*r,0,.6*r,.4*r,0,0,7);x.fill();P(x);x.moveTo(.35*r,0);x.lineTo(.9*r,-.42*r);x.lineTo(.82*r,0);x.lineTo(.9*r,.42*r);x.closePath();x.fill();
+   x.fillStyle='#fff';P(x);x.arc(-.4*r,-.08*r,.1*r,0,7);x.fill()}],
+ ['さくらんぼ','red',(x,r)=>{x.strokeStyle=C.green;x.lineWidth=r*.1;x.lineCap='round';P(x);x.moveTo(-.4*r,.3*r);x.quadraticCurveTo(-.2*r,-.4*r,.3*r,-.82*r);x.moveTo(.38*r,.4*r);x.quadraticCurveTo(.3*r,-.3*r,.3*r,-.82*r);x.stroke();
+   P(x);x.arc(-.42*r,.5*r,.32*r,0,7);x.arc(.38*r,.56*r,.32*r,0,7);x.fill();x.fillStyle='rgba(255,255,255,.7)';P(x);x.arc(-.52*r,.4*r,.08*r,0,7);x.arc(.28*r,.46*r,.08*r,0,7);x.fill()}],
+ ['花','pink',(x,r)=>{for(let i=0;i<5;i++){const a=-Math.PI/2+i*Math.PI*2/5;P(x);x.ellipse(Math.cos(a)*.48*r,Math.sin(a)*.48*r,.36*r,.26*r,a,0,7);x.fill()}
+   x.fillStyle=C.yellow;P(x);x.arc(0,0,.26*r,0,7);x.fill()}],
+ ['キノコ','red',(x,r)=>{x.fillStyle=C.grey;P(x);x.roundRect(-.24*r,0,.48*r,.8*r,.14*r);x.fill();x.fillStyle=C.red;P(x);x.arc(0,.08*r,.82*r,Math.PI,0);x.closePath();x.fill();
+   x.fillStyle='#fff';P(x);x.arc(-.4*r,-.24*r,.13*r,0,7);x.arc(.12*r,-.5*r,.12*r,0,7);x.arc(.44*r,-.14*r,.11*r,0,7);x.fill()}]];
+
+/* ---------- 形と生成 ---------- */
+const SHAPES=[['pyramid','ピラミッド'],['cross','十字'],['ring','リング'],['diamond','ダイヤ'],['arch','アーチ'],['bow','リボン']];
+function inShape(sh,u,v,z){const a=Math.abs(u),b=Math.abs(v),k=1-.13*z;
+  switch(sh){case 'pyramid':return a<k&&b<k+.02;
+    case 'cross':return (a<.4&&b<k+.06)||(b<.38&&a<k+.06);
+    case 'ring':{const m=Math.max(a,b);return m<k+.04&&m>.3+.03*z}
+    case 'diamond':return a+b<1.25-.18*z;
+    case 'arch':return a<k&&b<k+.02&&(a>.3+.03*z||v<-.2);
+    default:return a<k&&b<k+.02&&b<a*1.1+.32}}
+function cfg(s){return {types:Math.min(14,4+Math.round((s-1)*10/29)),T:3*Math.round((18+(s-1)*3)/3),
+  L:s<3?2:s<7?3:s<13?4:s<21?5:6,C:s<4?4:s<9?5:6,M:s<6?3:s<16?4:5,shape:SHAPES[(s-1)%6][0]}}
+function positions(c){const out=[],key=new Set();
+  for(let z=0;z<c.L;z++){const o=z%2;
+    for(let y=o;y+2<=c.R*2;y+=2)for(let x=o;x+2<=c.C*2;x+=2){
+      if(!inShape(c.shape,(x+1-c.C)/c.C,(y+1-c.R)/c.R,z))continue;
+      if(z>0){let s=0;for(const dx of [-1,1])for(const dy of [-1,1])if(key.has((x+dx)+','+(y+dy)+','+(z-1)))s++;if(s<2)continue}
+      key.add(x+','+y+','+z);out.push({x,y,z})}}
+  return out}
+function link(T){T.forEach((t,i)=>{t.id=i;t.cov=[];t.sup=[]});
+  for(const a of T)for(const b of T)if(b.z>a.z&&Math.abs(a.x-b.x)<2&&Math.abs(a.y-b.y)<2){a.cov.push(b.id);if(b.z===a.z+1)b.sup.push(a.id)}return T}
+const freeIn=(T,alive,i)=>{for(const j of T[i].cov)if(alive[j])return false;return true};
+/* 自由なタイルを順に取る手順を作り、その手順に 3 枚ずつ絵柄を割り当てる（トレイは常に M 枚以下）＝逆算生成 */
+function assign(T,ids,cnt,tray,M,R,fixedFree){const alive=new Uint8Array(T.length);ids.forEach(i=>alive[i]=1);const seq=[];
+  for(let k=0;k<ids.length;k++){const fr=ids.filter(i=>alive[i]&&(fixedFree&&fixedFree.has(i)||freeIn(T,alive,i)));const i=fr[R()*fr.length|0];alive[i]=0;seq.push(i)}
+  const rem=cnt.slice(),open=tray.slice();let size=open.reduce((a,b)=>a+b,0);const types={};
+  for(const i of seq){const c2=[],c1=[],nw=[];open.forEach((o,t)=>{if(o===2)c2.push(t);else if(o===1)c1.push(t);else if(rem[t]>=3)nw.push(t)});
+    const canNew=size<=M-2&&nw.length;let t;
+    if(c2.length&&(size>=M||R()<.5))t=c2[R()*c2.length|0];
+    else if(c1.length&&size<=M-1&&(!canNew||R()<.5))t=c1[R()*c1.length|0];
+    else if(canNew)t=nw[R()*nw.length|0];
+    else if(c2.length)t=c2[0];else if(c1.length&&size<6)t=c1[0];else return null;
+    types[i]=t;rem[t]--;open[t]++;size++;if(open[t]===3){open[t]=0;size-=3}}
+  return {types,seq}}
+function gen(seed,c0,limit=40000){const R=Kit.rng(seed),c=Object.assign({},c0);c.R=c.C+1;
+  let pos=positions(c);
+  while(pos.length<c.T&&(c.L<7||c.C<7)){if(c.L<7)c.L++;else{c.C++;c.R=Math.min(8,c.C+1)}pos=positions(c)}
+  const Tn=Math.min(c.T,Math.floor(pos.length/3)*3);let best=null;
+  for(let att=0;att<12;att++){let T=link(pos.map(p=>({x:p.x,y:p.y,z:p.z})));const alive=new Uint8Array(T.length).fill(1);let n=T.length;
+    while(n>Tn){const fr=T.filter(t=>alive[t.id]&&freeIn(T,alive,t.id)).sort((a,b)=>a.z-b.z);const t=fr[R()*Math.ceil(fr.length*(R()<.8?.4:1))|0];alive[t.id]=0;n--;
+      if(n>Tn){const m=T.find(u=>alive[u.id]&&u.z===t.z&&u.y===t.y&&u.x===c.C*2-2-t.x);if(m&&freeIn(T,alive,m.id)){alive[m.id]=0;n--}}}
+    T=link(T.filter(t=>alive[t.id]).map(t=>({x:t.x,y:t.y,z:t.z})));
+    const k=Math.min(c.types,Tn/3),cnt=new Array(k).fill(3);for(let i=k;i<Tn/3;i++)cnt[R()*k|0]+=3;
+    const a=assign(T,T.map(t=>t.id),cnt,new Array(k).fill(0),c.M,R);if(!a)continue;
+    T.forEach(t=>t.type=a.types[t.id]);const g={tiles:T,k,shape:c.shape,L:Math.max(...T.map(t=>t.z))+1,plan:a.seq};
+    const sol=solve(T,null,null,limit);g.sol=sol;if(sol)return g;best=best||g}
+  best.sol=best.plan;return best}
+/* ソルバー：DFS＋メモ化。トレイの中身は取ったタイル集合から決まるので、集合だけをキーにする */
+function solve(T,alive0,tray0,limit=200000){const n=T.length,alive=alive0?Uint8Array.from(alive0):new Uint8Array(n).fill(1);
+  const K=Math.max(...T.map(t=>t.type))+1,cnt=new Array(K).fill(0);let size=0,left=0,nodes=0;
+  if(tray0)for(const t of tray0){cnt[t]++;size++}for(let i=0;i<n;i++)left+=alive[i];
+  const memo=new Set(),path=[],W=Math.ceil(n/31),kw=new Int32Array(W);
+  const key=()=>{kw.fill(0);for(let i=0;i<n;i++)if(alive[i])kw[i/31|0]|=1<<(i%31);return kw.join(',')};
+  function rec(){if(!left)return true;if(++nodes>limit)throw 0;const k=key();if(memo.has(k))return false;
+    const fr=[],fc=new Array(K).fill(0);for(let i=0;i<n;i++)if(alive[i]&&freeIn(T,alive,i)){fr.push(i);fc[T[i].type]++}
+    const sc=i=>{const t=T[i].type;return (cnt[t]===2?1000:cnt[t]===1?(fc[t]>=2?600:300):fc[t]>=3?200:fc[t]===2?80:0)+T[i].sup.length*3};
+    fr.sort((a,b)=>sc(b)-sc(a));
+    for(const i of fr){const t=T[i].type;if(size>=6&&cnt[t]!==2)continue;
+      alive[i]=0;left--;cnt[t]++;size++;const m=cnt[t]===3;if(m){cnt[t]=0;size-=3}path.push(i);
+      if(rec())return true;
+      path.pop();if(m){cnt[t]=3;size+=3}cnt[t]--;size--;left++;alive[i]=1}
+    memo.add(k);return false}
+  try{return rec()?path:null}catch(e){return null}}
+const cache={};
+const stageGame=s=>cache[s]||(cache[s]=gen('trio-stage-'+s,cfg(s)));
+function dailyCfg(d){const R=Kit.rng('trio-daily-cfg-'+d);return Object.assign(cfg(16+(R()*12|0)),{shape:SHAPES[R()*6|0][0],M:4})}
+const dailyGame=d=>cache['d'+d]||(cache['d'+d]=gen('trio-daily-'+d,dailyCfg(d)));
+
+/* ---------- 状態 ---------- */
+let G=null,T=[],alive=null,tray=[],shelf=[],mode=Kit.store.get('arcade-trio-mode','stage'),stageNo=1,state='menu';
+let tools={undo:1,out:1,mix:1},snap=null,picks=0,sets=0,vtray=[],vshelf=[],parts=[],hit={},flipT=0,warnOn=false,clearT=0,endT=0;
+const clearStr=()=>(Kit.store.get('arcade-trio-clear','')+'0'.repeat(TOTAL)).slice(0,TOTAL);
+const cleared=i=>clearStr()[i-1]==='1';
+const clearedCount=()=>[...clearStr()].filter(c=>c==='1').length;
+const unlocked=i=>i<=2||cleared(i)||cleared(i-1);
+const nextStage=()=>{for(let i=1;i<=TOTAL;i++)if(!cleared(i))return i;return TOTAL};
+const left=()=>{let n=shelf.length;for(let i=0;i<T.length;i++)n+=alive[i];return n};
+const isFree=i=>freeIn(T,alive,i);
+
+/* ---------- ジオメトリと絵 ---------- */
+const board=$('board'),cv=$('cv');let geo={tw:40,hw:20,hh:22,ox:0,oy:0,lift:3,slot:44,trayY:0,shelfY:0,W:0};
+let view=null;view=Kit.canvas(cv,layout);
+function layout(w,h){const W=w||view.w,H=h||view.h,pad=12,slot=Math.min(54,(W-pad*2-16)/SLOTS),trayH=slot*AR+14,trayY=H-pad-trayH,shelfH=slot*AR+14,shelfY=trayY-shelfH-4;
+  geo=Object.assign(geo,{W,slot,trayY,trayH,shelfY,shelfH});if(!G)return;
+  let x0=99,x1=0,y0=99,y1=0;for(const t of T){x0=Math.min(x0,t.x);x1=Math.max(x1,t.x+2);y0=Math.min(y0,t.y);y1=Math.max(y1,t.y+2)}
+  const top=16,aw=W-24,ah=shelfY-top-4,L=G.L;
+  const tw=Math.min(64,aw/((x1-x0)/2),ah/((y1-y0)/2*AR+(L-1)*.08));
+  geo.tw=tw;geo.hw=tw/2;geo.hh=tw*AR/2;geo.lift=tw*.08;
+  geo.ox=(W-(x1-x0)*geo.hw)/2-x0*geo.hw;geo.oy=top+(ah-(y1-y0)*geo.hh-(L-1)*geo.lift)/2+(L-1)*geo.lift-y0*geo.hh;sprites={}}
+const tileC=t=>{const g=geo.tw*.06;return [geo.ox+(t.x+1)*geo.hw,geo.oy+(t.y+1)*geo.hh-t.z*geo.lift,geo.tw-g]};
+const trayC=(i,n)=>{const W=geo.W,s=geo.slot,w=n>SLOTS?(W-40)/n:s;return [W/2+(i-(Math.max(n,SLOTS)-1)/2)*w,geo.trayY+geo.trayH/2,Math.min(s,w)-5]};
+const shelfC=i=>[geo.W/2+(i-1)*(geo.slot+6),geo.shelfY+geo.shelfH/2,geo.slot-5];
+let sprites={};
+function sprite(type,cov){const k=type+(cov?'c':'');if(sprites[k])return sprites[k];const dpr=view?view.dpr:Math.min(3,devicePixelRatio||1),w=geo.tw*.94,h=w*AR,p=w*.14;
+  const c=document.createElement('canvas');c.width=Math.ceil((w+2*p)*dpr);c.height=Math.ceil((h+2*p)*dpr);const x=c.getContext('2d');x.scale(dpr,dpr);x.translate(p,p);
+  const d=w*.075,r=w*.22,dk=isDark();
+  x.shadowColor='rgba(0,0,0,'+(dk?.5:.22)+')';x.shadowBlur=w*.08;x.shadowOffsetY=w*.04;
+  x.fillStyle=dk?'#a1a1a6':'#c7c7cc';P(x);x.roundRect(0,0,w,h,r);x.fill();x.shadowColor='transparent';
+  const gr=x.createLinearGradient(0,0,0,h-d);gr.addColorStop(0,'#fff');gr.addColorStop(1,'#f3f3f6');x.fillStyle=gr;P(x);x.roundRect(0,0,w,h-d,r);x.fill();
+  x.strokeStyle='rgba(0,0,0,.07)';x.lineWidth=1;x.stroke();
+  const ic=document.createElement('canvas'),is=w*.78;ic.width=ic.height=Math.ceil(is*dpr);const y=ic.getContext('2d');y.scale(dpr,dpr);y.translate(is/2,is/2);
+  y.fillStyle=C[ICONS[type][1]];ICONS[type][2](y,is*.42);x.drawImage(ic,(w-is)/2,(h-d-is)/2,is,is);
+  if(cov){x.fillStyle='rgba(28,28,40,'+(dk?.6:.46)+')';P(x);x.roundRect(0,0,w,h,r);x.fill()}
+  return sprites[k]={c,w,h,p}}
+function drawSpr(ctx,s,cx,cy,w,sx=1,a=1){const f=w/s.w;ctx.globalAlpha=a;
+  if(sx!==1){ctx.save();ctx.translate(cx,cy);ctx.scale(sx,1);ctx.drawImage(s.c,-(s.w/2+s.p)*f,-(s.h/2+s.p)*f,(s.w+2*s.p)*f,(s.h+2*s.p)*f);ctx.restore()}
+  else ctx.drawImage(s.c,cx-(s.w/2+s.p)*f,cy-(s.h/2+s.p)*f,(s.w+2*s.p)*f,(s.h+2*s.p)*f);ctx.globalAlpha=1}
+Kit.onTheme(c=>{C=c;sprites={};legendIcons()});
+
+/* ---------- 進行 ---------- */
+let order=[];
+function load(g){G=g;T=g.tiles.map(t=>Object.assign({},t));alive=new Uint8Array(T.length).fill(1);tray=[];shelf=[];vtray=[];vshelf=[];parts=[];hit={};
+  tools={undo:1,out:1,mix:1};snap=null;picks=0;sets=0;warnOn=false;state='play';
+  order=T.map(t=>t.id).sort((a,b)=>T[a].z-T[b].z||T[a].y-T[b].y||T[a].x-T[b].x);
+  const now=performance.now();T.forEach(t=>hit[t.id]={app:now+(RM?0:t.z*90+Math.random()*120)});layout();hud()}
+function startStage(s){stageNo=Math.max(1,Math.min(TOTAL,s));mode='stage';Kit.store.set('arcade-trio-mode','stage');load(stageGame(stageNo));Kit.tone(660,.08,'triangle',.05)}
+function startDaily(){mode='daily';Kit.store.set('arcade-trio-mode','daily');load(dailyGame(Kit.today()));Kit.tone(660,.08,'triangle',.05)}
+function restart(){mode==='daily'?startDaily():startStage(stageNo)}
+function hud(){const n=G?left():0;$('sTiles').textContent=n;$('sStage').textContent=mode==='daily'?'デイリー':stageNo+' / '+TOTAL;
+  $('sTray').textContent=tray.length+'/'+SLOTS;$('sTray').classList.toggle('warn',tray.length>=SLOTS-2);
+  const p=state==='play';$('tUndo').disabled=!p||!tools.undo||!snap;$('tOut').disabled=!p||!tools.out||!tray.length;$('tMix').disabled=!p||!tools.mix||n<2;}
+const SCALE=[523.25,587.33,659.25,698.46,783.99,880,987.77];
+/* タイルを取る（盤 or 脇の棚）。ロジックは即時、見た目は後から追う */
+function pick(id,from){if(state!=='play')return false;const now=performance.now();let src;
+  if(from==='shelf'){const j=shelf.findIndex(s=>s.id===id);if(j<0)return false;snap=save();shelf.splice(j,1);const v=vshelf.splice(j,1)[0];src=[v.cx,v.cy,v.cw]}
+  else{if(!alive[id]||!isFree(id))return false;snap=save();alive[id]=0;src=tileC(T[id])}
+  const type=T[id].type;picks++;let at=tray.length;for(let i=tray.length-1;i>=0;i--)if(tray[i].type===type){at=i+1;break}
+  tray.splice(at,0,{id,type});
+  let vat=vtray.length;for(let i=vtray.length-1;i>=0;i--)if(vtray[i].type===type&&!vtray[i].gone){vat=i+1;break}
+  const dur=RM?140:360,e={id,type,fx:src[0],fy:src[1],fw:src[2],t0:now,dur,cx:src[0],cy:src[1],cw:src[2]};vtray.splice(vat,0,e);
+  Kit.tone(SCALE[Math.min(6,tray.length-1)],.07,'sine',.06);Kit.buzz(5);
+  const same=tray.filter(t=>t.type===type);
+  if(same.length===3){tray=tray.filter(t=>t.type!==type);sets++;const g=vtray.filter(v=>v.type===type&&!v.gone),mt=Math.max(...g.map(v=>v.t0+v.dur))+40;
+    g.forEach(v=>{v.gone=mt;v.mid=g[1]})}
+  if(tray.length>=SLOTS){state='over';endT=now+dur+650;Kit.tone(220,.25,'triangle',.07)}
+  else if(left()===0){state='clear';clearT=now+dur+330}
+  else if(tray.length>=SLOTS-2&&!warnOn){warnOn=true;setTimeout(()=>Kit.chord([440,370],.12,'square',.03,.1),dur)}
+  if(tray.length<SLOTS-2)warnOn=false;
+  hud();return true}
+function save(){return {alive:alive.slice(),tray:tray.map(t=>({...t})),shelf:shelf.map(t=>({...t})),picks,sets}}
+function rebuild(){vtray=tray.map((t,i)=>{const p=trayC(i,tray.length);return {id:t.id,type:t.type,t0:0,dur:0,cx:p[0],cy:p[1],cw:p[2]}});
+  vshelf=shelf.map((t,i)=>{const p=shelfC(i);return {id:t.id,type:t.type,t0:0,dur:0,cx:p[0],cy:p[1],cw:p[2]}})}
+function useUndo(){if(!(state==='play'||state==='over')||!tools.undo||!snap)return;tools.undo=0;const s=snap;snap=null;const now=performance.now();
+  for(let i=0;i<T.length;i++)if(s.alive[i]&&!alive[i])hit[i].app=now;
+  alive=s.alive;tray=s.tray;shelf=s.shelf;picks=s.picks;sets=s.sets;state='play';warnOn=tray.length>=SLOTS-2;rebuild();Kit.tone(440,.08,'sine',.05);hud()}
+function useOut(){if(state!=='play'||!tools.out||!tray.length)return;tools.out=0;snap=null;const now=performance.now(),take=tray.splice(0,3);
+  for(const t of take){const j=vtray.findIndex(v=>v.id===t.id&&!v.gone),v=vtray.splice(j,1)[0];
+    vshelf.push({id:t.id,type:t.type,fx:v.cx,fy:v.cy,fw:v.cw,t0:now,dur:RM?120:340,cx:v.cx,cy:v.cy,cw:v.cw,up:1});shelf.push(t)}
+  warnOn=tray.length>=SLOTS-2;Kit.chord([523,659],.08,'triangle',.05,.06);hud()}
+function useMix(R=Math.random){if(state!=='play'||!tools.mix)return;tools.mix=0;snap=null;
+  const ids=[];for(let i=0;i<T.length;i++)if(alive[i])ids.push(i);shelf.forEach(s=>ids.push(s.id));
+  const K=G.k,cnt=new Array(K).fill(0),tc=new Array(K).fill(0);ids.forEach(i=>cnt[T[i].type]++);tray.forEach(t=>tc[t.type]++);
+  let a=null;for(let k=0;k<20&&!a;k++)a=assign(T,ids,cnt,tc,6,R,new Set(shelf.map(s=>s.id)));
+  if(a)ids.forEach(i=>T[i].type=a.types[i]);
+  else{const ty=ids.map(i=>T[i].type);for(let i=ty.length-1;i>0;i--){const j=R()*(i+1)|0;[ty[i],ty[j]]=[ty[j],ty[i]]}ids.forEach((id,k)=>T[id].type=ty[k])}
+  shelf.forEach((s,i)=>{s.type=T[s.id].type;vshelf[i].type=s.type});flipT=performance.now();Kit.chord([392,523,659],.09,'triangle',.05,.05);hud()}
+$('tUndo').onclick=useUndo;$('tOut').onclick=useOut;$('tMix').onclick=()=>useMix();
+
+/* ---------- 入力 ---------- */
+cv.addEventListener('pointerdown',e=>{if(state!=='play'||!G)return;const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+  for(let i=vshelf.length-1;i>=0;i--){const v=vshelf[i];if(Math.abs(px-v.cx)<v.cw/2+3&&Math.abs(py-v.cy)<v.cw*AR/2+3){pick(v.id,'shelf');return}}
+  for(let k=order.length-1;k>=0;k--){const t=T[order[k]];if(!alive[t.id])continue;const [cx,cy,w]=tileC(t);
+    if(Math.abs(px-cx)<w/2&&Math.abs(py-cy)<w*AR/2){if(isFree(t.id))pick(t.id);else{hit[t.id].no=performance.now();Kit.tone(170,.1,'square',.03);Kit.buzz(12)}return}}});
+
+/* ---------- シート ---------- */
+function legendIcons(){document.querySelectorAll('canvas[data-ic]').forEach(c=>{const t=+c.dataset.ic,cov=c.dataset.cov==='1',dpr=Math.min(3,devicePixelRatio||1);
+  const x=c.getContext('2d'),s=sprite(t,cov);c.width=Math.ceil(40*dpr);c.height=Math.ceil(44*dpr);x.setTransform(dpr,0,0,dpr,0,0);drawSpr(x,s,20,21,32)})}
+const SVG={tile:'<svg viewBox="0 0 30 30"><rect x="3" y="3" width="24" height="25" rx="6" fill="var(--grey)"/><rect x="3" y="3" width="24" height="23" rx="6" fill="#fff" stroke="var(--sep)"/><path d="M10 20c-1-6 3-9 10-9 0 7-4 10-10 9z" fill="var(--green)"/></svg>',
+  cov:'<svg viewBox="0 0 30 30"><rect x="3" y="3" width="24" height="25" rx="6" fill="var(--grey)"/><rect x="3" y="3" width="24" height="23" rx="6" fill="#fff"/><path d="M10 20c-1-6 3-9 10-9 0 7-4 10-10 9z" fill="var(--green)"/><rect x="3" y="3" width="24" height="25" rx="6" fill="rgba(28,28,40,.5)"/></svg>',
+  tray:'<svg viewBox="0 0 30 30"><rect x="1" y="9" width="28" height="13" rx="4" fill="var(--fill)"/>'+[0,1,2,3,4,5,6].map(i=>'<rect x="'+(2.6+i*3.7)+'" y="11" width="3" height="9" rx="1" fill="'+(i<5?'var(--blue)':'var(--card)')+'"/>').join('')+'</svg>',
+  tri:'<svg viewBox="0 0 30 30"><g fill="var(--pink)"><circle cx="8" cy="18" r="5"/><circle cx="15" cy="12" r="5"/><circle cx="22" cy="18" r="5"/></g><path d="M15 3v3M5 7l2 2M25 7l-2 2" stroke="var(--yellow)" stroke-width="2" stroke-linecap="round"/></svg>'};
+const lgRow=(ic,k,s)=>'<div class="row">'+ic+'<span class="k">'+k+'<small>'+s+'</small></span></div>';
+function menu(){state='menu';hud();const daily=mode==='daily',dc=Kit.store.get('arcade-trio-daily-'+Kit.today(),'')==='1';
+  Kit.sheet({title:'Trio',text:'上に何も乗っていないタイルをタップすると下のトレイへ。同じ絵柄が 3 枚そろうと消えます。トレイの 7 枠が埋まる前に、盤のタイルを全部消そう。',
+    body:Kit.seg('tr-mode',[['stage','ステージ'],['daily','デイリー']],mode,v=>{mode=v;Kit.store.set('arcade-trio-mode',v);menu()})+
+      '<div class="list lg">'+lgRow(SVG.tile,'取れるタイル','明るいタイルはタップできる')+lgRow(SVG.cov,'重なったタイル','暗いタイルは上をどけると取れる')+
+      lgRow(SVG.tray,'トレイ','7 枠。残り 2 枠で赤く点滅')+lgRow(SVG.tri,'3 つそろえ','同じ絵柄 3 枚で消える')+'</div>'+
+      '<p class="cap">道具（各ステージ 1 回ずつ）</p>'+Kit.list([['戻す','直前の 1 手'],['取り出す','トレイの 3 枚を脇へ'],['シャッフル','残りの絵柄を混ぜる']])+
+      '<p class="cap">絵柄</p><div class="icons">'+ICONS.map((ic,i)=>'<span title="'+Kit.esc(ic[0])+'"><canvas data-ic="'+i+'" aria-label="'+Kit.esc(ic[0])+'"></canvas></span>').join('')+'</div>'+
+      Kit.list(daily?[['今日の問題',Kit.today()],['今日の結果',dc?'クリア済み':'未クリア',dc]]:[['クリアしたステージ',clearedCount()+' / '+TOTAL]])+Kit.soundRow(),
+    primary:daily?{label:'デイリーに挑戦',on:startDaily}:{label:clearedCount()?'ステージ '+nextStage()+' から':'はじめる',on:()=>startStage(nextStage())},
+    secondary:daily?null:{label:'ステージを選ぶ',on:stageSelect}});legendIcons()}
+function stageSelect(){state='menu';const nx=nextStage();let h='';
+  for(let g=0;g<3;g++){h+='<p class="cap">'+['やさしい','ふつう','むずかしい'][g]+'</p><div class="lv">';
+    for(let i=g*10+1;i<=g*10+10;i++){const c=cleared(i),u=unlocked(i);
+      h+='<button class="lvb'+(c?' done':'')+(i===nx?' cur':'')+'" data-s="'+i+'"'+(u?'':' disabled')+' aria-label="ステージ '+i+(c?' クリア済み':'')+'">'+i+'</button>'}h+='</div>'}
+  Kit.sheet({title:'ステージ',text:'クリア '+clearedCount()+' / '+TOTAL+'　進むほど層と絵柄が増えます。',body:h,primary:{label:'閉じる',on:menu}})}
+document.addEventListener('click',e=>{const b=e.target.closest('.lvb');if(b&&!b.disabled){Kit.hideSheet();startStage(+b.dataset.s);return}
+  const a=e.target.closest('[data-act]');if(!a)return;Kit.hideSheet();({retry:restart,undo:useUndo,menu})[a.dataset.act]()});
+const usedTools=()=>3-tools.undo-tools.out-tools.mix;
+function result(){let newB=false,title,rows;
+  if(mode==='stage'){const s=clearStr();if(s[stageNo-1]!=='1')Kit.store.set('arcade-trio-clear',s.slice(0,stageNo-1)+'1'+s.slice(stageNo));newB=Kit.best(ID,clearedCount());title='ステージ '+stageNo+' クリア'}
+  else{Kit.store.set('arcade-trio-daily-'+Kit.today(),'1');title='デイリー クリア'}
+  rows=[['消したタイル',T.length],['そろえたセット',sets],['使った道具',usedTools()?usedTools()+' / 3':'なし',!usedTools()],['クリアしたステージ',clearedCount()+' / '+TOTAL,newB]];hud();
+  Kit.sheet({title,text:newB?'クリア数を更新しました。':usedTools()?'':'道具を使わずにクリアしました。',body:Kit.list(rows)+(mode==='stage'?'<button class="pill sub" data-act="retry" style="margin:-8px 0 8px">もう一度</button>':''),
+    primary:mode==='stage'&&stageNo<TOTAL?{label:'次のステージ',on:()=>startStage(stageNo+1)}:mode==='stage'?{label:'ステージを選ぶ',on:stageSelect}:{label:'もう一度',on:startDaily},
+    secondary:mode==='stage'?{label:'ステージを選ぶ',on:stageSelect}:{label:'メニュー',on:menu}})}
+function overSheet(){board.classList.remove('shake');void board.offsetWidth;if(!RM)board.classList.add('shake');Kit.buzz([30,50,30]);Kit.chord([330,262,196],.22,'triangle',.06,.12);
+  Kit.sheet({title:'トレイがいっぱい',text:'7 枠が埋まってしまいました。',body:Kit.list([['残りタイル',left()],['そろえたセット',sets],[mode==='daily'?'デイリー':'ステージ',mode==='daily'?Kit.today():stageNo+' / '+TOTAL]])+
+    (tools.undo&&snap?'<button class="pill sub" data-act="undo" style="margin:-8px 0 8px">ひとつ戻して続ける</button>':''),
+    primary:{label:'もう一度',on:restart},secondary:{label:'メニュー',on:menu}})}
+function pause(){if(state!=='play')return;state='paused';
+  Kit.sheet({title:'一時停止中',body:Kit.list([[mode==='daily'?'デイリー':'ステージ',mode==='daily'?Kit.today():stageNo+' / '+TOTAL],['残りタイル',left()],['トレイ',tray.length+' / '+SLOTS]])+Kit.soundRow(),
+    primary:{label:'再開',on:()=>{state='play';hud()}},secondary:{label:'メニューへ',on:menu}})}
+$('pause').addEventListener('click',()=>{if(state==='play')pause();else if(!Kit.sheetOpen())menu()});Kit.onHide(pause);
+
+/* ---------- 描画 ---------- */
+const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+function burst(x,y,col,n,sp=140){for(let i=0;i<n;i++){const a=Math.random()*6.283,s=sp*(.35+Math.random());parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,g:0,life:1,col,r:1.6+Math.random()*2.4})}}
+function confetti(){const cols=['red','orange','yellow','green','teal','blue','indigo','purple','pink'];
+  for(let i=0;i<(RM?24:110);i++)parts.push({x:Math.random()*geo.W,y:-10-Math.random()*120,vx:(Math.random()-.5)*80,vy:60+Math.random()*120,g:160,life:1.6+Math.random(),col:C[cols[i%9]],r:3+Math.random()*3,rot:Math.random()*6,vr:(Math.random()-.5)*10,cf:1})}
+function step(arr,tgt,now,dt){for(let i=0;i<arr.length;i++){const e=arr[i];if(e.gone&&now>=e.gone)continue;const [tx,ty,tw]=tgt(i,arr.length);
+  if(now<e.t0+e.dur){const u=ease(Math.max(0,(now-e.t0)/e.dur)),cx=(e.fx+tx)/2,cy=Math.min(e.fy,ty)-(e.up?30:60+Math.abs(tx-e.fx)*.2),m=1-u;
+    e.cx=m*m*e.fx+2*m*u*cx+u*u*tx;e.cy=m*m*e.fy+2*m*u*cy+u*u*ty;e.cw=e.fw+(tw-e.fw)*u}
+  else{const k=Math.min(1,dt*16);e.cx+=(tx-e.cx)*k;e.cy+=(ty-e.cy)*k;e.cw+=(tw-e.cw)*k}}}
+function draw(now,dt){const ctx=view.ctx,W=view.w,H=view.h;ctx.clearRect(0,0,W,H);if(!G)return;
+  /* 盤のタイル */
+  const fl=flipT&&now-flipT<460&&!RM?now-flipT:0;
+  for(const id of order){if(!alive[id])continue;const t=T[id],h=hit[id];let [cx,cy,w]=tileC(t);
+    const ap=Math.min(1,Math.max(0,(now-h.app)/260));if(ap<=0)continue;
+    if(h.no&&now-h.no<300)cx+=Math.sin((now-h.no)/25)*3*(1-(now-h.no)/300);
+    const sx=fl?Math.abs(Math.cos(fl/460*Math.PI)):1;
+    drawSpr(ctx,sprite(t.type,!isFree(id)),cx,cy-(1-ap)*14,w*(.85+.15*ap),Math.max(.04,sx),ap)}
+  /* 脇の棚 */
+  const sy=geo.shelfY+geo.shelfH/2;
+  if(!vshelf.length&&picks===0&&state==='play'){ctx.fillStyle=C.ink2;ctx.font='500 13px -apple-system,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('明るいタイルをタップしてトレイへ',W/2,sy)}
+  step(vshelf,shelfC,now,dt);for(const v of vshelf)drawSpr(ctx,sprite(v.type,false),v.cx,v.cy,v.cw);
+  /* トレイ */
+  const tw=Math.min(W-24,SLOTS*geo.slot+10),tx=(W-tw)/2,ty=geo.trayY,warn=tray.length>=SLOTS-2&&state!=='clear';
+  ctx.fillStyle=C.card;ctx.beginPath();ctx.roundRect(tx,ty,tw,geo.trayH,16);ctx.fill();
+  if(warn){const a=RM?.8:.45+.45*Math.sin(now/140);ctx.strokeStyle=rgba(C.red,a);ctx.lineWidth=2.5;ctx.stroke();ctx.fillStyle=rgba(C.red,.06*a);ctx.fill()}
+  for(let i=0;i<SLOTS;i++){const [cx,cy,w]=trayC(i,SLOTS),h=w*AR;ctx.fillStyle=i>=SLOTS-2&&warn?rgba(C.red,.12):C.fill;ctx.beginPath();ctx.roundRect(cx-w/2,cy-h/2,w,h,w*.22);ctx.fill()}
+  step(vtray,trayC,now,dt);
+  for(const v of vtray){if(v.gone&&now>=v.gone){const u=(now-v.gone)/(RM?120:260);
+      if(u>=1){if(!v.dead){v.dead=1;if(v===v.mid){burst(v.cx,v.cy,C[ICONS[v.type][1]],RM?6:22,170);burst(v.cx,v.cy,C.yellow,RM?0:8,90);Kit.chord([659.25,783.99,1046.5],.1,'sine',.06,.04);Kit.buzz(10)}}continue}
+      const m=v.mid;v.cx+=(m.cx-v.cx)*Math.min(1,dt*18);drawSpr(ctx,sprite(v.type,false),v.cx,v.cy,v.cw*(1+.18*Math.sin(u*Math.PI)),1,1-u*u);continue}
+    drawSpr(ctx,sprite(v.type,false),v.cx,v.cy,v.cw)}
+  vtray=vtray.filter(v=>!v.dead);
+  if(state==='clear'&&clearT&&now>=clearT){clearT=0;confetti();Kit.chord([523.25,659.25,783.99,1046.5],.6,'sine',.07,.09);setTimeout(()=>Kit.chord([659.25,783.99,1046.5,1318.5],.8,'triangle',.05,.05),450);Kit.buzz([18,40,28]);setTimeout(result,RM?600:1600)}
+  if(state==='over'&&endT&&now>=endT){endT=0;overSheet()}
+  /* 粒子 */
+  for(const p of parts){ctx.globalAlpha=Math.max(0,Math.min(1,p.life));ctx.fillStyle=p.col;
+    if(p.cf){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.fillRect(-p.r,-p.r*.45,p.r*2,p.r*.9);ctx.restore()}else{ctx.beginPath();ctx.arc(p.x,p.y,p.r*Math.min(1,p.life)+.5,0,7);ctx.fill()}}ctx.globalAlpha=1}
+let lastT=0;
+function loop(now){const dt=Math.min(.05,(now-(lastT||now))/1000);lastT=now;
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=p.g*dt;if(!p.cf){p.vx*=.92;p.vy*=.92}else p.rot+=p.vr*dt;p.life-=dt*(p.cf?.5:1.7)}parts=parts.filter(p=>p.life>0&&p.y<view.h+20);
+  draw(now,dt);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+/* 自動テスト用 */
+const pub=g=>({tiles:g.tiles.map(t=>({id:t.id,x:t.x,y:t.y,z:t.z,type:t.type,cov:t.cov.slice()})),k:g.k,shape:g.shape,L:g.L,sol:g.sol&&g.sol.slice(),plan:g.plan.slice()});
+window.__trio={cfg,SHAPES,stage:s=>pub(stageGame(s)),daily:d=>pub(dailyGame(d)),fresh:(seed,s)=>pub(gen(seed,cfg(s))),
+  solve:(tiles,lim)=>solve(tiles.map(t=>Object.assign({sup:[]},t)),null,null,lim),
+  solveNow:lim=>solve(T,alive,tray.map(t=>t.type),lim),
+  info:()=>({state,mode,stageNo,left:G?left():0,tray:tray.map(t=>t.type),shelf:shelf.map(t=>t.id),tools:{...tools},picks,sets,free:G?T.filter(t=>alive[t.id]&&isFree(t.id)).map(t=>t.id):[]}),
+  types:()=>T.map(t=>t.type),pick:(id,f)=>pick(id,f),undo:useUndo,out:useOut,mix:()=>useMix(),startStage,startDaily,
+  xy:id=>{const r=cv.getBoundingClientRect(),c=tileC(T[id]);return [r.left+c[0],r.top+c[1]]}};
+stageNo=nextStage();load(stageGame(stageNo));Kit.best(ID,clearedCount());menu();
+}
+</script>
+</body>
+</html>

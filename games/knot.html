@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Knot</title>
+<meta name="claude:search" content="Knot はスマートフォン向けのほどきパズル。円の上に絡まって並んだ点と線を、指でドラッグして動かし、どの線も交差しない形にほどくとクリア。交差している線は赤く光り、残りの交差の数が常に表示される。点は 6 個から 28 個まで増える全 40 レベルで、どのレベルも必ずほどける。複数の指で同時に動かせる。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 考えごとの手遊び。絡まった糸を、指先で少しずつほどいていく落ち着いた時間。
+IDEA: 円周上に絡まった点と線。動かすたびに交差が減っていき、最後にすべてがほどけて網の目がきれいに現れる。
+PICTURE: 白いカードに青い点と細い線。交差する線は赤、ほどけた瞬間に全体が緑に変わる。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（レベル/交差/クリア）→ 盤（手数・時間のチップ）→ 前へ・やり直す・次へ。
+*/
+.lv{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.lv button{height:50px;border:0;border-radius:12px;background:var(--card);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.1;font-variant-numeric:tabular-nums}
+.lv button small{font-size:10px;color:var(--orange);letter-spacing:1px;min-height:11px}
+.lv button:disabled{opacity:.35;cursor:default}
+.lv button[aria-current=true]{box-shadow:inset 0 0 0 2px var(--blue)}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ほどきパズル</div><h1>Knot</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニューとレベル選択"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLevel">1</b><span>レベル</span></div>
+    <div class="stat"><b id="sCross">0</b><span>交差</span></div>
+    <div class="stat"><b id="sBest">0</b><span>クリア</span></div>
+  </div>
+  <div class="board" id="board" aria-label="パズル盤。点をドラッグして線の交差をなくす">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">0 手</div><div class="chip" id="chipR">0:00</div></div>
+    <div class="hint" id="hint">点をドラッグして、線が交わらないようにほどく</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="prev" aria-label="前のレベル"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>前へ</button>
+    <button class="ctl" id="retry" aria-label="このレベルをやり直す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg>やり直す</button>
+    <button class="ctl" id="next" aria-label="次のレベル">次へ<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='knot',MAXL=40;
+const $=id=>document.getElementById(id);
+let C=Kit.colors();
+const rgb=s=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(s||'');return m?[+m[1],+m[2],+m[3]]:[128,128,128]};
+const rgba=(c,a)=>'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+a+')';
+const isDark=()=>{const c=rgb(C.card);return c[0]+c[1]+c[2]<300};
+let dark=isDark();Kit.onTheme(c=>{C=c;dark=isDark()});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+
+/* ---- レベル生成：直線を何本か引き、その交点を点、隣り合う交点を線で結ぶ（必ず交差なしに描ける） ---- */
+const linesFor=lv=>lv<4?4:lv<8?5:lv<14?6:lv<24?7:8;
+function gen(lv){const nl=linesFor(lv);
+  for(let tries=0;tries<300;tries++){const rng=Kit.rng('knot-'+lv+'-'+tries);
+    const ls=[];for(let i=0;i<nl;i++){const a=rng()*Math.PI;ls.push({a,nx:-Math.sin(a),ny:Math.cos(a),c:(rng()-.5)*.8})}
+    let ok=true;for(let i=0;i<nl&&ok;i++)for(let j=i+1;j<nl;j++){let d=Math.abs(ls[i].a-ls[j].a);d=Math.min(d,Math.PI-d);if(d<.12){ok=false;break}}
+    if(!ok)continue;
+    const pts=[],on=ls.map(()=>[]);
+    for(let i=0;i<nl;i++)for(let j=i+1;j<nl;j++){const A=ls[i],B=ls[j],det=A.nx*B.ny-A.ny*B.nx;const x=(A.c*B.ny-A.ny*B.c)/det,y=(A.nx*B.c-A.c*B.nx)/det;
+      const id=pts.length;pts.push([x,y]);on[i].push([id,x*A.ny-y*A.nx]);on[j].push([id,x*B.ny-y*B.nx])}
+    for(let i=0;i<pts.length&&ok;i++)for(let j=i+1;j<pts.length;j++)if(Math.hypot(pts[i][0]-pts[j][0],pts[i][1]-pts[j][1])<1e-3){ok=false;break}
+    if(!ok)continue;
+    const edges=[];for(const l of on){l.sort((p,q)=>p[1]-q[1]);for(let k=1;k<l.length;k++)edges.push([l[k-1][0],l[k][0]])}
+    /* 初期配置：円周上にばらばらの順番で並べる */
+    const n=pts.length,order=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.floor(rng()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+    const pos=Array(n);order.forEach((v,k)=>{const a=-Math.PI/2+k/n*Math.PI*2;pos[v]=[.5+.42*Math.cos(a),.5+.42*Math.sin(a)]});
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const [x,y] of pts){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
+    const sol=pts.map(([x,y])=>[.05+.9*(x-x0)/((x1-x0)||1),.05+.9*(y-y0)/((y1-y0)||1)]);
+    const L={lv,n,edges,pos,sol};if(crossings({edges,pos:sol}).count>0)continue;if(crossings(L).count<Math.max(2,Math.floor(n/2)))continue;return L}
+  return null}
+
+/* 交差の判定（端点を共有する線どうしは数えない） */
+const orient=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+function segX(a,b,c,d){const d1=orient(c,d,a),d2=orient(c,d,b),d3=orient(a,b,c),d4=orient(a,b,d);return(d1*d2<0)&&(d3*d4<0)}
+function crossings(L){const E=L.edges,P=L.pos,bad=new Uint8Array(E.length),hits=[];let count=0;
+  for(let i=0;i<E.length;i++)for(let j=i+1;j<E.length;j++){const [a,b]=E[i],[c,d]=E[j];if(a===c||a===d||b===c||b===d)continue;
+    if(segX(P[a],P[b],P[c],P[d])){count++;bad[i]=bad[j]=1;if(hits.length<400){const A=P[a],B=P[b],Cc=P[c],D=P[d],den=(A[0]-B[0])*(Cc[1]-D[1])-(A[1]-B[1])*(Cc[0]-D[0]);
+      const tt=((A[0]-Cc[0])*(Cc[1]-D[1])-(A[1]-Cc[1])*(Cc[0]-D[0]))/den;hits.push([A[0]+tt*(B[0]-A[0]),A[1]+tt*(B[1]-A[1])])}}}
+  return{count,bad,hits}}
+
+/* ---- 状態 ---- */
+const store=Kit.store;
+let stars={};try{stars=JSON.parse(store.get('arcade-knot-stars','{}'))||{}}catch(e){stars={}}
+let unlocked=Math.max(1,Math.min(MAXL,+store.get('arcade-knot-unlocked',1)||1));
+let lv=Math.min(unlocked-1,Math.max(0,+store.get('arcade-knot-level',0)||0));
+let L=null,X=null,moves=0,state='play',el=0,winT=0,t=0,parts=[],drag=new Map(),disp=[];
+const cleared=()=>Object.keys(stars).filter(k=>stars[k]>0).length;
+function load(i){lv=clamp(i,0,MAXL-1);store.set('arcade-knot-level',lv);L=gen(lv);X=crossings(L);moves=0;el=0;winT=0;state='play';parts=[];drag.clear();
+  disp=L.pos.map(p=>p.slice());hud();Kit.hideSheet()}
+
+/* ---- 盤の座標：点は 0〜1 の正規化座標で持つ ---- */
+function geom(){const w=view.w,h=view.h,top=56,bot=36,pad=22;return{ox:pad,oy:top,W:Math.max(40,w-pad*2),H:Math.max(40,h-top-bot)}}
+const toPx=(p,g)=>[g.ox+p[0]*g.W,g.oy+p[1]*g.H];
+
+function win(){state='won';winT=0;const s=moves<=L.n?3:moves<=Math.ceil(L.n*1.6)?2:1;stars[lv]=Math.max(stars[lv]||0,s);store.set('arcade-knot-stars',JSON.stringify(stars));
+  if(lv+2>unlocked){unlocked=Math.min(MAXL,lv+2);store.set('arcade-knot-unlocked',unlocked)}const isNew=Kit.best(ID,cleared());
+  Kit.chord([523,659,784,1047],.16,'sine',.07,.08);Kit.buzz([15,40,25]);
+  const g=geom();for(const p of L.pos){const q=toPx(p,g);burst(q[0],q[1],5)}
+  const tm=Math.floor(el/60)+':'+String(Math.floor(el%60)).padStart(2,'0');
+  setTimeout(()=>{if(state!=='won')return;const last=lv>=MAXL-1;
+    Kit.sheet({title:last?'全レベルクリア':'レベル '+(lv+1)+' クリア',text:'★'.repeat(s)+'☆'.repeat(3-s)+'  すっきりほどけました。',
+      body:Kit.list([['手数',moves+' 手',s===3],['時間',tm],['点の数',String(L.n)],['クリアしたレベル',cleared()+' / '+MAXL,isNew]]),
+      primary:last?{label:'レベルを選ぶ',on:menu}:{label:'次のレベル',on:()=>load(lv+1)},secondary:{label:'もう一度',on:()=>load(lv)}})},reduce?200:1000)}
+function burst(x,y,n){if(reduce)n=Math.ceil(n/3);for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=50+Math.random()*160;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,sz:1.5+Math.random()*2.5,c:['green','mint','teal'][i%3]})}}
+
+/* ---- 描画 ---- */
+function draw(dt){const w=view.w,h=view.h;if(!w||!h||!L)return;ctx.clearRect(0,0,w,h);const g=geom(),won=state==='won';
+  const blue=rgb(C.blue),red=rgb(C.red),green=rgb(C.green),ink=rgb(C.ink),card=rgb(C.card);
+  /* 表示位置はなめらかに追従 */
+  const k=Math.min(1,dt*(reduce?60:22));for(let i=0;i<L.n;i++){disp[i][0]+=(L.pos[i][0]-disp[i][0])*k;disp[i][1]+=(L.pos[i][1]-disp[i][1])*k}
+  const P=disp.map(p=>toPx(p,g));
+  /* うっすら同心円の下地 */
+  ctx.strokeStyle=rgba(ink,dark?.06:.05);ctx.lineWidth=1;for(let r=1;r<=3;r++){ctx.beginPath();ctx.ellipse(g.ox+g.W/2,g.oy+g.H/2,g.W*.14*r,g.H*.14*r,0,0,7);ctx.stroke()}
+  /* 線 */
+  ctx.lineCap='round';
+  L.edges.forEach(([a,b],i)=>{const bad=X.bad[i];ctx.beginPath();ctx.moveTo(P[a][0],P[a][1]);ctx.lineTo(P[b][0],P[b][1]);
+    if(won){ctx.strokeStyle=rgba(green,.9);ctx.lineWidth=3+Math.max(0,1.5-winT*2)}
+    else if(bad){ctx.strokeStyle=rgba(red,.85);ctx.lineWidth=2.6}else{ctx.strokeStyle=rgba(blue,dark?.55:.45);ctx.lineWidth=2.2}ctx.stroke()});
+  /* 交点 */
+  if(!won){ctx.fillStyle=rgba(red,1);for(const q of X.hits){const p=toPx(q,g);ctx.beginPath();ctx.arc(p[0],p[1],3,0,7);ctx.fill()}}
+  /* 点 */
+  const held=new Set(drag.values()),deg=new Uint8Array(L.n),badN=new Uint8Array(L.n);L.edges.forEach(([a,b],i)=>{deg[a]++;deg[b]++;if(X.bad[i]){badN[a]=1;badN[b]=1}});
+  for(let i=0;i<L.n;i++){const [x,y]=P[i],hold=held.has(i),r=(hold?15:11)+(won?2*Math.max(0,Math.sin(winT*9-i*.4)):0);
+    if(hold){const gl=ctx.createRadialGradient(x,y,0,x,y,r*2.6);gl.addColorStop(0,rgba(blue,.35));gl.addColorStop(1,rgba(blue,0));ctx.fillStyle=gl;ctx.fillRect(x-r*3,y-r*3,r*6,r*6)}
+    const col=won?green:badN[i]?blue:rgb(C.teal);
+    ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=rgba(card,1);ctx.fill();ctx.lineWidth=hold?4:3.2;ctx.strokeStyle=rgba(col,1);ctx.stroke();
+    ctx.beginPath();ctx.arc(x,y,r*.42,0,7);ctx.fillStyle=rgba(col,1);ctx.fill()}
+  for(const p of parts){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=rgba(rgb(C[p.c]),1);ctx.beginPath();ctx.arc(p.x,p.y,p.sz*p.life+.5,0,7);ctx.fill()}ctx.globalAlpha=1}
+
+/* ---- HUD ---- */
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){if(!L)return;setT('sLevel',String(lv+1));setT('sCross',String(X.count));setT('sBest',cleared()+'/'+MAXL);
+  setT('chipL',moves+' 手'+(stars[lv]?'  '+'★'.repeat(stars[lv]):''));setT('chipR',Math.floor(el/60)+':'+String(Math.floor(el%60)).padStart(2,'0'));
+  $('sCross').style.color=X.count?'':'var(--green)';
+  $('prev').disabled=lv<=0;$('next').disabled=lv>=unlocked-1||lv>=MAXL-1;$('hint').style.opacity=state==='play'&&moves===0&&lv<3?1:0}
+
+/* ---- メニュー ---- */
+function menu(){const btns=Array.from({length:MAXL},(_,i)=>{const s=stars[i]||0;return '<button data-lv="'+i+'"'+(i>=unlocked?' disabled':'')+(i===lv?' aria-current="true"':'')+' aria-label="レベル '+(i+1)+(s?'、星 '+s:'')+'">'+(i+1)+'<small>'+'★'.repeat(s)+'</small></button>'}).join('');
+  Kit.sheet({title:'Knot',text:'点と線が絡まっています。点をドラッグして動かし、どの線も交わらない形にほどくとクリアです。交わっている線は赤く光ります。どのレベルも必ずほどけます。',
+    body:Kit.list([['操作','点をドラッグ（複数の指で同時に動かせます）'],['星 3 つ','点の数以内の手数でほどく'],['クリアしたレベル',cleared()+' / '+MAXL]])+
+      '<div class="cap">レベル選択</div><div class="lv" id="lvGrid">'+btns+'</div>'+Kit.soundRow(),
+    primary:{label:'レベル '+(lv+1)+' をプレイ',on:()=>{}}})}
+document.addEventListener('click',e=>{const b=e.target.closest('#lvGrid button[data-lv]');if(!b||b.disabled)return;Kit.tone(620,.05,'triangle',.05);load(+b.dataset.lv)});
+
+/* ---- 入力：指ごとに一つの点をつかむ ---- */
+const board=$('board');
+function local(e){const r=board.getBoundingClientRect(),g=geom();return[(e.clientX-r.left-g.ox)/g.W,(e.clientY-r.top-g.oy)/g.H,g]}
+board.addEventListener('pointerdown',e=>{if(state!=='play'||!L)return;e.preventDefault();const [x,y,g]=local(e),held=new Set(drag.values());
+  let bi=-1,bd=1e9;for(let i=0;i<L.n;i++){if(held.has(i))continue;const dx=(L.pos[i][0]-x)*g.W,dy=(L.pos[i][1]-y)*g.H,d=Math.hypot(dx,dy);if(d<bd){bd=d;bi=i}}
+  if(bi<0||bd>34)return;drag.set(e.pointerId,bi);try{board.setPointerCapture(e.pointerId)}catch(_){}Kit.tone(520,.04,'triangle',.05)});
+board.addEventListener('pointermove',e=>{if(!drag.has(e.pointerId))return;e.preventDefault();const [x,y]=local(e),i=drag.get(e.pointerId);
+  L.pos[i]=[clamp(x,0,1),clamp(y,0,1)];disp[i]=L.pos[i].slice();const before=X.count;X=crossings(L);if(X.count<before)Kit.tone(700+Math.max(0,20-X.count)*25,.03,'sine',.035)});
+const up=e=>{if(!drag.has(e.pointerId))return;drag.delete(e.pointerId);moves++;X=crossings(L);Kit.buzz(6);if(X.count===0&&state==='play'&&!drag.size)win();hud()};
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>board.addEventListener(n,up));
+board.addEventListener('contextmenu',e=>e.preventDefault());
+$('prev').addEventListener('click',()=>{if(lv>0){Kit.tone(500,.05,'triangle',.05);load(lv-1)}});
+$('next').addEventListener('click',()=>{if(lv<unlocked-1){Kit.tone(700,.05,'triangle',.05);load(lv+1)}});
+$('retry').addEventListener('click',()=>{Kit.tone(440,.06,'triangle',.05);load(lv)});
+$('menuBtn').addEventListener('click',menu);
+addEventListener('keydown',e=>{if(!Kit.sheetOpen()&&e.key==='r')load(lv)});
+
+/* ---- ループ ---- */
+let last=performance.now(),paused=false;Kit.onHide(()=>{paused=true});
+function frame(now){const dt=Math.min(.1,(now-last)/1000||0);last=now;t+=dt;
+  if(state==='play'&&!Kit.sheetOpen()&&!document.hidden){if(moves>0||drag.size)el+=dt}if(state==='won')winT+=dt;
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=1-2*dt;p.vy=p.vy*(1-2*dt)+100*dt;p.life-=dt*1.1}parts=parts.filter(p=>p.life>0);
+  draw(dt);hud();requestAnimationFrame(frame)}
+load(lv);requestAnimationFrame(frame);menu();
+
+/* 自動テスト用の窓口 */
+window.__knot={gen,crossings,load,MAXL,get s(){return{lv,moves,state,unlocked,n:L&&L.n,cross:X&&X.count,L}},
+  solve(){/* テスト専用：生成時の交点配置に置く */L.pos=L.sol.map(p=>p.slice());X=crossings(L);return X.count}};
+}
+</script>
+</body>
+</html>

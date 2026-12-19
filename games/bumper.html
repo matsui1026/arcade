@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Bumper</title>
+<meta name="claude:search" content="Bumper はスマートフォン向けのバンパーカー相撲。丸い土俵の上で青い自分の車を指でドラッグして走らせ、体当たりで相手の車を土俵の外へ押し出す。最後まで残れば勝ち、勝つたびに相手が増えて強くなる。時間がたつと土俵が縮む。ぶつかり合う物理の手ざわりが中心のアクション。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 押して、押されて、最後に残る。軽くて騒がしいお祭りの土俵。
+IDEA: 指を置いた場所からドラッグした向きへ加速する。重さと勢いでぶつかり合い、外へ落とした方が勝ち。
+PICTURE: 夜店の灯りのような丸い土俵。白い縁、まわりは暗い水面。色とりどりの丸いバンパーカー。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。土俵は砂色、自分の車は青。
+LAYOUT: 戻る → 大見出し → 成績行（連勝/残り/ベスト）→ 土俵。
+*/
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">バンパーカー相撲</div><h1>Bumper</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sWin">0</b><span>連勝</span></div>
+    <div class="stat"><b id="sLeft">0</b><span>残りの相手</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+  </div>
+  <div class="board" id="board" aria-label="土俵。ドラッグした向きへ走る">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">第 1 戦</div><div class="chip" id="chipR">ダッシュ 満タン</div></div>
+    <div class="hint" id="hint">指を置いてドラッグした向きへ走る。2 本目の指でタップするとダッシュ</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='bumper';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const COLS=['#ff453a','#ff9f0a','#30d158','#bf5af2','#ff375f','#ffd60a','#64d2ff'];
+let bestAt=0,state='menu',cars=[],wins=0,match=1,ringR=1,shrinkT=0,fx=[],stick=null,dashCd=0,banner='',bannerT=0,roundT=0,stats;
+function geo(){const w=view.w,h=view.h;const R=Math.min(w,h)*.43;return{cx:w/2,cy:h/2+10,R}}
+function mk(x,y,col,me,lv){return{x,y,vx:0,vy:0,r:me?.075:.07,m:me?1.15:1,col,me,out:false,fall:0,ang:me?-Math.PI/2:Math.atan2(-y,-x),acc:me?2.3:1.5+lv*.14,think:0,tx:0,ty:0,dash:0}}
+function setup(){const n=Math.min(6,1+Math.ceil(match/1.5));cars=[mk(0,.55,'#0a84ff',true,0)];
+  for(let i=0;i<n;i++){const a=-Math.PI/2+Math.PI*2*(i+1)/(n+1)+Math.PI;cars.push(mk(Math.cos(a)*.55,Math.sin(a)*.55,COLS[i%COLS.length],false,match))}
+  ringR=1;shrinkT=0;roundT=0;fx=[];dashCd=0;banner='第 '+match+' 戦';bannerT=1.4;state='play';hud()}
+function start(){Kit.hideSheet();bestAt=Kit.best(ID);wins=0;match=1;stats={hits:0,falls:0};setup()}
+function me(){return cars[0]}
+function step(dt){roundT+=dt;if(bannerT>0)bannerT-=dt;if(dashCd>0)dashCd-=dt;
+  if(roundT>14){shrinkT+=dt;ringR=Math.max(.42,1-shrinkT*.03)}
+  const p=me();
+  if(stick&&!p.out){const dx=stick.x-stick.x0,dy=stick.y-stick.y0,L=Math.hypot(dx,dy);if(L>6){const k=Math.min(1,L/60);p.vx+=dx/L*p.acc*k*dt;p.vy+=dy/L*p.acc*k*dt;p.ang=Math.atan2(dy,dx)}}
+  for(const c of cars){if(c.me||c.out)continue;c.think-=dt;
+    if(c.think<=0){c.think=.25+Math.random()*.35;let best=null,bd=9;for(const o of cars){if(o===c||o.out)continue;const d=Math.hypot(o.x-c.x,o.y-c.y)*(o.me?.8:1);if(d<bd){bd=d;best=o}}
+      if(best){const lead=.25;c.tx=best.x+best.vx*lead;c.ty=best.y+best.vy*lead}}
+    let ax=c.tx-c.x,ay=c.ty-c.y;const dc=Math.hypot(c.x,c.y);
+    if(dc>ringR*.72){const k=(dc-ringR*.72)*6;ax-=c.x/dc*k;ay-=c.y/dc*k}
+    const L=Math.hypot(ax,ay)||1;c.vx+=ax/L*c.acc*dt;c.vy+=ay/L*c.acc*dt;c.ang=Math.atan2(ay,ax);
+    if(c.dash<=0&&Math.random()<dt*(.15+match*.03)&&dc<ringR*.6){c.dash=1;c.vx+=ax/L*.5;c.vy+=ay/L*.5}c.dash-=dt}
+  for(const c of cars){if(c.out){c.fall+=dt;continue}const f=Math.pow(.35,dt);c.vx*=f;c.vy*=f;const sp=Math.hypot(c.vx,c.vy),mx=c.me?1.35:1.1+match*.04;if(sp>mx*1.6){c.vx*=mx*1.6/sp;c.vy*=mx*1.6/sp}
+    c.x+=c.vx*dt;c.y+=c.vy*dt}
+  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){const a=cars[i],b=cars[j];if(a.out||b.out)continue;
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),md=a.r+b.r;if(d>0&&d<md){const nx=dx/d,ny=dy/d,ov=md-d;
+      a.x-=nx*ov*b.m/(a.m+b.m);a.y-=ny*ov*b.m/(a.m+b.m);b.x+=nx*ov*a.m/(a.m+b.m);b.y+=ny*ov*a.m/(a.m+b.m);
+      const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const e=1.35,J=-(1+e)*rv/(1/a.m+1/b.m);a.vx-=J*nx/a.m;a.vy-=J*ny/a.m;b.vx+=J*nx/b.m;b.vy+=J*ny/b.m;
+        if(-rv>.25){const g=geo();fx.push({x:a.x+nx*a.r,y:a.y+ny*a.r,t:0});Kit.tone(160+Math.min(1,-rv)*260,.07,'square',.05);Kit.buzz(-rv>.7?25:10);if(a.me||b.me)stats.hits++}}}}
+  for(const c of cars){if(!c.out&&Math.hypot(c.x,c.y)>ringR+c.r*.2){c.out=true;c.fall=0;Kit.tone(c.me?140:420,.25,'sine',.07);if(!c.me){stats.falls++;Kit.chord([523,659],.1,'triangle',.05)}hud()}}
+  for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.4);
+  if(me().out&&me().fall>.7){over();return}
+  if(cars.every(c=>c.me||c.out)&&cars.some(c=>!c.me&&c.fall>.6)){wins++;Kit.best(ID,wins);Kit.chord([523,659,784,1046],.12,'sine',.06);match++;state='between';bannerT=1.6;banner=wins+' 連勝';setTimeout(()=>{if(state==='between')setup()},1400);hud()}}
+function over(){state='over';Kit.best(ID,wins);const isNew=wins>bestAt;hud();Kit.chord(isNew?[523,659,784,1046]:[392,330,262],.15,'sine',.07);
+  Kit.sheet({title:isNew&&wins?'新記録':'土俵の外へ',text:wins?wins+' 連勝で止まりました':'次は相手を外側へ押し出してみましょう',
+    body:Kit.list([['連勝',wins+' 勝',isNew&&wins>0],['ベスト',Kit.best(ID)+' 勝'],['落とした相手',stats.falls+' 台'],['強い衝突',stats.hits+' 回']]),
+    primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})}
+function dash(){const p=me();if(state!=='play'||p.out||dashCd>0)return;const a=p.ang;p.vx+=Math.cos(a)*.9;p.vy+=Math.sin(a)*.9;dashCd=2.2;Kit.tone(300,.12,'sawtooth',.05);Kit.buzz(15)}
+
+function car(c,g){const s=g.R,x=g.cx+c.x*s,y=g.cy+c.y*s;let k=1;if(c.out)k=Math.max(0,1-c.fall*1.4);if(k<=0)return;const r=c.r*s*k;
+  ctx.save();ctx.translate(x,y+(c.out?c.fall*20:0));ctx.globalAlpha=Math.min(1,k*1.2);
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(2,r*.25,r*1.05,r*.9,0,0,7);ctx.fill();
+  ctx.fillStyle='#2c2c2e';ctx.beginPath();ctx.arc(0,0,r*1.04,0,7);ctx.fill();
+  ctx.fillStyle=c.col;ctx.beginPath();ctx.arc(0,0,r*.86,0,7);ctx.fill();
+  ctx.rotate(c.ang);ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.arc(r*.18,0,r*.36,0,7);ctx.fill();
+  ctx.fillStyle='#1c1c1e';ctx.beginPath();ctx.arc(r*.24,0,r*.2,0,7);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.5)';ctx.fillRect(r*.55,-r*.5,r*.22,r);
+  if(c.me){ctx.rotate(-c.ang);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,r*1.18,0,7);ctx.stroke()}
+  ctx.restore()}
+function draw(){const w=view.w,h=view.h;if(!w||!h)return;const g=geo();
+  const bg=ctx.createRadialGradient(g.cx,g.cy,g.R*.4,g.cx,g.cy,Math.max(w,h));bg.addColorStop(0,'#1d3557');bg.addColorStop(1,'#0b132b');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+  for(let i=0;i<18;i++){const a=i/18*Math.PI*2+performance.now()/9000;ctx.fillStyle=['#ffd60a','#ff9f0a','#ff375f'][i%3];ctx.globalAlpha=.55;ctx.beginPath();ctx.arc(g.cx+Math.cos(a)*g.R*1.16,g.cy+Math.sin(a)*g.R*1.16,3,0,7);ctx.fill()}ctx.globalAlpha=1;
+  ctx.fillStyle='#8d6e4c';ctx.beginPath();ctx.arc(g.cx,g.cy+6,g.R*ringR+6,0,7);ctx.fill();
+  ctx.fillStyle='#e9d8b4';ctx.beginPath();ctx.arc(g.cx,g.cy,g.R*ringR,0,7);ctx.fill();
+  ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.beginPath();ctx.arc(g.cx,g.cy,g.R*ringR-2,0,7);ctx.stroke();
+  if(ringR<1){ctx.strokeStyle='rgba(255,69,58,.5)';ctx.setLineDash([6,6]);ctx.lineWidth=2;ctx.beginPath();ctx.arc(g.cx,g.cy,g.R,0,7);ctx.stroke();ctx.setLineDash([])}
+  ctx.strokeStyle='rgba(141,110,76,.35)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(g.cx-g.R*.18*ringR,g.cy);ctx.lineTo(g.cx-g.R*.06*ringR,g.cy);ctx.moveTo(g.cx+g.R*.06*ringR,g.cy);ctx.lineTo(g.cx+g.R*.18*ringR,g.cy);ctx.stroke();
+  for(const c of cars)if(c.out)car(c,g);for(const c of cars)if(!c.out)car(c,g);
+  for(const f of fx){const k=f.t/.4;ctx.strokeStyle='rgba(255,214,10,'+(1-k)+')';ctx.lineWidth=3;ctx.beginPath();ctx.arc(g.cx+f.x*g.R,g.cy+f.y*g.R,6+k*22,0,7);ctx.stroke()}
+  if(stick&&state==='play'){ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(stick.x0,stick.y0,30,0,7);ctx.stroke();
+    const dx=stick.x-stick.x0,dy=stick.y-stick.y0,L=Math.hypot(dx,dy),k=L>30?30/L:1;ctx.fillStyle='rgba(255,255,255,.7)';ctx.beginPath();ctx.arc(stick.x0+dx*k,stick.y0+dy*k,12,0,7);ctx.fill()}
+  if(bannerT>0&&banner){ctx.globalAlpha=Math.min(1,bannerT*2);ctx.fillStyle='#fff';ctx.font='700 30px -apple-system,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(banner,g.cx,g.cy-g.R*.15);ctx.globalAlpha=1}}
+
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){setT('sWin',String(wins));setT('sLeft',String(cars.filter(c=>!c.me&&!c.out).length));setT('sBest',String(Math.max(Kit.best(ID),wins)));
+  setT('chipL','第 '+match+' 戦');setT('chipR',dashCd>0?'ダッシュ '+Math.ceil(dashCd)+' 秒':'ダッシュ OK');$('hint').style.opacity=state==='play'&&match===1&&roundT<5?1:0}
+let prev='play';
+function menu(){if(state==='play'){prev='play';state='paused';stick=null}Kit.sheet({title:'Bumper',text:'丸い土俵で体当たり。相手をみんな外へ押し出せば勝ちです。',
+  body:Kit.list([['走る','指を置いて、行きたい向きへドラッグ'],['ダッシュ','走りながら別の指でタップ（2 秒に 1 回）'],['勝ち','最後まで土俵に残る'],['土俵','14 秒たつと少しずつ縮む'],['ベスト',Kit.best(ID)+' 連勝']])+Kit.soundRow(),
+  primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';stick=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['連勝',wins+' 勝'],['第',match+' 戦']])+Kit.soundRow(),
+  primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+const board=$('board');const pos=e=>{const r=board.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+board.addEventListener('pointerdown',e=>{e.preventDefault();if(state!=='play')return;const [x,y]=pos(e);
+  if(stick&&stick.id!==e.pointerId){dash();return}board.setPointerCapture&&board.setPointerCapture(e.pointerId);stick={id:e.pointerId,x0:x,y0:y,x,y,t:performance.now()}});
+board.addEventListener('pointermove',e=>{if(!stick||stick.id!==e.pointerId)return;const [x,y]=pos(e);stick.x=x;stick.y=y});
+const up=e=>{if(stick&&stick.id===e.pointerId){if(performance.now()-stick.t<180&&Math.hypot(stick.x-stick.x0,stick.y-stick.y0)<8)dash();stick=null}};
+board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);board.addEventListener('contextmenu',e=>e.preventDefault());
+const keys={};addEventListener('keydown',e=>{if(Kit.sheetOpen())return;keys[e.key]=1;if(e.key===' ')dash();if(e.key==='p'||e.key==='Escape')pause()});addEventListener('keyup',e=>{keys[e.key]=0});
+function keyDrive(dt){const p=me();if(!p||p.out)return;let x=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),y=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);if(x||y){const L=Math.hypot(x,y);p.vx+=x/L*p.acc*dt;p.vy+=y/L*p.acc*dt;p.ang=Math.atan2(y,x)}}
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state==='play'){keyDrive(dt);step(dt)}draw();hud();requestAnimationFrame(frame)}
+setup();state='menu';requestAnimationFrame(frame);menu();
+window.__bumper={start,end(){if(state!=='over')over()},
+  auto(i){if(state!=='play')return;const p=me(),g=geo();let t=null,bd=9;for(const o of cars)if(!o.me&&!o.out){const d=Math.hypot(o.x-p.x,o.y-p.y);if(d<bd){bd=d;t=o}}
+    if(!t)return;const x0=g.cx+p.x*g.R,y0=g.cy+p.y*g.R;let dx=t.x-p.x,dy=t.y-p.y;const dc=Math.hypot(p.x,p.y);if(dc>.6){dx-=p.x;dy-=p.y}stick={id:9,x0,y0,x:x0+dx*200,y:y0+dy*200,t:0};if(i%90===0)dash()},
+  get s(){return{state:state==='between'?'play':state,wins,match,left:cars.filter(c=>!c.me&&!c.out).length}}};
+}
+</script>
+</body>
+</html>

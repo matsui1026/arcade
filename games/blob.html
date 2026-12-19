@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Blob</title>
+<meta name="claude:search" content="Blob はスマートフォン向けの食べて大きくなるアクション。広い場所に散らばった粒と、ほかの丸い生き物のうち、自分より小さいものを食べて大きくなる。大きい相手に触れると食べられて終わり。大きくなるほど遅くなり、とげのある障害物にぶつかると縮む。押している間だけ加速する「ダッシュ」は体が少し縮む代わりに素早く逃げたり追いかけたりできる。画面右上に大きさの順位が出る。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: もぐもぐ、ぷるん。追いかけて、逃げる。
+IDEA: 小さいうちは逃げ、大きくなったら追う。大きさで立場が入れ替わる。
+PICTURE: 方眼の床、色とりどりの粒、まるい生き物、緑のとげ。
+COLOUR and TYPE: apple.css のシステムカラー。自分は青。
+LAYOUT: 戻る → 大見出し → 成績行（大きさ/食べた数/ベスト）→ 場所 → ダッシュ。
+*/
+.dash{display:flex;justify-content:center;margin:12px 0 4px}.dash button{width:min(240px,70%);height:46px;border-radius:23px;border:0;background:var(--blue,#0a84ff);color:#fff;font:700 16px -apple-system,system-ui;touch-action:none}.dash button.on{opacity:.7}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">食べて大きく</div><h1>Blob</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sSz">10</b><span>大きさ</span></div><div class="stat"><b id="sEat">0</b><span>食べた数</span></div><div class="stat"><b id="sBest">0</b><span>ベスト</span></div></div>
+  <div class="board" id="board" aria-label="広い場所を動く丸いからだ。指を置いた方向に進み、自分より小さいものを食べる">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint">画面に指を置くと、その方向へ進みます。自分より小さい相手と粒を食べて大きくなろう</div>
+  </div>
+  <div class="dash"><button id="bDash">押している間ダッシュ</button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='blob';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const last$={};const setT=(id,v)=>{v=String(v);if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+const rr=(x,y,w,h,r)=>{ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h)};
+const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
+let state='menu',me,bots=[],pel=[],spk=[],eaten=0,maxM=0,camX=0,camY=0,zoom=1,dir=null,dash=false,keyV={x:0,y:0},deadBy='',bestAt=0,pops=[],t=0;
+const W=2600,NAMES=['モチ','ダンゴ','マメ','コロ','プチ','ムギ','ポン','タマ','クリ','ユズ','ハナ','ソラ','キナコ','ゴマ'];
+const COL=['#ff3b30','#ff9500','#ffcc00','#34c759','#00c7be','#5856d6','#af52de','#ff2d55','#a2845e','#32ade6'];
+const rad=m=>Math.sqrt(m)*4;
+function mk(m,name,col){return{x:rnd(100,W-100),y:rnd(100,W-100),m,name,col,vx:0,vy:0,tx:0,ty:0,think:0,wob:rnd(0,6)}}
+function farSpot(o){for(let i=0;i<30;i++){o.x=rnd(100,W-100);o.y=rnd(100,W-100);if(!me||Math.hypot(o.x-me.x,o.y-me.y)>700)break}}
+function start(){Kit.hideSheet();t=0;eaten=0;pops=[];bestAt=Kit.best(ID);me=mk(12,'あなた','#0a84ff');me.x=W/2;me.y=W/2;maxM=12;
+  bots=[];for(let i=0;i<14;i++){const b=mk(i<5?rnd(6,10):i<10?rnd(12,40):rnd(45,120),NAMES[i],COL[i%COL.length]);farSpot(b);bots.push(b)}
+  pel=[];for(let i=0;i<420;i++)pel.push({x:rnd(20,W-20),y:rnd(20,W-20),c:COL[i%COL.length]});
+  spk=[];for(let i=0;i<10;i++){const s={x:0,y:0,r:38};farSpot(s);spk.push(s)}
+  camX=me.x;camY=me.y;dir=null;dash=false;state='play';hud()}
+function speed(m){return 230*Math.pow(m,-.18)}
+function move(o,dx,dy,dt,boost){const l=Math.hypot(dx,dy);const sp=speed(o.m)*(boost?1.8:1);const tvx=l>1?dx/l*sp:0,tvy=l>1?dy/l*sp:0;o.vx+=(tvx-o.vx)*Math.min(1,dt*6);o.vy+=(tvy-o.vy)*Math.min(1,dt*6);
+  o.x=clamp(o.x+o.vx*dt,rad(o.m)*.5,W-rad(o.m)*.5);o.y=clamp(o.y+o.vy*dt,rad(o.m)*.5,W-rad(o.m)*.5)}
+function eat(a,b){a.m+=b.m*.8}
+function step(dt){t+=dt;let dx=0,dy=0;if(dir){dx=dir.x;dy=dir.y}else if(keyV.x||keyV.y){dx=keyV.x*100;dy=keyV.y*100}
+  const boosting=dash&&me.m>14;if(boosting){me.m-=me.m*.06*dt}move(me,dx,dy,dt,boosting);
+  for(const b of bots){b.think-=dt;if(b.think<=0){b.think=rnd(.25,.6);let tx=null,flee=null,fd=1e9,td=1e9;const r=rad(b.m);
+      for(const o of [me,...bots]){if(o===b)continue;const d=Math.hypot(o.x-b.x,o.y-b.y);if(o.m>b.m*1.15&&d<r+rad(o.m)+260&&d<fd){fd=d;flee=o}else if(b.m>o.m*1.15&&d<420&&d<td){td=d;tx=o}}
+      if(flee){b.tx=b.x-(flee.x-b.x);b.ty=b.y-(flee.y-b.y);b.boost=fd<rad(flee.m)+120&&b.m>14}else if(tx){b.tx=tx.x+tx.vx*.3;b.ty=tx.y+tx.vy*.3;b.boost=td<200&&b.m>20&&Math.random()<.3}
+      else{let pd=1e9,pp=null;for(let i=0;i<pel.length;i+=3){const p=pel[i];const d=Math.abs(p.x-b.x)+Math.abs(p.y-b.y);if(d<pd){pd=d;pp=p}}if(pp){b.tx=pp.x;b.ty=pp.y}b.boost=false}
+      for(const s of spk){if(b.m>60&&Math.hypot(s.x-b.tx,s.y-b.ty)<s.r+rad(b.m)){b.tx+=rnd(-200,200);b.ty+=rnd(-200,200)}}}
+    if(b.boost&&b.m>14)b.m-=b.m*.06*dt;move(b,b.tx-b.x,b.ty-b.y,dt,b.boost)}
+  const all=[me,...bots];
+  for(const o of all){const r=rad(o.m);for(let i=pel.length-1;i>=0;i--){const p=pel[i];if(Math.abs(p.x-o.x)<r&&Math.abs(p.y-o.y)<r&&Math.hypot(p.x-o.x,p.y-o.y)<r){o.m+=1;p.x=rnd(20,W-20);p.y=rnd(20,W-20);if(o===me&&Math.random()<.3)Kit.tone(700+rnd(0,300),.03,'sine',.02)}}
+    if(o.m>70)o.m-=o.m*.004*dt;
+    for(const s of spk){if(o.m>55&&Math.hypot(s.x-o.x,s.y-o.y)<r+s.r*.6){const lost=o.m*.35;o.m-=lost;for(let k=0;k<Math.min(14,lost/3);k++){const a=rnd(0,6.28),d=rnd(r,r+120);pel.push({x:clamp(o.x+Math.cos(a)*d,20,W-20),y:clamp(o.y+Math.sin(a)*d,20,W-20),c:o.col})}farSpot(s);if(o===me){Kit.tone(150,.2,'sawtooth',.05);Kit.buzz(25);Kit.toast('とげで縮みました')}}}}
+  if(pel.length>520)pel.length=520;
+  for(const a of all){for(const b of all){if(a===b||a.dead||b.dead)continue;if(a.m>b.m*1.15){const d=Math.hypot(a.x-b.x,a.y-b.y);if(d<rad(a.m)-rad(b.m)*.35){eat(a,b);b.dead=true;
+      if(a===me){eaten++;pops.push({x:b.x,y:b.y,t:0,txt:b.name+' を食べた'});Kit.chord([523,784],.07,'triangle',.06);Kit.buzz(15)}if(b===me){deadBy=a.name}}}}}
+  if(me.dead){over();return}
+  bots=bots.filter(b=>!b.dead);while(bots.length<14){const sz=me.m>150&&Math.random()<.4?rnd(me.m*.6,me.m*1.4):rnd(6,30+t*.5);const b=mk(sz,NAMES[Math.floor(rnd(0,NAMES.length))],COL[Math.floor(rnd(0,COL.length))]);farSpot(b);bots.push(b)}
+  maxM=Math.max(maxM,me.m);for(const p of pops)p.t+=dt;pops=pops.filter(p=>p.t<1.2);
+  const tz=clamp(1.25-rad(me.m)/260,.45,1.25)*Math.min(1,view.w/420+.2);zoom+=(tz-zoom)*Math.min(1,dt*2);camX+=(me.x-camX)*Math.min(1,dt*6);camY+=(me.y-camY)*Math.min(1,dt*6)}
+function over(){state='over';const sc=Math.round(maxM);Kit.best(ID,sc);const isNew=sc>bestAt;hud();Kit.chord(isNew?[523,659,784,1046]:[392,330,262],.14,'sine',.07);
+  Kit.sheet({title:isNew?'新記録':'食べられました',text:deadBy?deadBy+' に食べられました。':'おつかれさま。',body:Kit.list([['最大の大きさ',sc,isNew],['ベスト',String(Kit.best(ID))],['食べた相手',eaten+' 匹'],['生き残った時間',Math.floor(t/60)+' 分 '+Math.floor(t%60)+' 秒']]),primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})}
+function blobD(o,X,Y,z,isMe){const r=rad(o.m)*z;const x=X(o.x),y=Y(o.y);ctx.fillStyle=o.col;ctx.beginPath();const n=24;for(let i=0;i<=n;i++){const a=i/n*6.2832;const rr2=r*(1+.035*Math.sin(a*5+t*4+o.wob));ctx.lineTo(x+Math.cos(a)*rr2,y+Math.sin(a)*rr2)}ctx.fill();
+  ctx.lineWidth=Math.max(2,r*.08);ctx.strokeStyle='rgba(0,0,0,.18)';ctx.stroke();
+  if(r>10){ctx.fillStyle='#fff';const e=r*.16;ctx.beginPath();ctx.arc(x-r*.28,y-r*.15,e,0,6.3);ctx.arc(x+r*.28,y-r*.15,e,0,6.3);ctx.fill();ctx.fillStyle='#1c1c1e';const lx=clamp(o.vx/200,-1,1)*e*.4,ly=clamp(o.vy/200,-1,1)*e*.4;ctx.beginPath();ctx.arc(x-r*.28+lx,y-r*.15+ly,e*.5,0,6.3);ctx.arc(x+r*.28+lx,y-r*.15+ly,e*.5,0,6.3);ctx.fill()}
+  if(r>16){ctx.fillStyle='#fff';ctx.font='700 '+Math.round(clamp(r*.32,10,22))+'px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(o.name,x,y+r*.42)}}
+function draw(){const w=view.w,h=view.h;ctx.fillStyle=C.bg2||'#f2f2f7';ctx.fillRect(0,0,w,h);if(!me)return;const z=zoom;const X=x=>(x-camX)*z+w/2,Y=y=>(y-camY)*z+h/2;
+  ctx.strokeStyle='rgba(120,120,128,.18)';ctx.lineWidth=1;const gs=60;for(let gx=Math.floor((camX-w/2/z)/gs)*gs;gx<camX+w/2/z;gx+=gs){if(gx<0||gx>W)continue;ctx.beginPath();ctx.moveTo(X(gx),Math.max(0,Y(0)));ctx.lineTo(X(gx),Math.min(h,Y(W)));ctx.stroke()}
+  for(let gy=Math.floor((camY-h/2/z)/gs)*gs;gy<camY+h/2/z;gy+=gs){if(gy<0||gy>W)continue;ctx.beginPath();ctx.moveTo(Math.max(0,X(0)),Y(gy));ctx.lineTo(Math.min(w,X(W)),Y(gy));ctx.stroke()}
+  ctx.strokeStyle='#ff3b30';ctx.lineWidth=3;ctx.strokeRect(X(0),Y(0),W*z,W*z);
+  for(const p of pel){const x=X(p.x),y=Y(p.y);if(x<-5||y<-5||x>w+5||y>h+5)continue;ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(x,y,Math.max(2,4.5*z),0,6.3);ctx.fill()}
+  const objs=[me,...bots].sort((a,b)=>a.m-b.m);for(const o of objs)blobD(o,X,Y,z,o===me);
+  for(const s of spk){const x=X(s.x),y=Y(s.y),r=s.r*z;if(x<-r||y<-r||x>w+r||y>h+r)continue;ctx.fillStyle='#30d158';ctx.beginPath();for(let i=0;i<=32;i++){const a=i/32*6.2832;const q=i%2?r:r*1.18;ctx.lineTo(x+Math.cos(a+t*.3)*q,y+Math.sin(a+t*.3)*q)}ctx.fill();ctx.strokeStyle='#248a3d';ctx.lineWidth=2;ctx.stroke()}
+  ctx.textAlign='center';for(const p of pops){ctx.globalAlpha=1-p.t/1.2;ctx.fillStyle=C.label||'#1c1c1e';ctx.font='700 14px -apple-system,system-ui';ctx.fillText(p.txt,X(p.x),Y(p.y)-p.t*30)}ctx.globalAlpha=1;
+  const rk=[me,...bots].sort((a,b)=>b.m-a.m);const mi=rk.indexOf(me);ctx.textAlign='right';ctx.font='600 12px -apple-system,system-ui';
+  for(let i=0;i<Math.min(5,rk.length);i++){ctx.fillStyle=rk[i]===me?'#0a84ff':(C.label2||'#636366');ctx.fillText((i+1)+'. '+rk[i].name+'　'+Math.round(rk[i].m),w-12,56+i*16)}
+  if(mi>=5){ctx.fillStyle='#0a84ff';ctx.fillText((mi+1)+'. あなた　'+Math.round(me.m),w-12,56+5*16)}
+  const mm=64;ctx.fillStyle='rgba(120,120,128,.18)';ctx.fillRect(12,h-mm-12,mm,mm);ctx.fillStyle='#0a84ff';ctx.beginPath();ctx.arc(12+me.x/W*mm,h-mm-12+me.y/W*mm,3,0,6.3);ctx.fill()}
+function hud(){setT('sSz',String(Math.round(me?me.m:10)));setT('sEat',String(eaten));setT('sBest',String(Math.max(Kit.best(ID),Math.round(maxM||0))));
+  if(me){const rk=[me,...bots].sort((a,b)=>b.m-a.m);setT('chipL',(rk.indexOf(me)+1)+' 位 / '+rk.length);setT('chipR',Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'))}$('hint').style.opacity=state==='play'&&t<5?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Blob',text:'粒やほかの生き物を食べて、いちばん大きくなりましょう。',
+  body:Kit.list([['動かし方','画面に指を置くと、その方向へ進む'],['食べられる相手','自分よりひと回り小さいもの'],['危ない相手','自分より大きいもの。触れると食べられる'],['ダッシュ','下のボタンを押している間。少し縮む'],['とげ','大きい体でぶつかると縮む。小さいうちは隠れ場所'],['ベスト',String(Kit.best(ID))]])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';dir=null;dash=false;Kit.sheet({title:'一時停止中',text:'大きさ '+Math.round(me.m)+' です。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+const board=$('board');let pid=null;const setDir=e=>{const b=board.getBoundingClientRect();dir={x:e.clientX-b.left-b.width/2,y:e.clientY-b.top-b.height/2}};
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();pid=e.pointerId;setDir(e);board.setPointerCapture&&board.setPointerCapture(e.pointerId)});
+board.addEventListener('pointermove',e=>{if(e.pointerId===pid)setDir(e)});const up=e=>{if(e.pointerId===pid){pid=null;dir=null}};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
+const bD=$('bDash');const dOn=e=>{e.preventDefault();dash=true;bD.classList.add('on')},dOff=()=>{dash=false;bD.classList.remove('on')};bD.addEventListener('pointerdown',dOn);bD.addEventListener('pointerup',dOff);bD.addEventListener('pointercancel',dOff);bD.addEventListener('pointerleave',dOff);
+const ks={};addEventListener('keydown',e=>{ks[e.key]=1;if(e.key===' ')dash=true;kv()});addEventListener('keyup',e=>{ks[e.key]=0;if(e.key===' ')dash=false;kv()});
+function kv(){keyV={x:(ks.ArrowRight?1:0)-(ks.ArrowLeft?1:0),y:(ks.ArrowDown?1:0)-(ks.ArrowUp?1:0)}}
+const T={start,end(){if(state!=='over')over()},tick(n=1){for(let i=0;i<n;i++)if(state==='play')step(1/60);if(view.w)draw();hud()},
+  auto(f){if(state!=='play'||f%15)return;let fl=null,fd=1e9,tg=null,td=1e9;for(const b of bots){const d=Math.hypot(b.x-me.x,b.y-me.y);if(b.m>me.m*1.15&&d<fd){fd=d;fl=b}if(me.m>b.m*1.15&&d<td){td=d;tg=b}}
+    if(fl&&fd<rad(fl.m)+200){dir={x:me.x-fl.x,y:me.y-fl.y}}else if(tg&&td<500){dir={x:tg.x-me.x,y:tg.y-me.y}}else{let pd=1e9,pp=null;for(const p of pel){const d=Math.hypot(p.x-me.x,p.y-me.y);if(d<pd){pd=d;pp=p}}dir={x:pp.x-me.x,y:pp.y-me.y}}},get s(){return{state,m:Math.round(me?me.m:0),eaten,t:Math.round(t)}}};
+
+let lastT=performance.now();
+function frame(now){const dt=Math.min(.033,(now-lastT)/1000||0);lastT=now;if(state==='play')step(dt);if(view.w&&view.h)draw();hud();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);menu();
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+addEventListener('keydown',e=>{if((e.key==='p'||e.key==='Escape')&&!Kit.sheetOpen())pause()});
+window.__blob=T;
+}
+</script>
+</body>
+</html>

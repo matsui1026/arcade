@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Sonar</title>
+<meta name="claude:search" content="Sonar はスマートフォン向けの地雷探し型の推理パズル。深い青の海をソナーで探査し、マスを開くと周囲8マスの機雷の数がわかる。長押しでブイを立てて機雷に印をつけ、数字をタップすると周りを一括で開ける。盤面は論理ソルバーで検証済みで、運に頼らず推理だけで必ず全マスを確定できる。初級・中級・上級と日替わりのデイリー、推理の理由を示すヒント、ベストタイム記録を備え、iOS 純正アプリ風のデザインでダークモードにも対応する。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かな深海の管制室。言葉は少なく、ソナーの音と波紋で状況を伝える。
+IDEA: 運に頼らない地雷探し。最初の一手から最後の一マスまで、推理だけで必ず辿り着ける海図を渡す。
+PICTURE: 深い藍の海面タイル、開くと澄んだ水色の海図に数字が浮かぶ。開くたびにソナーの波紋が広がり、橙のブイが機雷を示す。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。海は blue を深く沈めた藍、波紋は cyan と mint、ブイは orange、触雷は red。数字は等幅で太字。
+LAYOUT: 戻る → 大見出し → 成績行（残り機雷／タイム／サイズ） → 海図カード → 開く・ブイの切替とヒント
+*/
+.app{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+.board{min-height:260px;border-radius:24px}
+.board.shake{animation:shk .45s}
+@keyframes shk{15%{transform:translate(-8px,3px)}35%{transform:translate(7px,-4px)}55%{transform:translate(-5px,2px)}75%{transform:translate(3px,-1px)}}
+.hint{bottom:10px;line-height:1.3}
+.hint.on{color:var(--ink);font-weight:600}
+.controls{grid-template-columns:minmax(0,2fr) minmax(0,1fr);grid-auto-flow:row}
+.mode{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:20px;padding:4px;gap:4px;height:56px}
+.mode button{border:0;border-radius:16px;background:transparent;color:var(--ink2);font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:background .2s,color .2s}
+.mode button[aria-pressed=true]{background:var(--blue);color:#fff}
+.mode svg{width:22px;height:22px}
+.ctl{height:56px;white-space:nowrap;gap:6px}
+.ctl small{font-weight:500;color:var(--ink2);font-variant-numeric:tabular-nums}
+.lg{width:28px;height:28px;flex:none}
+.row .tx{flex:1}
+.big{text-align:center;font:700 54px/1 var(--display);font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:6px 0 16px}
+.big.new{color:var(--blue)}
+@media(max-width:380px){.mode button,.ctl{font-size:14px}.mode svg,.ctl svg{width:20px;height:20px}}
+@media(max-height:680px){.mode,.ctl{height:48px}}
+@media(prefers-reduced-motion:reduce){.board.shake{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">推理パズル</div><h1>Sonar</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sMines">0</b><span>残り機雷</span></div>
+    <div class="stat"><b id="sTime">0:00</b><span>タイム</span></div>
+    <div class="stat"><b id="sSize">中級</b><span id="sSizeL">12×16</span></div>
+  </div>
+  <div class="board" id="board">
+    <canvas id="cv" aria-label="海図"></canvas>
+    <div class="hint" id="hint">どこか 1 マスをタップして探査開始</div>
+  </div>
+  <div class="controls">
+    <div class="mode" role="group" aria-label="タップの動作">
+      <button id="mOpen" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/></svg>開く</button>
+      <button id="mFlag" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.2 3h1.6v6h-1.6z"/><circle cx="12" cy="3.4" r="1.8"/><path d="M6 13.5a6 6 0 0 1 12 0V15H6z"/><path d="M4.5 16h15l-1.6 4.2a1.5 1.5 0 0 1-1.4 1H7.5a1.5 1.5 0 0 1-1.4-1z" opacity=".55"/></svg>ブイ</button>
+    </div>
+    <button class="ctl" id="hintBtn" aria-label="ヒント"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>ヒント</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='sonar',$=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/*LOGIC-BEGIN*/
+function SonarLogic(){
+/* 盤面：{w,h,n,mine:Uint8Array,num:Uint8Array,nb:[[]],mines} */
+function rng(seed){let s=typeof seed==='string'?[...seed].reduce((a,c)=>Math.imul(a^c.charCodeAt(0),16777619),2166136261):seed>>>0;
+  return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const NBC={};
+function nbOf(w,h){const k=w+'x'+h;if(NBC[k])return NBC[k];const nb=[];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const a=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<w&&Y<h)a.push(Y*w+X)}nb.push(a)}
+  return NBC[k]=nb}
+function make(w,h,mineArr){const n=w*h,nb=nbOf(w,h),mine=Uint8Array.from(mineArr),num=new Uint8Array(n);let m=0;
+  for(let i=0;i<n;i++){if(mine[i])m++;let c=0;for(const j of nb[i])c+=mine[j];num[i]=c}
+  return{w,h,n,nb,mine,num,mines:m}}
+/* 開く（0 なら連鎖）。開いたマスを BFS 順（距離付き）で返す */
+function flood(B,rev,start,blocked){const out=[];if(rev[start]||B.mine[start])return out;
+  const q=[start],d=[0];rev[start]=1;
+  for(let i=0;i<q.length;i++){const c=q[i];out.push([c,d[i]]);if(B.num[c])continue;
+    for(const j of B.nb[c])if(!rev[j]&&!B.mine[j]&&!(blocked&&blocked[j])){rev[j]=1;q.push(j);d.push(d[i]+1)}}
+  return out}
+/* 推理。rev:開いたマス, known:-1 不明 / 1 機雷確定。1 段階分の推理を返す（最も簡単な段階のもの）
+   [{safe:[..],mine:[..],kind:'single'|'pair'|'enum'|'count',from:[数字マス..]}] */
+function constraints(B,rev,known){const cs=[];
+  for(let c=0;c<B.n;c++){if(!rev[c]||!B.num[c])continue;let r=B.num[c];const u=[];
+    for(const j of B.nb[c]){if(rev[j])continue;if(known[j]===1)r--;else u.push(j)}
+    if(u.length)cs.push({c,r,u})}
+  return cs}
+function deduce(B,rev,known,opt){const cs=constraints(B,rev,known),out=[];
+  for(const k of cs){if(k.r===0)out.push({safe:k.u.slice(),mine:[],kind:'single',from:[k.c]});else if(k.r===k.u.length)out.push({safe:[],mine:k.u.slice(),kind:'single',from:[k.c]})}
+  if(out.length)return out;
+  /* 2 つの数字の差 */
+  const byCell=new Map();cs.forEach((k,i)=>{for(const v of k.u){let a=byCell.get(v);if(!a)byCell.set(v,a=[]);a.push(i)}});
+  const seenPair=new Set();
+  for(let i=0;i<cs.length;i++){const A=cs[i];const partners=new Set();for(const v of A.u)for(const j of byCell.get(v))if(j!==i)partners.add(j);
+    for(const j of partners){const Bc=cs[j];const oA=A.u.filter(v=>!Bc.u.includes(v)),oB=Bc.u.filter(v=>!A.u.includes(v));const d=Bc.r-A.r;
+      let res=null;
+      if(oB.length&&d===oB.length)res={safe:oA,mine:oB};
+      else if(!oA.length&&oB.length&&d===0)res={safe:oB,mine:[]};
+      if(res){const key=res.safe.concat(res.mine).sort((a,b)=>a-b).join(',');if(seenPair.has(key))continue;seenPair.add(key);
+        out.push({safe:res.safe.slice(),mine:res.mine.slice(),kind:'pair',from:[A.c,Bc.c]})}}}
+  if(out.length)return out;
+  return enumerate(B,rev,known,cs,opt)}
+/* 制約の全探索（成分ごと）＋残り機雷数 */
+function enumerate(B,rev,known,cs,opt){const budget=(opt&&opt.budget)||300000;const out=[];
+  const vidx=new Map(),vars=[];for(const k of cs)for(const v of k.u)if(!vidx.has(v)){vidx.set(v,vars.length);vars.push(v)}
+  const par=vars.map((_,i)=>i),find=x=>{while(par[x]!==x)x=par[x]=par[par[x]];return x};
+  for(const k of cs){const a=find(vidx.get(k.u[0]));for(const v of k.u)par[find(vidx.get(v))]=a}
+  const comps=new Map();vars.forEach((v,i)=>{const r=find(i);if(!comps.has(r))comps.set(r,{vars:[],cons:[]});comps.get(r).vars.push(v)});
+  for(const k of cs)comps.get(find(vidx.get(k.u[0]))).cons.push(k);
+  let known1=0,unk=0;for(let i=0;i<B.n;i++){if(rev[i])continue;if(known[i]===1)known1++;else unk++}
+  const R=B.mines-known1,I=unk-vars.length;const list=[];
+  for(const cp of comps.values()){const r=solveComp(cp,budget);if(!r)return out;list.push(Object.assign(cp,r))}
+  /* 各成分の取りうる機雷数（他成分と内部マスで全体が合うもの） */
+  const sumsExcept=ci=>{let s=new Uint8Array(R+1);s[0]=1;list.forEach((cp,j)=>{if(j===ci)return;const t=new Uint8Array(R+1);
+      for(let a=0;a<=R;a++)if(s[a])for(const k of cp.ks)if(a+k<=R)t[a+k]=1;s=t});return s};
+  const interiorOk=new Uint8Array(I+1);
+  list.forEach((cp,ci)=>{const s=sumsExcept(ci);cp.feas=cp.ks.filter(k=>{for(let a=0;a+k<=R;a++)if(s[a]){const rest=R-k-a;if(rest>=0&&rest<=I)return true}return false})});
+  {const s=sumsExcept(-1);for(let a=0;a<=R;a++)if(s[a]){const rest=R-a;if(rest>=0&&rest<=I)interiorOk[rest]=1}}
+  for(const cp of list){const fr=cp.cons.map(k=>k.c);
+    const det=(ks)=>{const sf=[],mn=[];cp.vars.forEach((v,i)=>{let canM=false,canS=false;for(const k of ks){if(cp.m[k][i])canM=true;if(cp.s[k][i])canS=true}
+        if(ks.length&&!canM)sf.push(v);else if(ks.length&&!canS)mn.push(v)});return{sf,mn}};
+    const a=det(cp.ks);if(a.sf.length||a.mn.length){out.push({safe:a.sf,mine:a.mn,kind:'enum',from:fr});continue}
+    const b=det(cp.feas);if(b.sf.length||b.mn.length)out.push({safe:b.sf,mine:b.mn,kind:'count',from:fr})}
+  if(I>0){let lo=-1,hi=-1;for(let x=0;x<=I;x++)if(interiorOk[x]){if(lo<0)lo=x;hi=x}
+    if(lo===hi&&(lo===0||lo===I)){const fv=new Set(vars),cells=[];for(let i=0;i<B.n;i++)if(!rev[i]&&known[i]!==1&&!fv.has(i))cells.push(i);
+      out.push(lo===0?{safe:cells,mine:[],kind:'count',from:[]}:{safe:[],mine:cells,kind:'count',from:[]})}}
+  return out}
+function solveComp(cp,budget){const V=cp.vars,n=V.length,ix=new Map(V.map((v,i)=>[v,i]));
+  /* 隣接順に並べる（枝刈りを効かせる） */
+  const cons=cp.cons.map(k=>({r:k.r,u:k.u.map(v=>ix.get(v))}));const vc=V.map(()=>[]);cons.forEach((k,ci)=>k.u.forEach(v=>vc[v].push(ci)));
+  const order=[],seen=new Uint8Array(n);const q=[0];seen[0]=1;
+  while(order.length<n){if(!q.length){for(let i=0;i<n;i++)if(!seen[i]){seen[i]=1;q.push(i);break}}const v=q.shift();order.push(v);
+    for(const ci of vc[v])for(const u of cons[ci].u)if(!seen[u]){seen[u]=1;q.push(u)}}
+  const sum=new Int16Array(cons.length),left=new Int16Array(cons.length);cons.forEach((k,i)=>left[i]=k.u.length);
+  const val=new Int8Array(n),m=[],s=[],ks=[];for(let k=0;k<=n;k++){m.push(null);s.push(null)}
+  let nodes=0,over=false;
+  const rec=(d,mines)=>{if(over)return;if(++nodes>budget){over=true;return}
+    if(d===n){if(!m[mines]){m[mines]=new Uint8Array(n);s[mines]=new Uint8Array(n);ks.push(mines)}const M=m[mines],S=s[mines];for(let i=0;i<n;i++){if(val[i])M[i]=1;else S[i]=1}return}
+    const v=order[d];
+    for(let x=0;x<=1;x++){let ok=true;
+      for(const ci of vc[v]){const ns=sum[ci]+x,nl=left[ci]-1;if(ns>cons[ci].r||ns+nl<cons[ci].r){ok=false;break}}
+      if(!ok)continue;val[v]=x;for(const ci of vc[v]){sum[ci]+=x;left[ci]--}
+      rec(d+1,mines+x);for(const ci of vc[v]){sum[ci]-=x;left[ci]++}}
+    val[v]=0};
+  rec(0,0);if(over)return null;ks.sort((a,b)=>a-b);return{ks,m,s}}
+/* 推理だけで解き切れるか。steps: 開いた順の記録 */
+function solve(B,start,opt){const rev=new Uint8Array(B.n),known=new Int8Array(B.n).fill(-1);let open=0;const safeTotal=B.n-B.mines;
+  const steps=[];const kinds={single:0,pair:0,enum:0,count:0};
+  open+=flood(B,rev,start).length;steps.push({kind:'start',safe:[start],mine:[]});
+  while(open<safeTotal){const ds=deduce(B,rev,known,opt);if(!ds.length)return{ok:false,open,steps,kinds};
+    for(const d of ds){kinds[d.kind]++;for(const v of d.mine)known[v]=1;let any=false;
+      for(const v of d.safe){if(B.mine[v])throw new Error('solver bug: safe cell is mine');if(!rev[v]){open+=flood(B,rev,v).length;any=true}}
+      for(const v of d.mine)if(!B.mine[v])throw new Error('solver bug: mine cell is safe');
+      steps.push(d)}}
+  return{ok:true,open,steps,kinds}}
+/* 生成：start の周囲 3×3 は安全、推理だけで解ける盤面のみ */
+function generate(w,h,m,start,seed){const r=rng(seed),n=w*h,nb=nbOf(w,h),ban=new Uint8Array(n);ban[start]=1;for(const j of nb[start])ban[j]=1;
+  const pool=[];for(let i=0;i<n;i++)if(!ban[i])pool.push(i);
+  for(let a=1;a<=5000;a++){const arr=new Uint8Array(n);const p=pool.slice();
+    for(let k=0;k<m;k++){const t=k+(r()*(p.length-k)|0);const x=p[t];p[t]=p[k];p[k]=x;arr[x]=1}
+    const B=make(w,h,arr);const s=solve(B,start,{budget:60000});
+    if(s.ok){B.start=start;B.tries=a;B.kinds=s.kinds;return B}}
+  return null}
+/* ヒント：プレイヤーの開いた状態から、今推理で確定できるマスと理由 */
+function hint(B,rev,flags){for(let i=0;i<B.n;i++)if(flags[i]&&!B.mine[i]&&!rev[i])return{kind:'wrongflag',safe:[i],mine:[],from:[]};
+  const known=new Int8Array(B.n).fill(-1);
+  for(let g=0;g<200;g++){const ds=deduce(B,rev,known,{budget:400000});if(!ds.length)return null;
+    const sf=ds.filter(d=>d.safe.some(v=>!rev[v]));
+    const pick=a=>a.slice().sort((x,y)=>(x.from.length||9)-(y.from.length||9))[0];
+    if(sf.length)return pick(sf);
+    const mn=ds.filter(d=>d.mine.some(v=>!flags[v]));
+    if(mn.length)return pick(mn);
+    for(const d of ds)for(const v of d.mine)known[v]=1}
+  return null}
+const SIZES={easy:{w:9,h:9,m:10,label:'初級'},mid:{w:12,h:16,m:30,label:'中級'},hard:{w:16,h:20,m:64,label:'上級'}};
+function daily(date){const r=rng('sonar-daily-'+date),S=SIZES.mid;const x=2+(r()*(S.w-4)|0),y=3+(r()*(S.h-6)|0);
+  return generate(S.w,S.h,S.m,y*S.w+x,'sonar-daily-board-'+date)}
+return{rng,nbOf,make,flood,deduce,solve,generate,hint,daily,SIZES}}
+/*LOGIC-END*/
+const isDark=()=>{const v=(C.card||'').match(/[\d.]+/g);return v?(+v[0]+ +v[1]+ +v[2])<300:false};let DK=isDark();Kit.onTheme(c=>{C=c;DK=isDark()});
+const L=SonarLogic(),SZ=L.SIZES,TAU=Math.PI*2;
+const A=(c,al)=>{const v=(c||'rgb(0,0,0)').match(/[\d.]+/g);return'rgba('+v[0]+','+v[1]+','+v[2]+','+al+')'};
+const fmt=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const NUMC=['','blue','green','red','indigo','orange','teal','purple','ink2'];
+const HTXT={single:['数字の周りの機雷は確定済み。光るマスは安全','数字の周りの残りはすべて機雷。ブイを置こう'],
+  pair:['2 つの数字の差から、光るマスは安全','2 つの数字の差から、光るマスは機雷'],
+  enum:['周りの数字をまとめると、どの並びでも安全','周りの数字をまとめると、どの並びでも機雷'],
+  count:['残りの機雷数から、光るマスは安全','残りの機雷数から、光るマスは機雷'],wrongflag:['このブイの下は機雷ではありません','']};
+
+/* 記録 */
+let mode=Kit.store.get('arcade-sonar-size','easy');if(!['easy','mid','hard','daily'].includes(mode))mode='easy';
+const cfgOf=m=>m==='daily'?SZ.mid:SZ[m];
+const bestOf=m=>{if(m==='daily'){const d=dailyRec();return d?d.ms:0}return +Kit.store.get('arcade-sonar-time-'+m,0)||0};
+const dailyRec=()=>{try{const d=JSON.parse(Kit.store.get('arcade-sonar-daily','{}'));return d&&d.date===Kit.today()?d:null}catch(e){return null}};
+let clears=+Kit.store.get('arcade-sonar-clears',0)||0;
+
+/* 状態 */
+let state='menu',B=null,W=9,H=9,N=81,M=10,rev,flag,rt,mt,ft,started=false,elapsed=0,hints=0,hintRes=null,hit=-1,clearT0=0,lastCell=0,tapMode='open';
+let rings=[],parts=[],flashT=-1,failFx=null,kc=-1,press=null;
+let cs=20,ox=0,oy=0,VW=300,VH=400;
+const view=Kit.canvas($('cv'),layout);
+function layout(w0,h0){if(w0!==undefined){VW=w0;VH=h0}const w=VW,h=VH,pad=6,top=6,bot=38;
+  cs=Math.max(8,Math.floor(Math.min((w-pad*2)/W,(h-top-bot)/H,58)));ox=Math.round((w-cs*W)/2);oy=Math.round(top+(h-top-bot-cs*H)/2)}
+const cx=i=>ox+(i%W+.5)*cs,cy=i=>oy+((i/W|0)+.5)*cs;
+const dist=(a,b)=>Math.max(Math.abs(a%W-b%W),Math.abs((a/W|0)-(b/W|0)));
+
+function setup(m){const c=cfgOf(m);W=c.w;H=c.h;N=W*H;M=c.m;B=null;rev=new Uint8Array(N);flag=new Uint8Array(N);rt=new Float64Array(N);mt=new Float64Array(N).fill(Infinity);ft=new Float64Array(N);
+  started=false;elapsed=0;hints=0;hintRes=null;hit=-1;clearT0=0;rings=[];parts=[];flashT=-1;failFx=null;kc=-1;press=null;layout();hud()}
+function start(){setup(mode);state='play';Kit.tone(520,.08,'triangle',.05);
+  if(mode==='daily'){B=L.daily(Kit.today());setTimeout(()=>{if(state==='play'&&B&&!rev[B.start])openCell(B.start,true)},380);say('今日の海図。開いた所から推理しよう')}
+  else say('どこか 1 マスをタップして探査開始')}
+function say(t,on){const h=$('hint');h.textContent=t;h.classList.toggle('on',!!on)}
+function hud(){const f=flag?flag.reduce((a,b)=>a+b,0):0;$('sMines').textContent=M-f;$('sTime').textContent=fmt(elapsed);
+  $('sSize').textContent=mode==='daily'?'デイリー':cfgOf(mode).label;$('sSizeL').textContent='サイズ '+W+'×'+H}
+const opened=()=>{let k=0;for(let i=0;i<N;i++)k+=rev[i];return k};
+
+/* 操作 */
+function ensureBoard(i){if(B)return;let s=(Math.random()*4294967296)>>>0;
+  while(!(B=L.generate(W,H,M,i,s)))s++}
+function act(i,kind){if(state!=='play'||i<0)return;const alt=kind==='alt';
+  const wantFlag=tapMode==='flag'?!alt:alt;
+  if(rev[i]){if(!alt)openCell(i);return}
+  if(wantFlag)toggleFlag(i);else openCell(i)}
+function toggleFlag(i){if(!B){say('まずはどこか 1 マスを開こう。最初の周りは必ず安全',true);Kit.tone(240,.06,'triangle',.05);return}
+  if(rev[i])return;flag[i]^=1;ft[i]=performance.now();hintRes=null;
+  if(flag[i]){Kit.tone(620,.05,'triangle',.06);Kit.tone(930,.07,'sine',.035)}else Kit.tone(380,.05,'triangle',.05);Kit.buzz(14);hud()}
+function openCell(i,auto){if(state!=='play')return;ensureBoard(i);if(!auto)started=true;hintRes=null;lastCell=i;
+  if(flag[i]){Kit.tone(200,.06,'triangle',.05);return}
+  if(rev[i]){if(B.num[i])chord(i);return}
+  if(B.mine[i]){lose(i);return}
+  const cells=L.flood(B,rev,i,flag);reveal(cells,i,0);
+  if(!auto)say(cells.length>8?'連鎖探査 '+cells.length+' マス':'数字は周りの 8 マスにある機雷の数');
+  checkWin()}
+function reveal(cells,o,d0){const now=performance.now();let far=0;
+  for(const [c,d] of cells){rt[c]=now+(RM?0:(d+d0)*34);far=Math.max(far,d+d0)}
+  rings.push({x:cx(o),y:cy(o),t:now,R:cs*(2.2+Math.min(far,14)*1.1),big:cells.length>1});
+  if(cells.length>6){Kit.chord([880,1175,1568],.2,'sine',.04,.06);Kit.buzz(10)}else{Kit.tone(1320,.16,'sine',.045);Kit.tone(660,.22,'sine',.025)}}
+function chord(i){const nb=B.nb[i],f=nb.filter(j=>flag[j]).length,todo=nb.filter(j=>!rev[j]&&!flag[j]);
+  if(!todo.length)return;
+  if(f!==B.num[i]){failFx={cells:todo,from:i,t:performance.now()};Kit.tone(200,.08,'triangle',.06);Kit.buzz(8);
+    say('ブイの数が数字と合うと、周りを一括で開けます',true);return}
+  const bad=todo.find(j=>B.mine[j]);if(bad!==undefined){lose(bad);return}
+  let cells=[];for(const j of todo)cells=cells.concat(L.flood(B,rev,j,flag).map(([c,d])=>[c,d+1]));
+  reveal(cells,i,0);say('一括オープン '+cells.length+' マス');checkWin()}
+function checkWin(){if(opened()===N-M)win()}
+function shake(){const b=$('board');b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake')}
+
+/* ヒント */
+function hint(){if(state!=='play')return;if(!B){say('まずはどこか 1 マスを開こう。最初の周りは必ず安全',true);return}
+  const r=L.hint(B,rev,flag);hints++;
+  if(!r){say('今は推理できるマスがありません',true);return}
+  hintRes=Object.assign(r,{t:performance.now()});
+  const isSafe=r.safe.some(v=>!rev[v]);say(HTXT[r.kind][isSafe?0:1],true);
+  Kit.tone(990,.1,'sine',.05);Kit.tone(1480,.12,'sine',.03)}
+$('hintBtn').onclick=hint;
+
+/* 終了 */
+function lose(i){state='over';hit=i;const now=performance.now();rev[i]=1;rt[i]=now;
+  for(let j=0;j<N;j++)if(B.mine[j])mt[j]=j===i?now:now+(RM?300:300+dist(i,j)*45);
+  flashT=now;shake();if(!RM)burst(cx(i),cy(i));
+  rings.push({x:cx(i),y:cy(i),t:now,R:cs*9,big:true,red:true});
+  Kit.tone(70,.7,'sawtooth',.11);Kit.tone(46,.9,'sine',.2);setTimeout(()=>Kit.chord([300,220,160],.2,'sine',.04,.12),260);Kit.buzz([60,40,120]);
+  say('触雷。すべての機雷の位置を表示しています',true);
+  setTimeout(resultLose,RM?900:1900)}
+function burst(x,y){for(let k=0;k<26;k++){const a=Math.random()*TAU,v=60+Math.random()*190;
+    parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:1.5+Math.random()*2.5,life:1,c:k%3?C.orange:C.red,k:'d'})}
+  for(let k=0;k<22;k++)parts.push({x:x+(Math.random()-.5)*cs*2,y:y+(Math.random()-.5)*cs,vx:(Math.random()-.5)*30,vy:-40-Math.random()*90,r:1.5+Math.random()*4,life:1.4+Math.random(),k:'b',ph:Math.random()*TAU})}
+function win(){state='clear';const now=performance.now();clearT0=now;
+  for(let j=0;j<N;j++)if(B.mine[j]&&!flag[j]){flag[j]=1;ft[j]=now+400+dist(lastCell,j)*40}
+  hud();Kit.chord([523,659,784,988,1319],.45,'sine',.07,.09);Kit.buzz([15,50,25]);
+  if(!RM)for(let k=0;k<30;k++){const j=Math.random()*N|0;parts.push({x:cx(j),y:cy(j),vx:(Math.random()-.5)*20,vy:-30-Math.random()*60,r:1.5+Math.random()*3,life:1.2+Math.random(),k:'b',ph:Math.random()*TAU})}
+  say('探査完了。すべての機雷を見つけました',true);
+  const ms=elapsed;let best=bestOf(mode),nb=!best||ms<best;
+  if(nb){if(mode==='daily')Kit.store.set('arcade-sonar-daily',JSON.stringify({date:Kit.today(),ms}));else Kit.store.set('arcade-sonar-time-'+mode,Math.round(ms));best=ms}
+  clears++;Kit.store.set('arcade-sonar-clears',clears);Kit.best(ID,clears);
+  setTimeout(()=>resultWin(ms,best,nb),RM?700:1500)}
+const sizeName=()=>(mode==='daily'?'デイリー':cfgOf(mode).label)+' '+W+'×'+H;
+function resultWin(ms,best,nb){Kit.sheet({title:'探査完了',text:nb?'ベストタイム更新。推理だけで海図を描き切りました。':'推理だけで海図を描き切りました。',
+  body:'<div class="big'+(nb?' new':'')+'">'+fmt(ms)+'</div>'+Kit.list([['ベストタイム',fmt(best)+(nb?'（更新）':''),nb],['サイズ',sizeName()],['ヒント',hints+' 回'],['クリア数',clears+' 回']]),
+  primary:{label:'もう一度',on:start},secondary:{label:'メニュー',on:menu}})}
+function resultLose(){if(state!=='over')return;const p=Math.floor((opened()-1)/(N-M)*100);
+  Kit.sheet({title:'触雷',text:mode==='daily'?'同じ海図にもう一度挑戦できます。どの盤面も推理だけで解けます。':'機雷に触れました。どの盤面も推理だけで解けます。',
+    body:Kit.list([['探査率',Math.max(0,p)+'%'],['タイム',fmt(elapsed)],['サイズ',sizeName()],['ヒント',hints+' 回']]),
+    primary:{label:'もう一度',on:start},secondary:{label:'メニュー',on:menu}})}
+
+/* シート */
+const ICON={
+  sea:'<rect x="3" y="3" width="22" height="22" rx="5" fill="var(--blue)"/><rect x="3" y="3" width="22" height="22" rx="5" fill="#000" opacity=".62"/><path d="M8 9h12" stroke="#fff" stroke-opacity=".25" stroke-width="2" stroke-linecap="round"/>',
+  num:'<rect x="3.5" y="3.5" width="21" height="21" rx="5" fill="var(--card)" stroke="var(--sep)"/><text x="14" y="19.5" text-anchor="middle" font-size="15" font-weight="700" fill="var(--green)">2</text>',
+  buoy:'<path d="M13.2 5h1.6v7h-1.6z" fill="var(--ink2)"/><circle cx="14" cy="5.5" r="2.2" fill="var(--yellow)"/><path d="M7.5 18a6.5 6.5 0 0 1 13 0z" fill="var(--orange)"/><rect x="7.5" y="15" width="13" height="2" fill="#fff" opacity=".85"/><path d="M5 21.5c3-1.5 15-1.5 18 0" stroke="var(--cyan)" stroke-width="1.6" fill="none" stroke-linecap="round"/>',
+  mine:'<g stroke="var(--ink)" stroke-width="2" stroke-linecap="round"><path d="M14 4v20M4 14h20M7 7l14 14M21 7 7 21"/></g><circle cx="14" cy="14" r="6.5" fill="var(--ink)"/><circle cx="12" cy="12" r="1.6" fill="#fff" opacity=".7"/>'};
+const lrow=(ic,t,sub)=>'<div class="row"><svg class="lg" viewBox="0 0 28 28">'+ICON[ic]+'</svg><span class="tx">'+Kit.esc(t)+'<small>'+Kit.esc(sub)+'</small></span></div>';
+function menu(){state='menu';setup(mode);say('どこか 1 マスをタップして探査開始');const d=dailyRec(),b=bestOf(mode);
+  Kit.sheet({title:'Sonar',text:'深い海に機雷が沈んでいます。マスを開くと周りの 8 マスにある機雷の数がわかります。機雷以外をすべて開けばクリア。どの盤面も運に頼らず推理だけで解けます。',
+    body:Kit.seg('sonar-size',[['easy','初級'],['mid','中級'],['hard','上級'],['daily','デイリー']],mode,v=>{mode=v;Kit.store.set('arcade-sonar-size',v);menu()})+
+      Kit.list([['サイズ',W+'×'+H+'・機雷 '+M],[mode==='daily'?'今日のデイリー':'ベストタイム',mode==='daily'?(d?'クリア '+fmt(d.ms):'未クリア'):(b?fmt(b):'記録なし'),!!(mode==='daily'?d:b)],['クリア数',clears+' 回']])+
+      '<div class="cap">海図の見方</div><div class="list">'+lrow('sea','未探査の海','タップで開く。最初の周りは必ず安全')+lrow('num','数字','周りの 8 マスにある機雷の数')+
+      lrow('buoy','ブイ','長押しで機雷に印。数字をタップで周りを一括オープン')+lrow('mine','機雷','開くと終了。ヒントで推理の手がかりが光る')+'</div>'+Kit.soundRow(),
+    primary:{label:mode==='daily'?'デイリーをはじめる':'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';
+  Kit.sheet({title:'一時停止中',body:Kit.list([['サイズ',sizeName()],['タイム',fmt(elapsed)],['残り機雷',$('sMines').textContent],['ヒント',hints+' 回']])+Kit.soundRow(),
+    primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'メニュー',on:menu}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+function setMode(m){tapMode=m;$('mOpen').setAttribute('aria-pressed',m==='open');$('mFlag').setAttribute('aria-pressed',m==='flag');Kit.tone(m==='flag'?620:520,.04,'triangle',.05);
+  if(state==='play')say(m==='flag'?'ブイモード：タップでブイ、長押しで開く':'開くモード：タップで開く、長押しでブイ')}
+$('mOpen').onclick=()=>setMode('open');$('mFlag').onclick=()=>setMode('flag');
+
+/* 入力 */
+const cv=$('cv');
+function cellAt(e){const r=cv.getBoundingClientRect(),x=e.clientX-r.left-ox,y=e.clientY-r.top-oy;
+  if(x<-6||y<-6||x>=W*cs+6||y>=H*cs+6)return -1;const gx=Math.min(W-1,Math.max(0,Math.floor(x/cs))),gy=Math.min(H-1,Math.max(0,Math.floor(y/cs)));return gy*W+gx}
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{if(state!=='play')return;const i=cellAt(e);if(i<0)return;
+  if(e.button===2){act(i,'alt');return}
+  press={i,x:e.clientX,y:e.clientY,id:e.pointerId,t:performance.now(),long:false};
+  press.timer=setTimeout(()=>{if(!press||press.i!==i)return;press.long=true;Kit.buzz(18);act(i,'alt')},380)});
+cv.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.id&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12){clearTimeout(press.timer);press=null}});
+cv.addEventListener('pointerup',e=>{if(!press||e.pointerId!==press.id)return;clearTimeout(press.timer);const p=press;press=null;if(!p.long)act(p.i,'primary')});
+cv.addEventListener('pointercancel',()=>{if(press)clearTimeout(press.timer);press=null});
+addEventListener('keydown',e=>{if(Kit.sheetOpen()||state!=='play')return;const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+  if(d){e.preventDefault();if(kc<0)kc=(H>>1)*W+(W>>1);else{const x=Math.min(W-1,Math.max(0,kc%W+d[0])),y=Math.min(H-1,Math.max(0,(kc/W|0)+d[1]));kc=y*W+x}return}
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();if(kc>=0)act(kc,'primary')}else if(e.key==='f'){if(kc>=0)act(kc,'alt')}
+  else if(e.key==='h')hint();else if(e.key==='Escape')pause()});
+
+/* 描画 */
+function rr(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)}
+const eob=u=>{const k=1.6;u-=1;return 1+u*u*((k+1)*u+k)};
+function buoy(c,mx,my,s,sc,now,i){c.save();c.translate(mx,my);c.scale(sc,sc);const bob=RM?0:Math.sin(now/500+i)*s*.025;c.translate(0,bob);
+  c.beginPath();c.ellipse(0,s*.26,s*.3,s*.07,0,0,TAU);c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=Math.max(1,s*.04);c.stroke();
+  c.fillStyle='rgba(255,255,255,.75)';c.fillRect(-s*.03,-s*.32,s*.06,s*.3);
+  c.beginPath();c.arc(0,s*.2,s*.25,Math.PI,0);c.closePath();c.fillStyle=C.orange;c.fill();
+  c.fillStyle='rgba(255,255,255,.9)';c.fillRect(-s*.25,s*.06,s*.5,s*.055);
+  const pu=RM?1:.6+.4*Math.sin(now/300+i);c.beginPath();c.arc(0,-s*.33,s*.075,0,TAU);c.fillStyle=C.yellow;c.globalAlpha=pu;c.fill();c.globalAlpha=1;c.restore()}
+function mine(c,mx,my,s,col){c.strokeStyle=col;c.lineWidth=Math.max(1.2,s*.07);c.lineCap='round';c.beginPath();
+  for(let k=0;k<8;k++){const a=k*TAU/8;c.moveTo(mx+Math.cos(a)*s*.14,my+Math.sin(a)*s*.14);c.lineTo(mx+Math.cos(a)*s*.33,my+Math.sin(a)*s*.33)}c.stroke();
+  c.beginPath();c.arc(mx,my,s*.22,0,TAU);c.fillStyle=col;c.fill();c.beginPath();c.arc(mx-s*.07,my-s*.07,s*.05,0,TAU);c.fillStyle='rgba(255,255,255,.7)';c.fill()}
+let last=performance.now(),FONT=getComputedStyle(document.body).fontFamily,shownSec=-1;
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;const c=view.ctx;c.clearRect(0,0,view.w,view.h);
+  if(state==='play'&&started&&!Kit.sheetOpen()){elapsed+=dt*1000;const s=Math.floor(elapsed/1000);if(s!==shownSec){shownSec=s;$('sTime').textContent=fmt(elapsed)}}
+  const bw=W*cs,bh=H*cs,g=Math.max(1,cs*.05),rad=Math.max(2,cs*.2);
+  rr(c,ox-4,oy-4,bw+8,bh+8,Math.max(8,cs*.45));c.fillStyle=C.blue;c.fill();c.fillStyle=DK?'rgba(0,3,14,.8)':'rgba(2,6,24,.66)';c.fill();
+  const sea=c.createLinearGradient(0,oy,0,oy+bh);sea.addColorStop(0,'rgba(255,255,255,.08)');sea.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=sea;c.fill();
+  const sw=(now/2400)%TAU,scx=ox+bw/2,scy=oy+bh/2;
+  c.textAlign='center';c.textBaseline='middle';c.font='700 '+Math.round(cs*.6)+'px '+FONT;
+  for(let i=0;i<N;i++){const x=ox+(i%W)*cs,y=oy+(i/W|0)*cs,mx=x+cs/2,my=y+cs/2;
+    const vis=rev[i]&&now>=rt[i],showMine=B&&B.mine[i]&&now>=mt[i];
+    if(vis||(showMine&&!flag[i])){const u=Math.min(1,(now-(vis?rt[i]:mt[i]))/220),sc=RM?1:Math.max(.2,eob(u)),ww=(cs-2*g)*sc;
+      if(u<1){rr(c,x+g,y+g,cs-2*g,cs-2*g,rad);c.fillStyle='rgba(255,255,255,.07)';c.fill()}
+      rr(c,mx-ww/2,my-ww/2,ww,ww,rad*sc);c.fillStyle=i===hit?C.red:DK?C.card2:C.card;c.fill();
+      if(i!==hit){c.fillStyle=showMine?A(C.red,DK?.3:.16):A(C.cyan,DK?.27:.09);c.fill()}
+      if(showMine)mine(c,mx,my,cs*sc,i===hit?'#fff':C.ink);
+      else if(B.num[i]){c.globalAlpha=Math.min(1,u*1.5);c.fillStyle=C[NUMC[B.num[i]]];c.fillText(B.num[i],mx,my+cs*.03);c.globalAlpha=1}}
+    else{rr(c,x+g,y+g,cs-2*g,cs-2*g,rad);c.fillStyle=DK?'rgba(255,255,255,.055)':'rgba(255,255,255,.075)';c.fill();
+      if(!RM&&state!=='over'){let da=(sw-Math.atan2(my-scy,mx-scx)+TAU*2)%TAU;if(da<1.1){c.fillStyle=A(C.cyan,.16*(1-da/1.1));c.fill()}}
+      if(press&&press.i===i){c.fillStyle='rgba(255,255,255,.18)';c.fill();const pu=Math.min(1,(now-press.t)/380);
+        if(pu>.15&&!press.long){c.beginPath();c.arc(mx,my,cs*.36,-Math.PI/2,-Math.PI/2+TAU*pu);c.strokeStyle=C.orange;c.lineWidth=Math.max(1.5,cs*.07);c.stroke()}}
+      if(flag[i]){const fu=Math.min(1,Math.max(0,(now-ft[i])/260));if(fu>0)buoy(c,mx,my,cs,RM?1:eob(fu),now,i);
+        if(state==='over'&&B&&!B.mine[i]&&now-mt[hit]>400){c.strokeStyle=C.red;c.lineWidth=Math.max(1.5,cs*.08);c.lineCap='round';c.beginPath();
+          c.moveTo(x+cs*.22,y+cs*.22);c.lineTo(x+cs*.78,y+cs*.78);c.moveTo(x+cs*.78,y+cs*.22);c.lineTo(x+cs*.22,y+cs*.78);c.stroke()}}}
+    if(state==='clear'){const t=(now-clearT0)/1000,d=dist(lastCell,i),wv=Math.exp(-Math.pow((t*9-d)/2.2,2)),br=.07*(1+Math.sin(now/650-d*.5));
+      rr(c,x+g,y+g,cs-2*g,cs-2*g,rad);c.fillStyle=A(C.mint,RM?.12:.42*wv+br);c.fill()}}
+  /* 一括オープン失敗 */
+  if(failFx){const u=(now-failFx.t)/500;if(u>=1)failFx=null;else for(const j of failFx.cells.concat(failFx.from)){rr(c,ox+(j%W)*cs+g,oy+(j/W|0)*cs+g,cs-2*g,cs-2*g,rad);c.strokeStyle=A(C.orange,1-u);c.lineWidth=2;c.stroke()}}
+  /* ヒント */
+  if(hintRes&&state==='play'){const pu=RM?.6:.5+.5*Math.sin((now-hintRes.t)/180);
+    for(const j of hintRes.from){rr(c,ox+(j%W)*cs+g,oy+(j/W|0)*cs+g,cs-2*g,cs-2*g,rad);c.strokeStyle=C.yellow;c.lineWidth=Math.max(2,cs*.09);c.stroke()}
+    const tg=hintRes.safe.filter(v=>!rev[v]).map(v=>[v,hintRes.kind==='wrongflag'?C.red:C.mint]).concat(hintRes.mine.filter(v=>!flag[v]).map(v=>[v,C.red]));
+    for(const [j,col] of tg){const x=ox+(j%W)*cs,y=oy+(j/W|0)*cs;rr(c,x+g,y+g,cs-2*g,cs-2*g,rad);c.fillStyle=A(col,.25+.3*pu);c.fill();
+      c.save();c.shadowColor=col;c.shadowBlur=RM?0:6+8*pu;c.strokeStyle=col;c.lineWidth=Math.max(2,cs*.09);c.stroke();c.restore()}}
+  if(kc>=0&&state==='play'){rr(c,ox+(kc%W)*cs+1,oy+(kc/W|0)*cs+1,cs-2,cs-2,rad);c.strokeStyle=C.blue;c.lineWidth=2.5;c.stroke()}
+  /* 波紋 */
+  c.save();rr(c,ox-4,oy-4,bw+8,bh+8,Math.max(8,cs*.45));c.clip();
+  rings=rings.filter(r=>now-r.t<1300);
+  for(const r of rings)for(let k=0;k<(RM?1:r.big?3:2);k++){const u=(now-r.t-k*170)/(RM?500:1100);if(u<0||u>1)continue;const e=1-Math.pow(1-u,3);
+    c.beginPath();c.arc(r.x,r.y,cs*.3+r.R*e,0,TAU);c.strokeStyle=A(r.red?C.red:C.cyan,(1-u)*(k?.35:.75));c.lineWidth=(r.red?3:2)*(1-u*.5);c.stroke()}
+  if(flashT>0){const u=(now-flashT)/600;if(u<1&&!RM){c.fillStyle=A(C.red,.35*(1-u));c.fillRect(ox-4,oy-4,bw+8,bh+8)}}
+  c.restore();
+  for(const p of parts){p.life-=dt*(p.k==='b'?.8:1.5);
+    if(p.k==='b'){p.ph+=dt*5;p.x+=(p.vx+Math.sin(p.ph)*18)*dt;p.y+=p.vy*dt;p.vy*=.995;c.beginPath();c.arc(p.x,p.y,p.r,0,TAU);c.strokeStyle='rgba(255,255,255,'+Math.max(0,Math.min(1,p.life)*.7)+')';c.lineWidth=1.2;c.stroke()}
+    else{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.93;p.vy*=.93;c.globalAlpha=Math.max(0,p.life);c.fillStyle=p.c;c.beginPath();c.arc(p.x,p.y,p.r,0,TAU);c.fill();c.globalAlpha=1}}
+  parts=parts.filter(p=>p.life>0);
+  requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+window.SonarTest={L,get:()=>({B,rev,flag,state,W,H,N,M,cs,ox,oy,elapsed,hints,hintRes,tapMode})};
+menu();
+}
+</script>
+</body>
+</html>

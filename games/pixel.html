@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Pixel</title>
+<meta name="claude:search" content="Pixel はスマートフォン向けのロジック絵パズル（ノノグラム型）。行と列の数字を手がかりにマスを塗り、5×5・10×10・15×15 の全 32 枚の手描きドット絵を完成させる。すべての問題は行列の線解きだけで一意に解けることを確認済みで、なぞり塗り・×印・元に戻す・ヒント・日替わりのデイリー問題を備える。iOS 純正アプリ風の白いカードとボトムシートのデザインで、ダークモードにも対応する。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かな方眼紙と鉛筆。数字だけを頼りに一マスずつ確かめる、落ち着いた推理の時間。
+IDEA: 墨一色で塗り進めた盤面が、最後の一マスで斜めに色づいてドット絵に変わる。
+PICTURE: 白いカードの方眼、5 マスごとの太線、左と上に並ぶ数字。完成した行は数字が薄れ、光が走る。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。塗りは ink、ヒントは yellow、ミスは red、絵はシステムカラーのパレット。
+LAYOUT: 戻る → 大見出し → 成績行（残りマス・タイム・ミス・クリア）→ 盤面カード → 塗る/× の切替・戻す・やり直す・ヒント
+*/
+.board{min-height:260px}
+.controls{grid-template-columns:1.7fr 1fr 1fr 1fr;gap:10px}
+.ctl{height:56px;flex-direction:column;gap:2px;font-size:12px;font-weight:600;padding:0 4px;white-space:nowrap}
+.ctl svg{width:22px;height:22px}
+.ctl small{font-size:11px;color:var(--ink2);font-weight:500;margin-left:3px}
+.tool{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:20px;padding:4px;gap:4px}
+.tool button{border:0;border-radius:16px;background:transparent;color:var(--ink2);font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;min-height:48px;transition:background .2s,color .2s}
+.tool button svg{width:20px;height:20px}
+.tool button[aria-pressed=true]{background:var(--fill);color:var(--ink)}
+.tool button[aria-pressed=true] svg{color:var(--blue)}
+.chip svg{width:14px;height:14px}.chip .off{fill:var(--ink3)}.chip .on{fill:var(--red)}
+.stat b.warn{color:var(--red)}
+.sgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.sg{aspect-ratio:1;border:0;border-radius:12px;background:var(--card);color:var(--ink3);font:600 20px/1 var(--display);display:grid;place-items:center;cursor:pointer;padding:10px;transition:transform .12s;position:relative}
+.sg:active{transform:scale(.94)}
+.sg.cur{box-shadow:inset 0 0 0 2px var(--blue);color:var(--blue)}
+.sg svg{width:100%;height:100%;display:block}
+.sg i{position:absolute;right:5px;bottom:3px;font:600 10px/1 var(--font);font-style:normal;color:var(--ink3);font-variant-numeric:tabular-nums}
+.pic{display:flex;justify-content:center;margin:2px 0 16px}
+.pic svg{width:132px;height:132px;animation:pop .6s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes pop{from{transform:scale(.3);opacity:0}}
+.ic{width:24px;height:24px;flex:none}
+.board.shake{animation:shk .34s}
+@keyframes shk{20%{transform:translateX(-6px)}45%{transform:translateX(5px)}70%{transform:translateX(-3px)}}
+@media(max-height:680px){.ctl{height:48px}.tool button{min-height:40px}}
+@media(prefers-reduced-motion:reduce){.pic svg,.board.shake{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ロジック絵パズル</div><h1>Pixel</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLeft">0</b><span>残りマス</span></div>
+    <div class="stat"><b id="sTime">0:00</b><span>タイム</span></div>
+    <div class="stat"><b id="sMiss">0</b><span>ミス</span></div>
+    <div class="stat"><b id="sBest">0</b><span>クリア</span></div>
+  </div>
+  <div class="board" id="board"><canvas id="cv"></canvas><div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div></div>
+  <div class="controls">
+    <div class="tool" role="group" aria-label="塗るモード">
+      <button id="tFill" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5" fill="currentColor"/></svg>塗る</button>
+      <button id="tX" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>×印</button>
+    </div>
+    <button class="ctl" id="undo" aria-label="元に戻す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>戻す</button>
+    <button class="ctl" id="redo" aria-label="やり直す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>やり直す</button>
+    <button class="ctl" id="hintb" aria-label="ヒント"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span>ヒント<small id="hintN">0</small></span></button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+/*DATA*/
+const PICS=[
+['heart','ハート','.r.r./rrrrr/rrrrr/.rrr./..r..'],
+['note','音符','..ii./..i.i/..i../iii../iii..'],
+['house','家','..r../.rrr./rrrrr/.e.e./.ene.'],
+['tree','木','.ggg./ggggg/.ggg./..n../..n..'],
+['fish','さかな','...../.bb.b/bbbbb/.bb.b/.....'],
+['mushroom','きのこ','.rrr./rrerr/rrrrr/.eee./..e..'],
+['star','星','..y../yyyyy/.yyy./.y.y./y...y'],
+['drop','しずく','..c../.ccc./ccccc/ccccc/.ccc.'],
+['moon','三日月','.yyy./yy.../y..../yy.../.yyy.'],
+['leaf','葉っぱ','.....ggggg/...ggggggg/..gggggg.g/.ggggg.ggg/.gggg.gggg/.ggg.ggggg/.gg.gggggg/..g.ggggg./..ngggg.../.n........'],
+['umbrella','傘','....r...../..rkrkr.../.rkrkrkr../rkrkrkrkr./r.r.r.r.r./....a...../....a...../....a...../..a.a...../...a......'],
+['yacht','ヨット','....a...../...oac..../..ooacc.../..ooaccc../.oooaccc../.oooacccc./ooooacccc./....a...../nnnnnnnnnn/.nnnnnnnn.'],
+['coffee','コーヒー','..a..a..../...a..a.../..a..a..../.bbbbbbb../.bnnnnnbbb/.bbbbbbb.b/.bbbbbbb.b/.bbbbbbbbb/..bbbbb.../aaaaaaaaaa'],
+['apple','リンゴ','.....n.gg./.....ngg../..rrrnrrr./.rrrrrrrrr/.rrrrrrrrr/.rrrrrrrrr/.rrrrrrrrr/..rrrrrrr./..rrrrrrr./...rr.rr..'],
+['bulb','電球','...yyyy.../..yyyyyy../.yyyyyyyy./.yy.yy.yy./.yyy..yyy./.yyyyyyyy./..yyyyyy../...aaaa.../...aaaa.../....aa....'],
+['cactus','サボテン','.....g..../....ggg.../..g.ggg.../..g.ggg.g./..ggggg.g./....ggggg./....ggg.../...rrrrr../...rrrrr../....rrr...'],
+['letter','手紙','........../........../bbbbbbbbbb/b.bbbbbb.b/b..bbbb..b/b...rr...b/b........b/b........b/bbbbbbbbbb/..........'],
+['rocket','ロケット','....rr..../...rrrr.../...aaaa.../...acca.../...acca.../...aaaa.../..raaaar../.rraaaarr./.rr.oo.rr./....oo....'],
+['cherry','さくらんぼ','....ggg.../..nnnnnn../..n....n../..n....n../..n....n../.rr...rr../rrrr.rrrr./rrrr.rrrr./rrrr.rrrr./.rr...rr..'],
+['bell','ベル','....rr..../...yyyy.../..yyyyyy../..yyyyyy../..yyyyyy../.yyyyyyyy./yyyyyyyyyy/yyyyyyyyyy/....oo..../..........'],
+['key','鍵','........../.yyyy...../yy..yy..../y....yyyyy/y....yyyyy/yy..yy.y.y/.yyyy..y.y/.......y../........../..........'],
+['headphones','ヘッドホン','...aaaa.../..aa..aa../.a......a./.a......a./.a......a./rra....arr/rrr....rrr/rrr....rrr/rrr....rrr/.r......r.'],
+['clock','時計','.rr.........rr./rrr..rrrrr..rrr/rr.rrrrrrrrr.rr/..rrr..d..rrr../.rr....d....rr./.rr....d....rr./rr.....d.....rr/rrd....dddd.drr/rr...........rr/rr...........rr/.rr.........rr./.rr.........rr./..rrr..d..rrr../...rrrrrrrrr.../..rr.......rr..'],
+['camera','カメラ','.............../....aaaa......./.ddddddddddddd./.daaaaaaaaayyd./.ddddddddddddd./.dddd.....dddd./.ddd..bbb..ddd./.dd..bbbbb..dd./.dd..bbcbb..dd./.dd..bbbbb..dd./.ddd..bbb..ddd./.dddd.....dddd./.ddddddddddddd./.............../...............'],
+['penguin','ペンギン','.....ddddd...../....ddddddd..../...ddwwdwwdd.../...dwdwwwdwd.../...dwwooowwd.../..ddwwwowwwdd../..ddwwwwwwwdd../.dddwwwwwwwddd./dd.dwwwwwwwd.dd/...dwwwwwwwd.../...dwwwwwwwd.../...ddwwwwwdd.../....ddddddd..../...ooo...ooo.../...............'],
+['lighthouse','灯台','......rrr....../.....rrrrr...../yyy..yyyyy..yyy/.....ddddd...../......rrr....../......www....../.....wwwww...../.....rrrrr...../.....rrrrr...../....wwwwwww..../....wwwwwww..../....rrrrrrr..../...rrrrrrrrr.../.aaaaaaaaaaaaa./bbbbbbbbbbbbbbb'],
+['cat','ネコ','.o...........o./.oo.........oo./.ooo.......ooo./.ooooooooooooo./ooooooooooooooo/ooo..ooooo..ooo/ooo.dooooo.dooo/ooooooooooooooo/oooooookooooooo/oooooo.o.oooooo/.ooooooooooooo./...ooooooooo.../....ooooooo..../......ooo....../...............'],
+['owl','フクロウ','.n...........n./.nn.........nn./.nnnnnnnnnnnnn./.nnwwwnnnwwwnn./.nwwdwwnwwdwwn./.nnwwwnonwwwnn./.nnnnnnonnnnnn./.nnneeeeeeennn./.nneeneneneenn./.nneeeeeeeeenn./.nnnenenenennn./...nneeeeenn.../....nnnnnnn..../aaaaaoo.ooaaaaa/...............'],
+['flower','植木鉢','......kkk....../.....kkkkk...../.....kkykk...../.....kkkkk...../......kkk....../.......g......./..ggg..g..ggg../...ggg.g.ggg.../.....ggggg...../.......g......./..ooooooooooo../...ooooooooo.../...ooooooooo.../....ooooooo..../....ooooooo....'],
+['cottage','一軒家','.............../.......r..dd.../......rrr.dd.../.....rrrrrdd.../....rrrrrrrd.../...rrrrrrrrr.../..rrrrrrrrrrr../.rrrrrrrrrrrrr./..eeeeeeeeeee../..ebbeeeeebbe../..ebbennnebbe../..eeeennneeee../..eeeennneeee../ggggggggggggggg/...............'],
+['whale','クジラ','.............../....c.c......../.....c........./...bbbbb......./.bbbbbbbbb...bb/bbdbbbbbbbb..b./bbbbbbbbbbbbbb./ccccccccbbbbb../.ccccccbbbb..../...ccccc......./.............../.............../bbbbbbbbbbbbbbb/.............../...............'],
+['turtle','カメ','.............../.yyy.........../.yyy.........../.yyy.........../.............../.....ggggg...../...ggmmgmmgg.../..gmmmgggmmmg../.ggmmgmmmgmmgmm/gggggggggggggmd/.mm.mm...mm.mmm/.mm.mm...mm..../.............../ggggggggggggggg/...............']];
+/*END*/
+const ID='pixel',$=id=>document.getElementById(id),board=$('board'),cv=$('cv');
+let C=Kit.colors();
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const num3=s=>s.match(/[\d.]+/g).map(Number);
+const rgba=(c,a)=>{const m=num3(c);return 'rgba('+m[0]+','+m[1]+','+m[2]+','+a+')'};
+const mix=(a,b,t)=>{const x=num3(a),y=num3(b);return 'rgb('+[0,1,2].map(i=>Math.round(x[i]+(y[i]-x[i])*t)).join(',')+')'};
+const fmt=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const isDark=()=>num3(C.bg)[0]<60;
+/* 絵のパレット（システムカラーから作るのでテーマに追従） */
+let PAL={};
+function mkPal(){const d=isDark(),W='rgb(255,255,255)';
+  PAL={r:C.red,o:C.orange,y:C.yellow,g:C.green,m:C.mint,t:C.teal,c:C.cyan,b:C.blue,i:C.indigo,p:C.purple,k:C.pink,a:C.grey,
+    d:d?mix(C.grey,C.ink,.3):mix(C.ink,C.grey,.22),w:d?mix(C.ink,C.grey,.12):mix(C.card2,C.grey,.32),n:mix(C.orange,'rgb(80,40,15)',.55),e:mix(C.yellow,W,.62)}}
+mkPal();Kit.onTheme(c=>{C=c;mkPal()});
+/* ---------- 線解き（1 行の全配置から、必ず塗る/必ず空くマスを求める） ---------- */
+function lineSolve(clue,line){const n=line.length,k=clue.length,K=k+1,memo=new Int8Array((n+2)*K).fill(-1);
+  const fits=(i,L)=>{if(i+L>n)return false;for(let t=i;t<i+L;t++)if(line[t]===0)return false;return i+L===n||line[i+L]!==1};
+  const ok=(i,j)=>{if(i>=n)return j===k;const id=i*K+j;if(memo[id]>=0)return memo[id]===1;
+    const r=(line[i]!==1&&ok(i+1,j))||(j<k&&fits(i,clue[j])&&(i+clue[j]===n?j+1===k:ok(i+clue[j]+1,j+1)));memo[id]=r?1:0;return r};
+  if(!ok(0,0))return null;
+  const cf=new Uint8Array(n),ce=new Uint8Array(n),seen=new Uint8Array((n+2)*K),st=[0];seen[0]=1;
+  const push=(i,j)=>{const id=i*K+j;if(!seen[id]){seen[id]=1;st.push(id)}};
+  while(st.length){const id=st.pop(),i=id/K|0,j=id%K;if(i>=n)continue;
+    if(line[i]!==1&&ok(i+1,j)){ce[i]=1;push(i+1,j)}
+    if(j<k&&fits(i,clue[j])){const e=i+clue[j];if(e===n?j+1===k:ok(e+1,j+1)){for(let t=i;t<e;t++)cf[t]=1;if(e<n){ce[e]=1;push(e+1,j+1)}}}}
+  return Array.from(line,(_,i)=>cf[i]&&ce[i]?-1:cf[i]?1:0)}
+const runs=l=>{const r=[];let c=0;for(const v of l){if(v)c++;else if(c){r.push(c);c=0}}if(c)r.push(c);return r};
+function cluesOf(sol,n){const R=[],Cc=[];for(let y=0;y<n;y++)R.push(runs(sol.slice(y*n,y*n+n)));
+  for(let x=0;x<n;x++){const l=[];for(let y=0;y<n;y++)l.push(sol[y*n+x]);Cc.push(runs(l))}return {R,C:Cc}}
+function solveGrid(n,cl,known){const g=known?Array.from(known):new Array(n*n).fill(-1);let ch=true;
+  while(ch){ch=false;for(let L=0;L<2*n;L++){const idx=[];for(let t=0;t<n;t++)idx.push(L<n?L*n+t:t*n+L-n);
+    const res=lineSolve(L<n?cl.R[L]:cl.C[L-n],idx.map(i=>g[i]));if(!res)return null;
+    idx.forEach((i,t)=>{if(res[t]!==g[i]){g[i]=res[t];ch=true}})}}return g}
+/* ---------- 問題 ---------- */
+function build(p,flip){const rows=p[2].split('/'),n=rows.length,col=[];for(const r of rows)col.push(...(flip?[...r].reverse():[...r]));
+  const sol=Uint8Array.from(col,c=>c==='.'?0:1),cl=cluesOf(sol,n);return {id:p[0],name:p[1],n,col,sol,R:cl.R,C:cl.C,total:sol.reduce((a,b)=>a+b,0)}}
+const SIZES=[5,10,15],BY=SIZES.map(s=>PICS.map((p,i)=>i).filter(i=>PICS[i][2].indexOf('/')===s));
+const sizeOf=i=>SIZES.findIndex((s,k)=>BY[k].includes(i));
+const stageLabel=i=>{const k=sizeOf(i);return SIZES[k]+'×'+SIZES[k]+' No.'+(BY[k].indexOf(i)+1)};
+const thumbs={};const thumb=i=>thumbs[i]||(thumbs[i]=build(PICS[i]));
+function dailyPuzzle(d){const R=Kit.rng('pixel-daily-'+d),L=BY[1];return build(PICS[L[R()*L.length|0]],R()<.5)}
+let clr=new Set(String(Kit.store.get('arcade-pixel-clear','')).split(',').filter(Boolean));
+const clearedCount=()=>PICS.filter(p=>clr.has(p[0])).length;
+const nextStage=()=>{const i=PICS.findIndex(p=>!clr.has(p[0]));return i<0?0:i};
+const dailyRec=()=>{try{const r=JSON.parse(Kit.store.get('arcade-pixel-daily','{}'));return r&&r.date===Kit.today()?r:null}catch(e){return null}};
+/* ---------- 状態 ---------- */
+let G=null,mode=Kit.store.get('arcade-pixel-mode','stage')==='daily'?'daily':'stage',check=Kit.store.get('arcade-pixel-check','life')==='free'?'free':'life';
+let stageI=0,state='menu',cells=null,locked=null,done=null,undoSt=[],redoSt=[],tool='fill',lives=3,misses=0,hints=0,elapsed=0,running=false,lastT=0,newBest=false;
+let cur=-1,drag=null,pops={},sweeps=[],flash=null,revealT=0,parts=[],playCheck=check;
+const lineIdx=L=>{const n=G.n,a=[];for(let t=0;t<n;t++)a.push(L<n?L*n+t:t*n+L-n);return a};
+const clueOf=L=>L<G.n?G.R[L]:G.C[L-G.n];
+function lineDone(L){const r=runs(lineIdx(L).map(i=>cells[i]===1?1:0)),c=clueOf(L);return r.length===c.length&&r.every((v,k)=>v===c[k])}
+const solved=()=>G.sol.every((s,i)=>(cells[i]===1)===(s===1));
+const filledN=()=>cells.reduce((a,v)=>a+(v===1),0);
+function load(g){G=g;const N=g.n*g.n;cells=new Uint8Array(N);locked=new Uint8Array(N);done=new Uint8Array(2*g.n);undoSt=[];redoSt=[];
+  lives=3;misses=0;hints=0;elapsed=0;running=false;newBest=false;cur=-1;drag=null;pops={};sweeps=[];flash=null;revealT=0;parts=[];playCheck=check;
+  for(let L=0;L<2*g.n;L++)done[L]=lineDone(L);layout();state='play';hud()}
+function startStage(i){stageI=clamp(i|0,0,PICS.length-1);mode='stage';Kit.store.set('arcade-pixel-mode','stage');load(Object.assign(build(PICS[stageI]),{label:stageLabel(stageI)}));Kit.tone(660,.08,'triangle',.05)}
+function startDaily(){mode='daily';Kit.store.set('arcade-pixel-mode','daily');load(Object.assign(dailyPuzzle(Kit.today()),{label:'デイリー · '+(+Kit.today().slice(5,7))+'月'+(+Kit.today().slice(8))+'日'}));Kit.tone(660,.08,'triangle',.05)}
+const restart=()=>mode==='daily'?startDaily():startStage(stageI);
+function hud(){if(!G)return;$('sLeft').textContent=Math.max(0,G.total-filledN());$('sTime').textContent=fmt(elapsed);
+  const m=$('sMiss');m.textContent=playCheck==='life'?misses+' / 3':'—';m.classList.toggle('warn',playCheck==='life'&&lives===1);
+  $('chipL').textContent=G.label||'';const HT='<path d="M12 21s-7.5-4.6-9.6-9.2C1 8.4 3.2 4.5 7 4.5c2.2 0 3.7 1.3 5 3 1.3-1.7 2.8-3 5-3 3.8 0 6 3.9 4.6 7.3C19.5 16.4 12 21 12 21z"/>';
+  $('chipR').innerHTML=playCheck==='life'?[0,1,2].map(k=>'<svg viewBox="0 0 24 24" class="'+(k<lives?'on':'off')+'">'+HT+'</svg>').join('')+'<span>ライフ</span>':'自由に解く';
+  $('sBest').textContent=clearedCount();$('hintN').textContent=hints;
+  $('undo').disabled=!undoSt.length||state!=='play';$('redo').disabled=!redoSt.length||state!=='play';$('hintb').disabled=state!=='play'}
+/* ---------- 操作 ---------- */
+function setTool(t){tool=t;$('tFill').setAttribute('aria-pressed',t==='fill');$('tX').setAttribute('aria-pressed',t==='x');Kit.tone(t==='fill'?600:480,.04,'triangle',.04)}
+$('tFill').onclick=()=>setTool('fill');$('tX').onclick=()=>setTool('x');
+/* 最初のマスの状態で動作を決める：[元の状態, 変える先] */
+function actionFor(s){if(s===0)return tool==='fill'?[0,1]:[0,2];if(s===2)return [2,0];return playCheck==='free'?[1,0]:null}
+const SCALE=[523.25,587.33,659.25,783.99,880,1046.5];
+function refresh(sweep){const now=performance.now();let nd=0;
+  for(let L=0;L<2*G.n;L++){const d=lineDone(L);if(d&&!done[L]&&sweep&&clueOf(L).length){sweeps.push({L,t:now});nd++}done[L]=d}
+  if(nd)setTimeout(()=>Kit.tone(1318.5,.14,'triangle',.04),40)}
+function apply(i){if(!drag||drag.dead||state!=='play')return;const [f,t]=drag.act;if(cells[i]!==f||locked[i])return;
+  if(playCheck==='life'&&f===0){const want=G.sol[i]?1:2;if(t!==want){drag.dead=true;miss(i,want);return}}
+  cells[i]=t;drag.rec.push([i,f,t]);pops[i]=performance.now();running=true;
+  if(t===1){Kit.tone(SCALE[(drag.rec.length-1)%6],.06,'sine',.045);Kit.buzz(4)}else if(t===2)Kit.tone(330,.045,'triangle',.035);else Kit.tone(392,.05,'sine',.03);
+  refresh(true);if(solved())win();hud()}
+function miss(i,want){cells[i]=want;locked[i]=1;pops[i]=performance.now();misses++;lives--;running=true;flash={i,t:performance.now(),bad:1};
+  Kit.tone(165,.22,'square',.045);Kit.buzz([30,40,30]);
+  if(!RM){board.classList.remove('shake');void board.offsetWidth;board.classList.add('shake')}
+  refresh(true);hud();if(lives<=0){over();return}if(solved())win()}
+function toCell(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left-geo.gx)/geo.cs,(e.clientY-r.top-geo.gy)/geo.cs]}
+cv.addEventListener('pointerdown',e=>{if(state!=='play'||!G||drag)return;const p=toCell(e),x=Math.floor(p[0]),y=Math.floor(p[1]);
+  if(x<0||y<0||x>=G.n||y>=G.n)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  const i=y*G.n+x,act=actionFor(cells[i]);cur=i;drag={x0:x,y0:y,axis:null,k:0,act,rec:[],dead:!act||!!locked[i],id:e.pointerId};
+  if(!drag.dead)apply(i);else Kit.tone(300,.04,'sine',.025)});
+cv.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id||state!=='play')return;const p=toCell(e),n=G.n;
+  const x=clamp(Math.floor(p[0]),0,n-1),y=clamp(Math.floor(p[1]),0,n-1);
+  if(!drag.axis){if(x===drag.x0&&y===drag.y0)return;drag.axis=Math.abs(x-drag.x0)>=Math.abs(y-drag.y0)?'h':'v'}
+  const h=drag.axis==='h',k=h?x-drag.x0:y-drag.y0,st=Math.sign(k-drag.k);
+  for(let t=drag.k+st;st&&t!==k+st;t+=st){apply(h?drag.y0*n+drag.x0+t:(drag.y0+t)*n+drag.x0);if(!drag)return}
+  drag.k=k;cur=h?drag.y0*n+drag.x0+k:(drag.y0+k)*n+drag.x0});
+function endDrag(){if(!drag)return;if(drag.rec.length){undoSt.push(drag.rec);if(undoSt.length>300)undoSt.shift();redoSt=[]}drag=null;if(G)hud()}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+function replay(from,to,rev){if(state!=='play'||!from.length)return;const s=from.pop();const now=performance.now();
+  (rev?s.slice().reverse():s).forEach(([i,a,b])=>{cells[i]=rev?a:b;pops[i]=now});to.push(s);refresh(false);Kit.tone(rev?440:520,.06,'sine',.04);if(solved())win();hud()}
+$('undo').onclick=()=>replay(undoSt,redoSt,true);$('redo').onclick=()=>replay(redoSt,undoSt,false);
+/* ヒント：間違いがあればそこを、無ければ線解きで今すぐ決まるマスを 1 つ示す（塗るマス優先） */
+function findHint(){const n=G.n,N=n*n;
+  for(let i=0;i<N;i++)if((cells[i]===1&&!G.sol[i])||(cells[i]===2&&G.sol[i]))return {i,wrong:true,L:-1};
+  const K=Array.from(cells,v=>v===1?1:v===2?0:-1);let alt=null;
+  for(let L=0;L<2*n;L++){const idx=lineIdx(L),res=lineSolve(clueOf(L),idx.map(i=>K[i]));if(!res)continue;
+    for(let t=0;t<n;t++){const i=idx[t];if(K[i]<0&&res[t]>=0){if(res[t]===1)return {i,v:1,L};if(!alt)alt={i,v:0,L}}}}
+  if(alt)return alt;for(let i=0;i<N;i++)if(G.sol[i]&&cells[i]!==1)return {i,v:1,L:-1};return null}
+$('hintb').onclick=()=>{if(state!=='play')return;const h=findHint();if(!h)return;hints++;cur=h.i;flash={i:h.i,L:h.L,t:performance.now(),bad:h.wrong?1:0,v:h.v};
+  const n=G.n,where=h.L<0?'':h.L<n?(h.L+1)+' 行目':(h.L-n+1)+' 列目';
+  Kit.toast(h.wrong?'このマスが違います':where?where+'の数字から'+(h.v?'塗れます':'×が決まります'):'ここを塗れます',2200);
+  Kit.chord(h.wrong?[440,330]:[880,1174.7],.15,'sine',.05,.09);hud()};
+/* ---------- 終了 ---------- */
+function win(){if(state!=='play')return;state='clear';running=false;revealT=performance.now();drag=null;
+  Kit.chord([523.25,659.25,783.99,1046.5],.55,'sine',.07,.09);setTimeout(()=>Kit.chord([659.25,783.99,1046.5,1318.5],.8,'triangle',.045,.03),480);Kit.buzz([16,40,26]);
+  if(!RM){const n=G.n;for(let i=0;i<n*n;i++)if(G.sol[i]&&Math.random()<.5)burst(i,revealT+delayOf(i))}
+  if(mode==='stage'){clr.add(G.id);Kit.store.set('arcade-pixel-clear',[...clr].join(','));newBest=Kit.best(ID,clearedCount())}
+  else{const r=dailyRec();newBest=!r||elapsed<r.time;if(newBest)Kit.store.set('arcade-pixel-daily',JSON.stringify({date:Kit.today(),time:Math.round(elapsed)}))}
+  hud();setTimeout(result,RM?600:1900)}
+function over(){state='over';running=false;drag=null;hud();
+  setTimeout(()=>Kit.sheet({title:'ライフがなくなりました',text:'「自由に解く」にすると、ミスを気にせず最後まで解けます。',
+    body:Kit.list([[mode==='daily'?'デイリー':'ステージ',G.label],['残りマス',Math.max(0,G.total-filledN())],['タイム',fmt(elapsed)]]),
+    primary:{label:'もう一度',on:restart},secondary:{label:mode==='daily'?'メニュー':'ステージを選ぶ',on:mode==='daily'?menu:stageSelect}}),RM?200:700)}
+function picSVG(g){let s='<svg viewBox="0 0 '+g.n+' '+g.n+'" shape-rendering="crispEdges" aria-hidden="true">';
+  for(let i=0;i<g.n*g.n;i++)if(g.sol[i])s+='<rect x="'+i%g.n+'" y="'+(i/g.n|0)+'" width="1.03" height="1.03" fill="'+PAL[g.col[i]]+'"/>';return s+'</svg>'}
+function result(){if(state!=='clear')return;let rows;const lifeRow=['ミス',playCheck==='life'?misses+' / 3':'自由に解く'];
+  if(mode==='stage')rows=[['タイム',fmt(elapsed)],lifeRow,['ヒント',hints?hints+' 回':'なし'],['クリアした絵',clearedCount()+' / '+PICS.length,newBest]];
+  else{const r=dailyRec();rows=[['タイム',fmt(elapsed),newBest],['今日のベスト',fmt(r?r.time:elapsed)],lifeRow,['ヒント',hints?hints+' 回':'なし']]}
+  Kit.sheet({title:G.name,text:G.label+' を完成しました。'+(newBest?(mode==='daily'?'今日のベストを更新。':'クリア数を更新。'):''),
+    body:'<div class="pic">'+picSVG(G)+'</div>'+Kit.list(rows)+'<button class="pill sub" data-act="retry" style="margin:-8px 0 8px">もう一度</button>',
+    primary:mode==='stage'?{label:'次の絵へ',on:()=>startStage(clr.size<PICS.length?nextAfter(stageI):(stageI+1)%PICS.length)}:{label:'メニュー',on:menu},
+    secondary:{label:'ステージを選ぶ',on:stageSelect}})}
+const nextAfter=i=>{for(let k=1;k<=PICS.length;k++){const j=(i+k)%PICS.length;if(!clr.has(PICS[j][0]))return j}return (i+1)%PICS.length};
+/* ---------- シート ---------- */
+const ICON={fill:'<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" fill="var(--ink)"/></svg>',
+  x:'<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="var(--sep)" stroke-width="1.5"/><path d="M8 8l8 8M16 8l-8 8" stroke="var(--ink2)" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  num:'<svg class="ic" viewBox="0 0 24 24"><text x="12" y="16.5" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink3)" font-family="system-ui">3 1</text></svg>',
+  drag:'<svg class="ic" viewBox="0 0 24 24"><rect x="2" y="9" width="6" height="6" rx="1.5" fill="var(--ink)"/><rect x="9" y="9" width="6" height="6" rx="1.5" fill="var(--ink)"/><rect x="16" y="9" width="6" height="6" rx="1.5" fill="var(--ink)" opacity=".35"/></svg>'};
+const legend=()=>'<p class="cap">遊び方</p><div class="list">'+[['fill','塗る','数字の長さだけ続けて塗る'],['x','×印','塗らないと分かったマスのメモ'],['drag','なぞる','同じ行・列をまとめて塗る、消す'],['num','薄い数字','その行・列は完成']]
+  .map(r=>'<div class="row">'+ICON[r[0]]+'<span class="k">'+r[1]+'<small>'+r[2]+'</small></span></div>').join('')+'</div>';
+const CDESC={life:'間違えるとライフが減り、正しい状態に直ります。3 回まで。',free:'間違いは知らせません。ヒントで答え合わせできます。'};
+function menu(){state='menu';running=false;drag=null;hud();const daily=mode==='daily',d=dailyRec(),nx=nextStage();
+  Kit.sheet({title:'Pixel',text:'左と上の数字は、その行・列で続けて塗るマスの長さ。「3 1」なら 3 マス、1 マス以上空けて 1 マス。すべての数字を満たすと絵が現れます。',
+    body:Kit.seg('px-mode',[['stage','ステージ'],['daily','デイリー']],mode,v=>{mode=v;Kit.store.set('arcade-pixel-mode',v);menu()})
+      +'<p class="cap">ミスの扱い</p>'+Kit.seg('px-check',[['life','ミスを知らせる'],['free','自由に解く']],check,v=>{check=v;Kit.store.set('arcade-pixel-check',v);$('px-desc').textContent=CDESC[v]})
+      +'<p class="cap" id="px-desc" style="margin:-8px 0 14px 16px">'+CDESC[check]+'</p>'+legend()
+      +Kit.list(daily?[['今日の問題','10×10'],['今日のベスト',d?fmt(d.time):'未クリア',!!d]]:[['クリアした絵',clearedCount()+' / '+PICS.length],['次の絵',stageLabel(nx)]])+Kit.soundRow(),
+    primary:daily?{label:'デイリーに挑戦',on:startDaily}:{label:clearedCount()?stageLabel(nx)+' から':'はじめる',on:()=>startStage(nx)},
+    secondary:daily?null:{label:'ステージを選ぶ',on:stageSelect}})}
+function stageSelect(){state='menu';running=false;drag=null;hud();const nx=nextStage();
+  const body=SIZES.map((s,k)=>{const L=BY[k],c=L.filter(i=>clr.has(PICS[i][0])).length;
+    return '<p class="cap">'+s+'×'+s+'　'+c+' / '+L.length+'</p><div class="sgrid">'+L.map((i,j)=>{const ok=clr.has(PICS[i][0]);
+      return '<button class="sg'+(i===nx&&!ok?' cur':'')+'" data-s="'+i+'" aria-label="'+s+'×'+s+' No.'+(j+1)+(ok?' '+Kit.esc(PICS[i][1]):' 未クリア')+'">'+(ok?picSVG(thumb(i)):'？')+'<i>'+(j+1)+'</i></button>'}).join('')+'</div>'}).join('');
+  Kit.sheet({title:'ステージ',text:'完成した絵がここに並びます。どの問題からでも始められます。',body,primary:{label:'閉じる',on:menu}})}
+document.addEventListener('click',e=>{const b=e.target.closest('.sg');if(b){Kit.hideSheet();startStage(+b.dataset.s);return}
+  const a=e.target.closest('[data-act]');if(a&&a.dataset.act==='retry'){Kit.hideSheet();restart()}});
+function pause(){if(state!=='play')return;endDrag();state='paused';running=false;
+  Kit.sheet({title:'一時停止中',body:Kit.list([[mode==='daily'?'デイリー':'ステージ',G.label],['タイム',fmt(elapsed)],['残りマス',Math.max(0,G.total-filledN())]])+Kit.soundRow(),
+    primary:{label:'再開',on:()=>{state='play';hud()}},secondary:{label:'メニューへ',on:menu}})}
+$('pause').addEventListener('click',()=>{if(state==='play')pause();else if(!Kit.sheetOpen())menu()});Kit.onHide(pause);
+/* ---------- レイアウト・描画 ---------- */
+let geo={cs:20,f:12,gx:0,gy:0,lw:0,th:0,n:5};
+const view=Kit.canvas(cv,layout);
+const FONT=w=>w+' -apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans",system-ui,sans-serif';
+const slotW=(v,f)=>v>9?f*1.5:f*1.02,clueW=(c,f)=>c.reduce((a,v)=>a+slotW(v,f),0);
+function layout(){if(!G)return;const n=G.n,pad=12,top=50,W=view.w-pad*2,H=view.h-pad-top,mc=Math.max(1,...G.C.map(c=>c.length));
+  let f=15,cs=20,lw=0,th=0;
+  for(let it=0;it<5;it++){lw=Math.max(...G.R.map(c=>clueW(c.length?c:[0],f)))+f*.45;th=mc*f*1.1+f*.5;
+    cs=Math.min((W-lw)/n,(H-th)/n,60);f=clamp(cs*.64,10.5,18)}
+  const bw=lw+cs*n,bh=th+cs*n;geo={n,cs,f,lw,th,gx:Math.round(pad+(W-bw)/2+lw),gy:Math.round(top+(H-bh)/2+th)}}
+const delayOf=i=>RM?0:((i%G.n)+(i/G.n|0))/(2*G.n-2)*750;
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect&&r>0?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
+function heart(ctx,x,y,s){ctx.beginPath();ctx.moveTo(x,y+s*.3);ctx.bezierCurveTo(x,y-s*.1,x-s*.5,y-s*.1,x-s*.5,y+s*.25);ctx.bezierCurveTo(x-s*.5,y+s*.55,x-s*.1,y+s*.7,x,y+s*.9);
+  ctx.bezierCurveTo(x+s*.1,y+s*.7,x+s*.5,y+s*.55,x+s*.5,y+s*.25);ctx.bezierCurveTo(x+s*.5,y-s*.1,x,y-s*.1,x,y+s*.3);ctx.fill()}
+function burst(i,t0){const n=G.n,x=geo.gx+(i%n+.5)*geo.cs,y=geo.gy+((i/n|0)+.5)*geo.cs;for(let k=0;k<3;k++){const a=Math.random()*6.283,s=40+Math.random()*90;
+  parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-30,life:1,t0,col:G.col[i],r:1.2+Math.random()*2.2})}}
+function draw(now){const ctx=view.ctx;ctx.clearRect(0,0,view.w,view.h);if(!G)return;
+  const {n,cs,f,gx,gy,lw,th}=geo,dark=isDark(),gw=n*cs,ink=dark?mix(C.ink,C.grey,.18):mix(C.ink,C.indigo,.12);
+  const rv=revealT?clamp((now-revealT)/(RM?300:1500),0,1):0,ui=1-clamp(rv*1.8,0,1);
+  /* 現在の行・列 */
+  if(cur>=0&&state==='play'){const x=cur%n,y=cur/n|0;ctx.fillStyle=rgba(C.blue,dark?.16:.075);ctx.fillRect(gx-lw,gy+y*cs,lw+gw,cs);ctx.fillRect(gx+x*cs,gy-th,cs,th+gw)}
+  /* 手がかりの数字 */
+  if(ui>0){ctx.globalAlpha=ui;ctx.textBaseline='middle';
+    const fl=flash&&flash.L>=0&&now-flash.t<2600?flash.L:-1,cy=cur>=0?cur/n|0:-1,cx=cur>=0?cur%n:-1;
+    for(let L=0;L<2*n;L++){const row=L<n,k=row?L:L-n,c=clueOf(L),on=row?k===cy:k===cx;
+      ctx.fillStyle=L===fl?C.orange:done[L]?C.ink3:on&&state==='play'?C.blue:C.ink;ctx.font=FONT((done[L]?'500 ':'700 ')+f.toFixed(1)+'px');
+      const vals=c.length?c:[0];
+      if(row){ctx.textAlign='center';let x=gx-f*.3;for(let j=vals.length-1;j>=0;j--){const w=slotW(vals[j],f);ctx.fillText(vals[j],x-w/2,gy+(k+.5)*cs+.5);x-=w}}
+      else{ctx.textAlign='center';for(let j=vals.length-1,m=0;j>=0;j--,m++)ctx.fillText(vals[j],gx+(k+.5)*cs,gy-f*.62-m*f*1.1)}}
+    ctx.globalAlpha=1}
+  /* マス */
+  for(let i=0;i<n*n;i++){const x=gx+(i%n)*cs,y=gy+(i/n|0)*cs,v=cells[i];
+    const p=rv?clamp((now-revealT-delayOf(i))/380,0,1):0;
+    if(v===1||(rv&&G.sol[i])){let s=1;const pt=pops[i];if(pt&&!RM&&now-pt<240){const u=(now-pt)/240;s=.7+.3*u+Math.sin(u*Math.PI)*.16}
+      const g=Math.max(1,cs*.07)*(1-p),w=(cs-g*2)*s;rr(ctx,x+(cs-w)/2,y+(cs-w)/2,w+(p?.6:0),w+(p?.6:0),cs*.16*(1-p));
+      ctx.fillStyle=p>0?mix(ink,PAL[G.col[i]],p):ink;ctx.fill()}
+    else if(v===2&&ui>0){const pt=pops[i],s=pt&&!RM&&now-pt<200?.6+.4*(now-pt)/200:1,m=cs*(.5-.2*s);
+      ctx.strokeStyle=locked[i]?C.red:C.ink2;ctx.globalAlpha=ui;ctx.lineWidth=Math.max(1.3,cs*.075);ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(x+m,y+m);ctx.lineTo(x+cs-m,y+cs-m);ctx.moveTo(x+cs-m,y+m);ctx.lineTo(x+m,y+cs-m);ctx.stroke();ctx.globalAlpha=1}
+    if(locked[i]&&v===1&&ui>0){ctx.fillStyle=C.red;ctx.globalAlpha=ui;ctx.beginPath();ctx.arc(x+cs*.78,y+cs*.22,Math.max(1.6,cs*.08),0,7);ctx.fill();ctx.globalAlpha=1}}
+  /* 方眼（5 マスごとに太線） */
+  if(ui>0){ctx.globalAlpha=ui;for(let k=0;k<=n;k++){const b=k%5===0;ctx.strokeStyle=b?(dark?rgba(C.ink,.38):rgba(C.ink,.42)):C.sep;ctx.lineWidth=b?1.4:.75;
+      const o=gx+k*cs,q=gy+k*cs;ctx.beginPath();ctx.moveTo(o,gy-(b&&k%n?th*.0:0));ctx.lineTo(o,gy+gw);ctx.moveTo(gx,q);ctx.lineTo(gx+gw,q);ctx.stroke()}
+    ctx.strokeStyle=C.sep;ctx.lineWidth=.75;for(let k=1;k<n;k++){if(k%5)continue;ctx.beginPath();ctx.moveTo(gx-lw,gy+k*cs);ctx.lineTo(gx,gy+k*cs);ctx.moveTo(gx+k*cs,gy-th);ctx.lineTo(gx+k*cs,gy);ctx.stroke()}
+    ctx.globalAlpha=1}
+  /* 行完成の光 */
+  sweeps=sweeps.filter(s=>now-s.t<560);
+  for(const s of sweeps){const u=(now-s.t)/560,row=s.L<n,k=row?s.L:s.L-n,len=gw+lw*0,pos=-cs*2+u*(gw+cs*4);
+    ctx.save();ctx.beginPath();row?ctx.rect(gx,gy+k*cs,gw,cs):ctx.rect(gx+k*cs,gy,cs,gw);ctx.clip();
+    const g=row?ctx.createLinearGradient(gx+pos-cs*2,0,gx+pos+cs*2,0):ctx.createLinearGradient(0,gy+pos-cs*2,0,gy+pos+cs*2);
+    const a=RM?.25:dark?.5:.75;g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.5,rgba(dark?C.yellow:'rgb(255,255,255)',a));g.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=g;row?ctx.fillRect(gx,gy+k*cs,gw,cs):ctx.fillRect(gx+k*cs,gy,cs,gw);ctx.fillStyle=rgba(C.green,.12*(1-u));ctx.fill();ctx.restore()}
+  /* ヒント・ミスの点滅 */
+  if(flash){const t=now-flash.t;if(t>2600||state!=='play')flash=null;else{const a=RM?.9:(.75+.25*Math.sin(t/120))*Math.min(1,(2600-t)/400),x=gx+(flash.i%n)*cs,y=gy+(flash.i/n|0)*cs,col=flash.bad?C.red:C.yellow;
+    rr(ctx,x+1,y+1,cs-2,cs-2,cs*.18);ctx.fillStyle=rgba(col,a*.28);ctx.fill();ctx.strokeStyle=rgba(col,a);ctx.lineWidth=Math.max(2,cs*.1);ctx.stroke()}}
+  /* 完成後：名前 */
+  if(rv>.45){const a=clamp((rv-.45)*2.4,0,1),fs=Math.min(28,Math.max(15,th*.42),gw/G.name.length*.9);ctx.globalAlpha=a;ctx.fillStyle=C.ink;ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font=FONT('700 '+fs.toFixed(1)+'px');ctx.fillText(G.name,gx+gw/2,Math.max(fs*.7+6,gy-th/2));ctx.globalAlpha=1}
+  for(const q of parts){if(now<q.t0)continue;ctx.globalAlpha=Math.max(0,q.life);ctx.fillStyle=PAL[q.col]||C.blue;ctx.beginPath();ctx.arc(q.x,q.y,q.r*q.life+.4,0,7);ctx.fill()}ctx.globalAlpha=1}
+let prevSec=-1;
+function loop(now){const dt=Math.min(.05,(now-(lastT||now))/1000);lastT=now;
+  if(running&&state==='play'){elapsed+=dt*1000;const s=Math.floor(elapsed/1000);if(s!==prevSec){prevSec=s;$('sTime').textContent=fmt(elapsed)}}
+  for(const q of parts){if(now<q.t0)continue;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=160*dt;q.vx*=.96;q.life-=dt*1.3}parts=parts.filter(q=>q.life>0);
+  draw(now);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+/* 自動テスト用 */
+window.__pixel={PICS,build,picSVG,lineSolve,solveGrid,cluesOf,SIZES,BY,dailyPuzzle,startStage,startDaily,findHint:()=>findHint(),
+  info:()=>({state,mode,check,playCheck,stageI,label:G&&G.label,name:G&&G.name,n:G&&G.n,cells:G?[...cells]:[],sol:G?[...G.sol]:[],lives,misses,hints,undo:undoSt.length,redo:redoSt.length,tool,done:G?[...done]:[],geo:{...geo}}),
+  xy:i=>{const r=cv.getBoundingClientRect();return [r.left+geo.gx+(i%G.n+.5)*geo.cs,r.top+geo.gy+((i/G.n|0)+.5)*geo.cs]},
+  setCheck:v=>{check=v;Kit.store.set('arcade-pixel-check',v)},setCells:a=>{a.forEach((v,i)=>cells[i]=v);refresh(false);hud()}};
+stageI=nextStage();load(Object.assign(build(PICS[stageI]),{label:stageLabel(stageI)}));Kit.best(ID,clearedCount());state='menu';menu();
+}
+</script>
+</body>
+</html>

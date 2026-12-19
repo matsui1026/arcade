@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Spring</title>
+<meta name="claude:search" content="Spring はスマートフォン向けの水路つなぎパズル。庭の泉から伸びる水路のタイルをタップで回し、すべての芽に水を届けるとクリア。水が届いた水路は青く光り、芽は花を咲かせる。盤は 4×4 から 8×8 まで広がる全 40 レベルで、どのレベルも必ず解ける。少ない手数で解くと星が増える。パイプ回転パズル。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 春の庭仕事。回すたびに水が先へ進み、花がひとつずつ開く。
+IDEA: 水路のタイルを回して、泉からすべての芽へ水を届ける。
+PICTURE: 土色のタイルに描かれた水路、中央の泉、端の芽が水を受けて花になる。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。乾いた水路は灰色、水は水色、花はピンク。
+LAYOUT: 戻る → 大見出し → 成績行（レベル/咲いた花/クリア）→ 盤（手数・最少手数のチップ）→ 前へ・やり直す・次へ。
+*/
+.lv{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.lv button{height:50px;border:0;border-radius:12px;background:var(--card);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.1;font-variant-numeric:tabular-nums}
+.lv button small{font-size:10px;color:var(--orange);letter-spacing:1px;min-height:11px}
+.lv button:disabled{opacity:.35;cursor:default}
+.lv button[aria-current=true]{box-shadow:inset 0 0 0 2px var(--blue)}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">水路つなぎパズル</div><h1>Spring</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニューとレベル選択"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLevel">1</b><span>レベル</span></div>
+    <div class="stat"><b id="sBloom">0/0</b><span>咲いた花</span></div>
+    <div class="stat"><b id="sBest">0</b><span>クリア</span></div>
+  </div>
+  <div class="board" id="board" aria-label="水路の盤。タイルをタップして回す">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">0 手</div><div class="chip" id="chipR">最少 0 手</div></div>
+    <div class="hint" id="hint">タイルをタップして回し、泉の水をすべての芽へ</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="prev" aria-label="前のレベル"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>前へ</button>
+    <button class="ctl" id="retry" aria-label="このレベルをやり直す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg>やり直す</button>
+    <button class="ctl" id="next" aria-label="次のレベル">次へ<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='spring',MAXL=40;
+const $=id=>document.getElementById(id);
+let C=Kit.colors();
+const rgb=s=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(s||'');return m?[+m[1],+m[2],+m[3]]:[128,128,128]};
+const rgba=(c,a)=>'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+a+')';
+const isDark=()=>{const c=rgb(C.card);return c[0]+c[1]+c[2]<300};
+let dark=isDark();Kit.onTheme(c=>{C=c;dark=isDark()});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+
+/* 向き：上=1 右=2 下=4 左=8 */
+const DIRS=[[0,-1,1,4],[1,0,2,8],[0,1,4,1],[-1,0,8,2]];
+const rot=m=>((m<<1)|(m>>3))&15;
+const bits=m=>(m&1)+(m>>1&1)+(m>>2&1)+(m>>3&1);
+const sizeFor=lv=>lv<6?4:lv<14?5:lv<24?6:lv<34?7:8;
+
+/* ---- レベル生成：泉から伸びる木（分岐は 3 本まで）を作り、各タイルを回して崩す ---- */
+function gen(lv){const n=sizeFor(lv),rng=Kit.rng('spring-'+lv),N=n*n,sol=new Array(N).fill(0),src=Math.floor(n/2)*n+Math.floor((n-1)/2);
+  const inT=new Uint8Array(N);inT[src]=1;let front=[];const addF=k=>{const x=k%n,y=(k/n)|0;DIRS.forEach(([dx,dy,b,ob])=>{const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<n&&Y<n&&!inT[Y*n+X])front.push([k,Y*n+X,b,ob])})};
+  addF(src);
+  while(front.length){const i=Math.floor(rng()*front.length),[a,b,ba,bb]=front[i];front.splice(i,1);if(inT[b])continue;if(bits(sol[a])>=3&&rng()<.92)continue;
+    sol[a]|=ba;sol[b]|=bb;inT[b]=1;addF(b)}
+  for(let k=0;k<N;k++)if(!inT[k]){/* 念のため：取り残しを隣へつなぐ */const x=k%n,y=(k/n)|0;for(const [dx,dy,b,ob] of DIRS){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<n&&Y<n&&inT[Y*n+X]){sol[k]|=b;sol[Y*n+X]|=ob;inT[k]=1;break}}}
+  const cur=sol.map(m=>{let r=Math.floor(rng()*4),v=m;while(r--)v=rot(v);return v});
+  if(cur.every((m,k)=>m===sol[k]))cur[(src+1)%N]=rot(cur[(src+1)%N]);
+  let min=0;cur.forEach((m,k)=>{let v=m,r=0;while(v!==sol[k]&&r<4){v=rot(v);r++}min+=r});
+  return{n,src,sol,cur,min}}
+
+/* 水の広がり：互いにつながった管だけを伝う */
+function flow(L){const n=L.n,wet=new Uint8Array(n*n),q=[L.src];wet[L.src]=1;
+  while(q.length){const k=q.shift(),x=k%n,y=(k/n)|0,m=L.cur[k];for(const [dx,dy,b,ob] of DIRS){if(!(m&b))continue;const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=n||Y>=n)continue;const j=Y*n+X;if(wet[j]||!(L.cur[j]&ob))continue;wet[j]=1;q.push(j)}}
+  return wet}
+
+/* ---- 状態 ---- */
+const store=Kit.store;
+let stars={};try{stars=JSON.parse(store.get('arcade-spring-stars','{}'))||{}}catch(e){stars={}}
+let unlocked=Math.max(1,Math.min(MAXL,+store.get('arcade-spring-unlocked',1)||1));
+let lv=Math.min(unlocked-1,Math.max(0,+store.get('arcade-spring-level',0)||0));
+let L=null,wet=null,ang=[],moves=0,state='play',winT=0,t=0,parts=[],bloomT=[];
+const cleared=()=>Object.keys(stars).filter(k=>stars[k]>0).length;
+const leaves=()=>{let a=0,b=0;L.sol.forEach((m,k)=>{if(bits(m)===1&&k!==L.src){a++;if(wet[k])b++}});return[b,a]};
+function load(i){lv=clamp(i,0,MAXL-1);store.set('arcade-spring-level',lv);L=gen(lv);moves=0;state='play';winT=0;parts=[];ang=L.cur.map(()=>0);wet=flow(L);bloomT=L.cur.map(()=>wet?0:0);hud();Kit.hideSheet()}
+
+let G={x:0,y:0,s:40};
+function geom(){const w=view.w,h=view.h,top=50,bot=14,pad=14;const s=Math.min((w-pad*2)/L.n,(h-top-bot)/L.n);G={s,x:(w-s*L.n)/2,y:top+((h-top-bot)-s*L.n)/2};return G}
+
+function tap(k){if(state!=='play')return;L.cur[k]=rot(L.cur[k]);ang[k]-=Math.PI/2;moves++;const before=leaves()[0];wet=flow(L);const [b,a]=leaves();
+  Kit.tone(b>before?880:520,.05,'triangle',.05);Kit.buzz(5);if(b>before){Kit.chord([660,990],.1,'sine',.06,.05)}
+  if(b===a&&wet.every(v=>v))win();hud()}
+function win(){state='won';winT=0;const s=moves<=L.min?3:moves<=Math.ceil(L.min*1.5)+2?2:1;stars[lv]=Math.max(stars[lv]||0,s);store.set('arcade-spring-stars',JSON.stringify(stars));
+  if(lv+2>unlocked){unlocked=Math.min(MAXL,lv+2);store.set('arcade-spring-unlocked',unlocked)}const isNew=Kit.best(ID,cleared());
+  Kit.chord([523,659,784,1047],.16,'sine',.07,.08);Kit.buzz([15,40,25]);
+  setTimeout(()=>{if(state!=='won')return;const lastL=lv>=MAXL-1;
+    Kit.sheet({title:lastL?'全レベルクリア':'レベル '+(lv+1)+' クリア',text:'★'.repeat(s)+'☆'.repeat(3-s)+'  庭じゅうに水が届きました。',
+      body:Kit.list([['手数',moves+' 手',s===3],['最少手数',L.min+' 手'],['盤の大きさ',L.n+' × '+L.n],['クリアしたレベル',cleared()+' / '+MAXL,isNew]]),
+      primary:lastL?{label:'レベルを選ぶ',on:menu}:{label:'次のレベル',on:()=>load(lv+1)},secondary:{label:'もう一度',on:()=>load(lv)}})},reduce?200:1100)}
+
+/* ---- 描画 ---- */
+function draw(dt){const w=view.w,h=view.h;if(!w||!h||!L)return;ctx.clearRect(0,0,w,h);const g=geom(),s=g.s,n=L.n;
+  const soilA=dark?[58,48,38]:[236,226,206],soilB=dark?[48,40,32]:[226,214,190],dry=dark?[110,104,98]:[176,166,150],water=rgb(C.cyan),deep=rgb(C.blue),leaf=rgb(C.green),pink=rgb(C.pink),yel=rgb(C.yellow);
+  ctx.fillStyle=rgba(dark?[34,44,30]:[214,232,196],1);ctx.beginPath();ctx.roundRect(g.x-8,g.y-8,s*n+16,s*n+16,18);ctx.fill();
+  for(let k=0;k<n*n;k++){const x=k%n,y=(k/n)|0,cx=g.x+(x+.5)*s,cy=g.y+(y+.5)*s,m=L.cur[k];
+    ang[k]+=(0-ang[k])*Math.min(1,dt*(reduce?60:16));if(Math.abs(ang[k])<.002)ang[k]=0;
+    ctx.fillStyle=rgba((x+y)%2?soilA:soilB,1);ctx.beginPath();ctx.roundRect(g.x+x*s+1.5,g.y+y*s+1.5,s-3,s-3,s*.16);ctx.fill();
+    const isWet=wet[k],won=state==='won';
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(ang[k]);ctx.lineCap='round';
+    for(const pass of [0,1]){ctx.strokeStyle=pass?rgba(isWet?water:dry,1):rgba(isWet?deep:[0,0,0],isWet?.5:dark?.35:.12);ctx.lineWidth=pass?s*.18:s*.28;ctx.beginPath();
+      if(m&1){ctx.moveTo(0,0);ctx.lineTo(0,-s/2)}if(m&2){ctx.moveTo(0,0);ctx.lineTo(s/2,0)}if(m&4){ctx.moveTo(0,0);ctx.lineTo(0,s/2)}if(m&8){ctx.moveTo(0,0);ctx.lineTo(-s/2,0)}ctx.stroke()}
+    if(isWet&&!reduce){ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=s*.05;ctx.setLineDash([s*.08,s*.18]);ctx.lineDashOffset=-t*s*.6;ctx.beginPath();
+      if(m&1){ctx.moveTo(0,0);ctx.lineTo(0,-s/2)}if(m&2){ctx.moveTo(0,0);ctx.lineTo(s/2,0)}if(m&4){ctx.moveTo(0,0);ctx.lineTo(0,s/2)}if(m&8){ctx.moveTo(0,0);ctx.lineTo(-s/2,0)}ctx.stroke();ctx.setLineDash([])}
+    ctx.restore();
+    if(k===L.src){ctx.fillStyle=rgba(deep,1);ctx.beginPath();ctx.arc(cx,cy,s*.27,0,7);ctx.fill();ctx.fillStyle=rgba(water,1);ctx.beginPath();ctx.arc(cx,cy,s*.2,0,7);ctx.fill();
+      ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=1.5;const r=s*(.08+((t*.6)%1)*.14);ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.stroke()}
+    else if(bits(m)===1){bloomT[k]=clamp(bloomT[k]+(isWet?dt*3:-dt*4),0,1);const b=bloomT[k];
+      ctx.fillStyle=rgba(soilB.map(v=>v*.85),1);ctx.beginPath();ctx.arc(cx,cy,s*.2,0,7);ctx.fill();
+      ctx.fillStyle=rgba(leaf,1);ctx.beginPath();ctx.ellipse(cx-s*.08,cy+s*.02,s*.1,s*.05,-.6,0,7);ctx.ellipse(cx+s*.08,cy+s*.02,s*.1,s*.05,.6,0,7);ctx.fill();
+      if(b>0){const pr=s*.1*b;for(let i=0;i<5;i++){const a=i/5*Math.PI*2+t*.3*(won?2:0);ctx.fillStyle=rgba(pink,1);ctx.beginPath();ctx.arc(cx+Math.cos(a)*pr,cy-s*.05+Math.sin(a)*pr,s*.075*b,0,7);ctx.fill()}
+        ctx.fillStyle=rgba(yel,1);ctx.beginPath();ctx.arc(cx,cy-s*.05,s*.05*b,0,7);ctx.fill()}
+      else{ctx.fillStyle=rgba(leaf,1);ctx.beginPath();ctx.arc(cx,cy-s*.05,s*.035,0,7);ctx.fill()}}}
+  for(const p of parts){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=rgba(rgb(C[p.c]),1);ctx.beginPath();ctx.arc(p.x,p.y,2.5,0,7);ctx.fill()}ctx.globalAlpha=1}
+
+/* ---- HUD とメニュー ---- */
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){if(!L)return;const [b,a]=leaves();setT('sLevel',String(lv+1));setT('sBloom',b+'/'+a);setT('sBest',cleared()+'/'+MAXL);
+  setT('chipL',moves+' 手'+(stars[lv]?'  '+'★'.repeat(stars[lv]):''));setT('chipR','最少 '+L.min+' 手');$('sBloom').style.color=b===a?'var(--green)':'';
+  $('prev').disabled=lv<=0;$('next').disabled=lv>=unlocked-1||lv>=MAXL-1;$('hint').style.opacity=state==='play'&&moves===0&&lv<3?1:0}
+function menu(){const btns=Array.from({length:MAXL},(_,i)=>{const s=stars[i]||0;return '<button data-lv="'+i+'"'+(i>=unlocked?' disabled':'')+(i===lv?' aria-current="true"':'')+' aria-label="レベル '+(i+1)+(s?'、星 '+s:'')+'">'+(i+1)+'<small>'+'★'.repeat(s)+'</small></button>'}).join('');
+  Kit.sheet({title:'Spring',text:'タイルをタップすると右へ 90 度回ります。水路をつないで、中央の泉からすべてのタイルに水を行き渡らせ、端の芽をすべて咲かせるとクリアです。どのレベルも必ず解けます。',
+    body:Kit.list([['操作','タイルをタップして回す'],['星 3 つ','最少手数で解く'],['クリアしたレベル',cleared()+' / '+MAXL]])+
+      '<div class="cap">レベル選択</div><div class="lv" id="lvGrid">'+btns+'</div>'+Kit.soundRow(),
+    primary:{label:'レベル '+(lv+1)+' をプレイ',on:()=>{}}})}
+document.addEventListener('click',e=>{const b=e.target.closest('#lvGrid button[data-lv]');if(!b||b.disabled)return;Kit.tone(620,.05,'triangle',.05);load(+b.dataset.lv)});
+
+const board=$('board');
+board.addEventListener('pointerdown',e=>{if(state!=='play'||!L)return;e.preventDefault();const r=board.getBoundingClientRect(),g=G;const x=Math.floor((e.clientX-r.left-g.x)/g.s),y=Math.floor((e.clientY-r.top-g.y)/g.s);
+  if(x<0||y<0||x>=L.n||y>=L.n)return;tap(y*L.n+x)});
+board.addEventListener('contextmenu',e=>e.preventDefault());
+$('prev').addEventListener('click',()=>{if(lv>0){Kit.tone(500,.05,'triangle',.05);load(lv-1)}});
+$('next').addEventListener('click',()=>{if(lv<unlocked-1){Kit.tone(700,.05,'triangle',.05);load(lv+1)}});
+$('retry').addEventListener('click',()=>{Kit.tone(440,.06,'triangle',.05);load(lv)});
+$('menuBtn').addEventListener('click',menu);
+
+let last=performance.now();
+function frame(now){const dt=Math.min(.1,(now-last)/1000||0);last=now;t+=dt;if(state==='won'){winT+=dt;if(!reduce&&Math.random()<dt*20&&winT<1.5){const g=G;parts.push({x:g.x+Math.random()*g.s*L.n,y:g.y+Math.random()*g.s*L.n,vy:-30,life:1,c:['pink','yellow','cyan'][Math.random()*3|0]})}}
+  for(const p of parts){p.y+=p.vy*dt;p.life-=dt*1.2}parts=parts.filter(p=>p.life>0);draw(dt);requestAnimationFrame(frame)}
+load(lv);requestAnimationFrame(frame);menu();
+window.__spring={gen,flow,load,MAXL,get s(){return{lv,moves,state,min:L.min,n:L.n,leaves:leaves()}},solve(){L.cur=L.sol.slice();wet=flow(L);const [b,a]=leaves();if(b===a&&wet.every(v=>v))win();return wet.every(v=>v)}};
+}
+</script>
+</body>
+</html>

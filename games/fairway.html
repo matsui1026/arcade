@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Fairway</title>
+<meta name="claude:search" content="Fairway はスマートフォン向けの横から見るゴルフ。丘を越え、池とバンカーを避けて、旗のカップまで運ぶ 9 ホール。画面を引っぱって離すと、引いた長さが強さ、向きが打ち出し角になる。空中では風に流され、着地後は芝、バンカー、グリーンで転がり方が変わる。池に入ると 1 打罰で打ち直し。上の細長い地図でホール全体と旗の位置が見える。スコアはパーとの差で点が入るステーブルフォード方式。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: カーンと打って、風を読み、ころころとカップへ。
+IDEA: 強さと角度だけのシンプルなショットで、丘の起伏と風を読む。
+PICTURE: 青空、緑の丘、白い砂、青い池、赤い旗。
+COLOUR and TYPE: apple.css のシステムカラー。芝は緑、旗は赤。
+LAYOUT: 戻る → 大見出し → 成績行（ホール/点/ベスト）→ コース。
+*/
+
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ゴルフ</div><h1>Fairway</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sHo">1</b><span>ホール</span></div><div class="stat"><b id="sPt">0</b><span>点</span></div><div class="stat"><b id="sBest">0</b><span>ベスト 点</span></div></div>
+  <div class="board" id="board" aria-label="横から見たゴルフコース。画面を引っぱって離すと打つ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint">画面を後ろに引っぱり、離すと打ちます。引く長さが強さ、向きが角度です</div>
+  </div>
+  
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='fairway';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const last$={};const setT=(id,v)=>{v=String(v);if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+const rr=(x,y,w,h,r)=>{ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h)};
+const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
+let state='menu',hole=0,L=1000,H=[],S=[],par=3,cupX=0,water=null,wind=0,ball,strokes=0,pts=0,card=[],aim=null,camX=0,camY=0,restT=0,flying=false,lastRest=null,msgT=0,msg='',nextT=0,bestAt=0,fx=[],trail=[];
+const DX=4,G=420,R=5;
+const Hs=x=>{const i=x/DX,a=Math.floor(i);if(a<0)return H[0];if(a>=H.length-1)return H[H.length-1];const f=i-a;return H[a]*(1-f)+H[a+1]*f};
+const Ss=x=>S[clamp(Math.round(x/DX),0,S.length-1)];
+function makeHole(n){par=n<3?[3,4,4][n]:[3,4,5,4,5,3][n-3];L=par===3?rnd(620,780):par===4?rnd(1080,1300):rnd(1560,1800);
+  const N=Math.ceil(L/DX)+1;H=new Array(N);S=new Array(N).fill('f');const k=[[rnd(.004,.007),rnd(0,6),rnd(20,40)],[rnd(.011,.017),rnd(0,6),rnd(8,18)],[rnd(.0015,.003),rnd(0,6),rnd(20,45)]];
+  for(let i=0;i<N;i++){const x=i*DX;let y=300;for(const [f,p,a] of k)y+=a*Math.sin(x*f+p);H[i]=y}
+  cupX=L-rnd(150,190);const tE=110;const tY=H[Math.round(tE/DX)];const gA=cupX-140,gB=Math.min(L-20,cupX+130);const gY=H[Math.round(cupX/DX)];
+  for(let i=0;i<N;i++){const x=i*DX;if(x<tE)H[i]=tY;else if(x<tE+60){const f=(x-tE)/60,s=f*f*(3-2*f);H[i]=tY*(1-s)+H[i]*s}
+    if(x>gA-70&&x<gA){const f=(x-gA+70)/70,s=f*f*(3-2*f);H[i]=H[i]*(1-s)+(gY+(x-cupX)*.004)*s}if(x>=gA){H[i]=gY+(x-cupX)*.004+3*Math.sin(x*.02);S[i]='g'}}
+  water=null;
+  if(par>=4&&Math.random()<.75){const wa=rnd(tE+240,Math.max(tE+250,Math.min(gA-330,tE+520))),wb=wa+rnd(120,190);const rim=Math.min(Hs(wa),Hs(wb));for(let i=Math.floor(wa/DX);i<=Math.ceil(wb/DX);i++){const x=i*DX,f=(x-wa)/(wb-wa);H[i]=rim+12+55*Math.sin(Math.PI*f);S[i]='w'}water={a:wa,b:wb,y:rim+16}}
+  const bunk=(a,b)=>{for(let i=Math.floor(a/DX);i<=Math.ceil(b/DX);i++){if(S[i]==='w')return;}for(let i=Math.floor(a/DX);i<=Math.ceil(b/DX);i++){const f=(i*DX-a)/(b-a);H[i]+=12*Math.sin(Math.PI*f);S[i]='s'}};
+  if(Math.random()<.8)bunk(gA-rnd(110,150),gA-rnd(20,40));if(par===5)bunk(L*.5,L*.5+rnd(70,110));
+  for(let i=Math.floor((cupX-7)/DX);i<=Math.ceil((cupX+7)/DX);i++){const f=(i*DX-cupX+7)/14;H[i]=Hs(cupX-10)+(H[i]-Hs(cupX-10))*0+11*Math.sin(Math.PI*clamp(f,0,1))+((cupX-i*DX)*.004)}
+  wind=Math.round(rnd(-3.5,3.5)*10)/10;if(n===0)wind=Math.round(rnd(-1,1)*10)/10;
+  ball={x:60,y:tY-R,vx:0,vy:0};lastRest={x:ball.x,y:ball.y};strokes=0;flying=false;restT=0;aim=null;camX=0;camY=tY-0.7*view.h/sc();trail=[];
+  say('ホール '+(n+1)+'　パー '+par+'　'+Math.round(L/4)+' ヤード')}
+const sc=()=>Math.max(.55,Math.min(view.h/470,view.w/560));
+function say(t){msg=t;msgT=2.2}
+function start(){Kit.hideSheet();hole=0;pts=0;card=[];bestAt=Kit.best(ID);makeHole(0);state='play';hud()}
+function physics(b,dt,sim){const steps=4,h=dt/steps;let ev=null;
+  for(let k=0;k<steps;k++){const gy=Hs(b.x);const air=b.y<gy-R-.5;if(air)b.vx+=wind*9*h;b.vy+=G*h;b.x+=b.vx*h;b.y+=b.vy*h;
+    if(b.x<R){b.x=R;b.vx=Math.abs(b.vx)*.4}if(b.x>L-R){b.x=L-R;b.vx=-Math.abs(b.vx)*.4}
+    if(water&&b.x>water.a&&b.x<water.b&&b.y>water.y)return 'water';
+    const g2=Hs(b.x);if(b.y>g2-R){b.y=g2-R;const hs=(Hs(b.x+2)-Hs(b.x-2))/4;const nl=Math.hypot(hs,1),nx=hs/nl,ny=-1/nl;const vn=b.vx*nx+b.vy*ny;const s=Ss(b.x);
+      if(vn<0){const e=s==='s'?.05:s==='g'?.25:.33;b.vx-=(1+e)*vn*nx;b.vy-=(1+e)*vn*ny;if(vn<-60){const k=s==='s'?.3:s==='g'?.8:.7;const vt=b.vx*-ny+b.vy*nx;b.vx-=(1-k)*vt*-ny;b.vy-=(1-k)*vt*nx}if(!sim&&vn<-120)ev='bounce'}
+      const fr=s==='s'?5:s==='g'?.5:2,cf=s==='s'?60:s==='g'?10:32;const sp=Math.hypot(b.vx,b.vy);if(sp>0){const ns=Math.max(0,sp*(1-fr*h)-cf*h);b.vx*=ns/sp;b.vy*=ns/sp}
+      if(Math.abs(b.x-cupX)<6&&sp<150)return 'cup'}}return ev}
+function shotV(p,a){const v=p*p*540+30*p;return{vx:Math.cos(a)*v,vy:-Math.sin(a)*v}}
+function fire(p,a){const v=shotV(p,a);ball.vx=v.vx;ball.vy=v.vy;strokes++;flying=true;restT=0;trail=[];Kit.tone(p>.4?240:500,.08,'triangle',.08);Kit.buzz(12)}
+function holed(){flying=false;const sp=Math.max(0,2+par-strokes)+(strokes===1?3:0);pts+=sp;card.push({par,strokes,sp});
+  const name=strokes===1?'ホールインワン':strokes-par<=-3?'アルバトロス':strokes-par===-2?'イーグル':strokes-par===-1?'バーディー':strokes===par?'パー':strokes-par===1?'ボギー':(strokes-par)+' オーバー';
+  say(name+'　+'+sp+' 点');Kit.chord(strokes<par?[523,659,784,1046]:[523,659,784],.12,'sine',.07);for(let i=0;i<20;i++){const a=rnd(-2.6,-.5);fx.push({x:cupX,y:Hs(cupX)-6,vx:Math.cos(a)*rnd(60,180),vy:Math.sin(a)*rnd(60,180),t:0,c:['#ff3b30','#ffcc00','#34c759','#0a84ff'][i%4]})}
+  nextT=1.8;hud()}
+function step(dt){for(const f of fx){f.vy+=300*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.t+=dt}fx=fx.filter(f=>f.t<1.2);if(msgT>0)msgT-=dt;
+  if(nextT>0){nextT-=dt;if(nextT<=0){hole++;if(hole>=9)over();else makeHole(hole)}return}
+  if(flying){const ev=physics(ball,dt,false);if(trail.length<400&&Math.random()<.5)trail.push([ball.x,ball.y]);
+    if(ev==='bounce')Kit.tone(160,.04,'sine',.04);
+    if(ev==='cup'){Kit.tone(900,.06,'sine',.06);holed();return}
+    if(ev==='water'){strokes++;flying=false;Kit.tone(120,.3,'sine',.06);say('池：1 打罰');for(let i=0;i<14;i++)fx.push({x:ball.x,y:water.y,vx:rnd(-60,60),vy:rnd(-160,-60),t:0,c:'#64d2ff'});ball={x:lastRest.x,y:lastRest.y,vx:0,vy:0};checkGiveUp();return}
+    const sp=Math.hypot(ball.vx,ball.vy);const onG=ball.y>=Hs(ball.x)-R-1;if(onG&&sp<10){restT+=dt;if(restT>.35){flying=false;ball.vx=ball.vy=0;lastRest={x:ball.x,y:ball.y};if(Ss(ball.x)==='s')say('バンカー');checkGiveUp()}}else restT=0}
+  const vw=view.w/sc(),vh=view.h/sc();let tx=flying?ball.x-vw*.4:ball.x-vw*.3;tx=clamp(tx,0,Math.max(0,L-vw));camX+=(tx-camX)*Math.min(1,dt*(flying?5:3));
+  let ty=Hs(clamp(ball.x+vw*.15,0,L))-vh*.68;if(ball.y-30<ty)ty=ball.y-30;camY+=(ty-camY)*Math.min(1,dt*4)}
+function checkGiveUp(){if(strokes>=par+4){say('ギブアップ：0 点');card.push({par,strokes:par+4,sp:0});nextT=1.6}}
+function over(){state='over';Kit.best(ID,pts);const isNew=pts>bestAt;hud();const tot=card.reduce((a,c)=>a+c.strokes,0),tp=card.reduce((a,c)=>a+c.par,0);
+  Kit.chord(isNew?[523,659,784,1046]:[392,523,659],.14,'sine',.07);
+  if(window.Net&&Net.on&&Net.info&&Net.info.me>=0){Net.score(pts,true);Net.waitRank();return}Kit.sheet({title:isNew&&pts?'新記録':'ラウンド終了',text:card.length+' ホールで '+pts+' 点',body:Kit.list([['点',pts+' 点',isNew&&pts>0],['ベスト',Kit.best(ID)+' 点'],['打数',tot+' 打（パー '+tp+'）'],['スコア',(tot-tp>0?'+':'')+(tot-tp)]]),primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})}
+function draw(){const w=view.w,h=view.h;const s=sc();const dark=matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;
+  const gr=ctx.createLinearGradient(0,0,0,h);gr.addColorStop(0,dark?'#0b1a2e':'#6cb8ff');gr.addColorStop(1,dark?'#1d3550':'#cfe9ff');ctx.fillStyle=gr;ctx.fillRect(0,0,w,h);if(!H.length)return;
+  const X=x=>(x-camX)*s,Y=y=>(y-camY)*s;
+  ctx.fillStyle=dark?'rgba(255,255,255,.06)':'rgba(255,255,255,.55)';for(let i=0;i<5;i++){const cx=((i*230-camX*.3)%1150+1150)%1150*s-60,cy=40+i%3*30;for(let j=0;j<3;j++){ctx.beginPath();ctx.arc(cx+j*24,cy+(j%2)*6,18+j%2*6,0,6.3);ctx.fill()}}
+  if(water){ctx.fillStyle=dark?'#1c5c8a':'#3a9ad9';ctx.fillRect(X(water.a),Y(water.y),(water.b-water.a)*s,h)}
+  const i0=Math.max(0,Math.floor(camX/DX)-1),i1=Math.min(H.length-1,Math.ceil((camX+w/s)/DX)+1);
+  ctx.fillStyle=dark?'#3a2a1c':'#8a6a45';ctx.beginPath();ctx.moveTo(X(i0*DX),h);for(let i=i0;i<=i1;i++)ctx.lineTo(X(i*DX),Y(H[i]));ctx.lineTo(X(i1*DX),h);ctx.fill();
+  for(let i=i0;i<i1;i++){const t=S[i];if(t==='w')continue;ctx.strokeStyle=t==='s'?'#e6cf8b':t==='g'?'#6fd35a':(Math.floor(i*DX/40)%2?'#4caf50':'#43a047');ctx.lineWidth=Math.max(6,14*s);ctx.beginPath();ctx.moveTo(X(i*DX),Y(H[i])+ctx.lineWidth/2-1);ctx.lineTo(X((i+1)*DX)+.6,Y(H[i+1])+ctx.lineWidth/2-1);ctx.stroke()}
+  ctx.fillStyle='#ececec';ctx.fillRect(X(30),Y(Hs(30))-3,4,3);
+  const cy=Hs(cupX-8);ctx.fillStyle='#1c1c1e';ctx.fillRect(X(cupX-6),Y(cy),12*s,10*s);ctx.strokeStyle=dark?'#ddd':'#fff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(cupX),Y(cy));ctx.lineTo(X(cupX),Y(cy-70));ctx.stroke();
+  const fl=Math.sign(wind||1);ctx.fillStyle='#ff3b30';ctx.beginPath();ctx.moveTo(X(cupX),Y(cy-70));ctx.lineTo(X(cupX)+fl*(14+Math.abs(wind)*4)*s+Math.sin(performance.now()/120)*2,Y(cy-63));ctx.lineTo(X(cupX),Y(cy-56));ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.55)';for(const [x,y] of trail){ctx.fillRect(X(x)-1,Y(y)-1,2,2)}
+  if(aim&&!flying&&nextT<=0){const v=shotV(aim.p,aim.a);const b={x:ball.x,y:ball.y,vx:v.vx,vy:v.vy};const w0=wind;wind=0;ctx.fillStyle=dark?'#fff':'#1c1c1e';for(let i=0;i<22;i++){physics(b,1/30,true);if(i%2===0){ctx.globalAlpha=1-i/24;ctx.beginPath();ctx.arc(X(b.x),Y(b.y),2.4,0,6.3);ctx.fill()}}wind=w0;ctx.globalAlpha=1}
+  ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(X(ball.x),Y(ball.y),Math.max(3.5,R*s),0,6.3);ctx.fill();ctx.stroke();
+  if(Y(ball.y)<0){ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(X(ball.x),46);ctx.lineTo(X(ball.x)-6,56);ctx.lineTo(X(ball.x)+6,56);ctx.fill()}
+  for(const f of fx){ctx.globalAlpha=Math.max(0,1-f.t/1.2);ctx.fillStyle=f.c;ctx.fillRect(X(f.x)-2,Y(f.y)-2,4,4)}ctx.globalAlpha=1;
+  /* 地図 */const mx=12,my=42,mw=w-24,mh=26;ctx.fillStyle=dark?'rgba(0,0,0,.35)':'rgba(255,255,255,.6)';rr(mx,my,mw,mh,8);ctx.fill();let mn=1e9,mxv=-1e9;for(let i=0;i<H.length;i+=8){mn=Math.min(mn,H[i]);mxv=Math.max(mxv,H[i])}
+  const MX=x=>mx+6+x/L*(mw-12),MY=y=>my+5+(y-mn+20)/(mxv-mn+40)*(mh-10);ctx.strokeStyle='#43a047';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<H.length;i+=6)ctx.lineTo(MX(i*DX),MY(H[i]));ctx.stroke();
+  if(water){ctx.strokeStyle='#3a9ad9';ctx.beginPath();ctx.moveTo(MX(water.a),MY(water.y));ctx.lineTo(MX(water.b),MY(water.y));ctx.stroke()}
+  ctx.fillStyle='#ff3b30';ctx.fillRect(MX(cupX)-1,my+3,2,mh-6);ctx.fillStyle=dark?'#fff':'#1c1c1e';ctx.beginPath();ctx.arc(MX(ball.x),MY(Math.min(ball.y,mxv)),3,0,6.3);ctx.fill();
+  ctx.strokeStyle=dark?'rgba(255,255,255,.5)':'rgba(0,0,0,.3)';ctx.strokeRect(MX(camX),my+2,(w/s)/L*(mw-12),mh-4);
+  if(msgT>0){ctx.globalAlpha=Math.min(1,msgT*2);ctx.fillStyle=dark?'#fff':'#1c1c1e';ctx.font='800 20px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(msg,w/2,h*.3);ctx.globalAlpha=1}
+  if(aim&&!flying){ctx.fillStyle=dark?'#fff':'#1c1c1e';ctx.font='700 14px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(Math.round(aim.p*100)+'%　'+Math.round(aim.a*57.3)+'°',w/2,h-16)}}
+function hud(){if(window.Net&&Net.on&&state!=='over')Net.score(pts);setT('sHo',String(Math.min(9,hole+1)));setT('sPt',String(pts));setT('sBest',String(Math.max(Kit.best(ID),pts)));setT('chipL','パー '+par+'・'+(strokes+1)+' 打目');setT('chipR','風 '+(wind>0?'→ ':wind<0?'← ':'')+Math.abs(wind).toFixed(1));$('hint').style.opacity=state==='play'&&hole===0&&strokes===0&&!aim?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Fairway',text:'9 ホールを回り、少ない打数でカップに入れます。',
+  body:Kit.list([['打ち方','画面を後ろに引っぱって離す'],['強さと角度','引いた長さと向き（点線が目安）'],['風','空中で流される。旗と右上の表示で確認'],['池','1 打罰で前の位置から'],['点','パーで 2 点、1 打少ないごとに +1、多いと -1（0 点まで）'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';aim=null;Kit.sheet({title:'一時停止中',text:'ホール '+(hole+1)+'、'+pts+' 点です。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+const board=$('board');let p0=null;
+function aimAt(e){const b=board.getBoundingClientRect();const dx=p0.x-(e.clientX-b.left),dy=p0.y-(e.clientY-b.top);const p=clamp(Math.hypot(dx,dy)/(Math.min(b.width,b.height)*.42),0,1);let a=Math.atan2(-dy,dx);if(dx<0)a=Math.atan2(-dy,Math.max(dx,0.001));a=clamp(a,-.2,1.45);aim={p,a}}
+board.addEventListener('pointerdown',e=>{if(state!=='play'||flying||nextT>0)return;const b=board.getBoundingClientRect();p0={x:e.clientX-b.left,y:e.clientY-b.top};aim={p:0,a:.6};board.setPointerCapture&&board.setPointerCapture(e.pointerId)});
+board.addEventListener('pointermove',e=>{if(p0)aimAt(e)});
+board.addEventListener('pointerup',e=>{if(!p0)return;aimAt(e);p0=null;if(aim&&aim.p>.04&&state==='play'&&!flying)fire(aim.p,aim.a);aim=null});
+board.addEventListener('pointercancel',()=>{p0=null;aim=null});
+function best(){let bs=null,bd=1e9;const w0=wind;const angs=Math.abs(ball.x-cupX)<260&&Ss(ball.x)==='g'?[0,.08]:[.25,.45,.7,.9];
+  for(const a of angs)for(let p=.06;p<=1;p+=.03){const v=shotV(p,a);const b={x:ball.x,y:ball.y,vx:v.vx,vy:v.vy};let r=null;for(let i=0;i<900;i++){r=physics(b,1/60,true);if(r==='water'||r==='cup')break;if(b.y>=Hs(b.x)-R-1&&Math.hypot(b.vx,b.vy)<10&&i>20)break}
+    const d=r==='cup'?0:r==='water'?1e6:Math.abs(b.x-cupX);if(d<bd){bd=d;bs={p,a}}}wind=w0;return bs}
+const T={start,end(){if(state!=='over')over()},tick(n=1){for(let i=0;i<n;i++)if(state==='play')step(1/60);if(view.w)draw();hud()},
+  auto(f){if(state!=='play'||flying||nextT>0||f%10)return;const b=best();if(b)fire(b.p,b.a)},get s(){return{state,hole,pts,strokes,par,L:Math.round(L),card:card.map(c=>c.strokes).join(',')}}};
+
+let lastT=performance.now();
+function frame(now){const dt=Math.min(.033,(now-lastT)/1000||0);lastT=now;if(state==='play')step(dt);if(view.w&&view.h)draw();hud();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);menu();
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+addEventListener('keydown',e=>{if((e.key==='p'||e.key==='Escape')&&!Kit.sheetOpen())pause()});
+window.__fairway=T;
+if(window.Net)Net.init({game:ID,title:'Fairway',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+}
+</script>
+</body>
+</html>

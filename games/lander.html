@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Lander</title>
+<meta name="claude:search" content="Lander はスマートフォン向けのロケット着陸ゲーム。左回転・噴射・右回転の 3 つのボタン（同時押し可。盤面の左右で左右のノズルを噴かす片手モードもある）でロケットの姿勢と推力を操り、重力と慣性に逆らって光る着陸台へ静かに降ろす。月、風の吹く火星、狭い縦穴を抜ける氷の衛星、揺れる船の甲板に降りる海の惑星、ガス巨星を回るステーションへのドッキングまで全 30 ステージで、補給パッドを経由する複数地点のミッションもあり、どのステージも自動操縦で着陸できることを生成時に確かめている。降下速度・横の速度・傾き・中央からの距離・残燃料で星 1〜3 を評価する。iOS 純正アプリ風のデザインで夜空の盤面を描き、ダークモードにも対応する物理シミュレーション・ゲーム。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 宇宙の静けさの中の、慎重で穏やかな着陸。言葉は少なく、計器と噴射音と着地の和音で語る。
+IDEA: 重力・推力・角運動量だけの素朴な物理。噴射で落下を殺し、回転で横の速度を消し、光るパッドに静かに脚をつける。
+PICTURE: 盤面は夜空の窓。星と遠い惑星、尖った岩の地平、光る着陸台。白いロケットが炎と粒子を曳き、土煙を立てて降りる。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。世界ごとに空と地面の色（月=indigo/grey、火星=orange、氷=cyan、海=blue、ステーション=purple）。着陸台は green、補給は cyan。
+LAYOUT: 戻る → 大見出し → 成績行（ステージ／燃料／星） → 夜空カード（チップ・計器） → 左回転／噴射／右回転ボタン
+*/
+.board{background:#05060c}
+.chip{background:rgba(255,255,255,.14);color:#fff;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.hint{color:rgba(255,255,255,.8);text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.controls{touch-action:none}
+.ctl{gap:6px;white-space:nowrap;touch-action:none;-webkit-touch-callout:none}
+.ctl.on{background:var(--blue);color:#fff;transform:scale(.96)}.ctl.on svg{color:#fff}
+.ctl.th svg{color:var(--orange)}
+.board.one{cursor:pointer}
+.sgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.sg{height:56px;border:0;border-radius:12px;background:var(--card);color:var(--ink);font:600 16px/1 var(--display);font-variant-numeric:tabular-nums;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;transition:transform .12s}
+.sg:active{transform:scale(.95)}.sg.cur{box-shadow:inset 0 0 0 2px var(--blue)}.sg:disabled{color:var(--ink3);cursor:default}
+.sg .st{display:flex;gap:1px}.sg .st svg{width:10px;height:10px}.sg .lk{width:13px;height:13px;fill:var(--ink3)}
+.on{fill:var(--yellow)}.off{fill:var(--fill)}
+.big-st{display:flex;justify-content:center;gap:10px;margin:2px 0 16px}
+.big-st .off{fill:var(--ink3);opacity:.5}.big-st svg{width:46px;height:46px;animation:pop .5s cubic-bezier(.3,1.6,.5,1) both}.big-st svg:nth-child(2){animation-delay:.12s}.big-st svg:nth-child(3){animation-delay:.24s}
+@keyframes pop{from{transform:scale(.2);opacity:0}}
+.lg{width:28px;height:28px;flex:none}.row .tx{flex:1}
+@media(prefers-reduced-motion:reduce){.big-st svg{animation:none}.ctl.on{transform:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ロケット着陸</div><h1>Lander</h1></div>
+    <div class="actions"><button class="icon" id="levels" aria-label="ステージ選択"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg></button><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sStage">1</b><span>ステージ</span></div>
+    <div class="stat"><b id="sFuel">100%</b><span>燃料</span></div>
+    <div class="stat"><b id="sStars">0</b><span>星</span></div>
+  </div>
+  <div class="board" id="board" aria-label="夜空の盤面。ロケットを着陸台へ降ろす">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint">噴射で落下をゆるめ、回転で横の速度を消そう</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="bL" aria-label="左回転"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 1 0 2.1-5"/><path d="M4 4v4.5h4.5"/></svg>左回転</button>
+    <button class="ctl th" id="bT" aria-label="噴射"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c3 3.6 5 7.2 5 10.6A5 5 0 0 1 12 18a5 5 0 0 1-5-5.4C7 9.2 9 5.6 12 2z" opacity=".35"/><path d="M12 8c1.7 2 2.8 4 2.8 5.8a2.8 2.8 0 0 1-5.6 0C9.2 12 10.3 10 12 8z"/><rect x="9" y="19.5" width="6" height="2.5" rx="1.2"/></svg>噴射</button>
+    <button class="ctl" id="bR" aria-label="右回転"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M20 4v4.5h-4.5"/></svg>右回転</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='lander',$=id=>document.getElementById(id);
+let bgKey='',bgC=document.createElement('canvas');
+let C=Kit.colors();Kit.onTheme(c=>{C=c;bgKey=''});
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/*CORE-BEGIN*/
+/* ===== 物理・生成・自動操縦：ゲーム本体・生成時の検証・テストが同じ step() を使う（固定タイムステップ 1/120 秒） ===== */
+const DT=1/120,NST=30,VYM=2.2,VXM=1.3,AM=.21,ALPHA=2.6,WDAMP=1.1,RCS=.12;
+const FEET=[[-1.5,-1.7],[1.5,-1.7]],HULL=[[0,1.75],[-1.05,.55],[1.05,.55],[-1.1,-.6],[1.1,-.6],[-.55,-1.15],[.55,-1.15]];
+const WORLDS=[{k:'moon',n:'月',g:1.62,F:4.4},{k:'mars',n:'火星',g:3.71,F:8.6},{k:'ice',n:'氷の衛星',g:1.31,F:3.7},{k:'sea',n:'海の惑星',g:2.6,F:6.4},{k:'gas',n:'周回ステーション',g:.9,F:2.7}];
+const NF=[[0,0,0,0,1,2],[0,0,0,1,0,1],[0,0,0,1,1,1],[0,0,1,0,1,1],[0,0,1,0,1,2]];
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const mvX=(m,t)=>m?m.A*Math.sin(m.om*t+m.ph):0,mvV=(m,t)=>m?m.A*m.om*Math.cos(m.om*t+m.ph):0,mvA=(m,t)=>m?-m.A*m.om*m.om*Math.sin(m.om*t+m.ph):0;
+const padX=(p,t)=>p.x0+mvX(p.mv,t);
+const windAt=(L,t)=>L.wind?L.wind.W0+L.wind.W1*(Math.sin(.55*t+L.wind.p1)+.45*Math.sin(1.6*t+L.wind.p2)):0;
+function groundY(L,x){const g=L.gh,f=clamp(x/L.gs,0,g.length-1.001),i=f|0;return g[i]+(g[i+1]-g[i])*(f-i)}
+function inPoly(P,x,y){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function poly(pts,kind,mv,o){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of pts){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])}return Object.assign({pts,kind,mv:mv||null,x0,x1,y0,y1},o)}
+function hit(L,x,y,t){if(L.water!=null&&y<L.water)return L.k==='gas'?'cloud':'water';
+  if(L.gh&&y<groundY(L,x))return 'ground';
+  for(const g of L.polys){const lx=x-mvX(g.mv,t);if(y<g.y0||y>g.y1||lx<g.x0||lx>g.x1)continue;if(inPoly(g.pts,lx,y))return g.kind}return ''}
+function surfBelow(L,x,y,t){let m=L.water!=null?L.water:-1e9;if(L.gh)m=Math.max(m,groundY(L,x));
+  for(const g of L.polys){const lx=x-mvX(g.mv,t);if(lx<g.x0||lx>g.x1||g.y0>y)continue;const P=g.pts;
+    for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[0]>lx)!==(b[0]>lx)){const yy=a[1]+(b[1]-a[1])*(lx-a[0])/(b[0]-a[0]);if(yy<=y+.01&&yy>m)m=yy}}}return m}
+function topMax(L,x0,x1){let m=L.water!=null?L.water:-1e9;if(x0>x1)[x0,x1]=[x1,x0];
+  if(L.gh)for(let x=x0-6;x<=x1+6;x+=1)m=Math.max(m,groundY(L,x));
+  for(const g of L.polys){const A=g.mv?g.mv.A:0;if(g.x1+A>=x0-6&&g.x0-A<=x1+6)m=Math.max(m,g.y1)}return m}
+
+function build(s,a){
+  const w=(s-1)/6|0,j=(s-1)%6,W=WORLDS[w],R=Kit.rng('lander:'+s+':'+a),rr=(lo,hi)=>lo+(hi-lo)*R(),d=R()<.5?-1:1;
+  const L={s,w,j,k:W.k,n:W.n,g:W.g,F:W.F,pads:[],polys:[],deco:[],wind:null,water:null,gh:null,gs:2,cave:null,cap:1,seed:rr(0,1000)};
+  const pw=Math.max(7.5,15.5-j*1.25-w*.55),kinds=[...Array(NF[w][j]).fill('fuel'),'goal'];
+  let st=0,P=[],sx=null;
+  if(W.k==='ice'){const off=[0,25,40,30,25,50][j];
+    if(j<3){sx=0;P=[{x:off*d,in:1}];st=-d*(j?rr(25,40):14)}
+    else if(j===4){sx=0;P=[{x:d*25,in:1},{x:d*75,in:0}];st=-d*40}
+    else{sx=d*(j===3?45:40);P=[{x:0,in:0},{x:sx+d*off,in:1}];st=-d*45}}
+  else{let x=0;kinds.forEach((k,i)=>{x+=d*(i?rr(55,90):j===0?(W.k==='sea'?30:rr(12,22)):rr(45,85));P.push({x})})}
+  const all=[st,...P.map(p=>p.x),...(sx==null?[]:[sx])],mn=Math.min(...all),sh=60-mn;
+  L.Wd=Math.max(...all)-mn+120;st+=sh;P.forEach(p=>p.x+=sh);if(sx!=null)sx+=sh;
+  const n=Math.ceil(L.Wd/L.gs)+1,gh=new Array(n).fill(0),X=i=>i*L.gs;
+  const flat=(px,hw,y,sm)=>{for(let i=0;i<n;i++){const dd=Math.abs(X(i)-px)-hw;if(dd<=0)gh[i]=y;else if(dd<sm)gh[i]=y+(gh[i]-y)*(dd/sm)}};
+  const spike=(cx,hw,ht)=>{for(let i=0;i<n;i++){const k=1-Math.abs(X(i)-cx)/hw;if(k>0)gh[i]+=ht*k}};
+  const noise=(A1,A2)=>{const f1=rr(.012,.025),f2=rr(.04,.08),p1=rr(0,7),p2=rr(0,7);for(let i=0;i<n;i++)gh[i]+=A1*Math.sin(X(i)*f1+p1)+A2*Math.sin(X(i)*f2+p2)};
+  const pad=(x0,y,kind,mv)=>L.pads.push({x0,y,w:pw,kind,mv:mv||null});
+  if(W.k==='moon'||W.k==='mars'){const rough=(W.k==='moon'?.55:.7)+j*.1+(W.k==='moon'&&j===2?.35:0);
+    noise(rr(5,9)*rough,rr(1.5,3.5)*rough);
+    for(let k=0,ns=L.Wd/24*rough|0;k<ns;k++)spike(rr(0,L.Wd),rr(2,5.5),rough*rr(5,16));
+    P.forEach((p,i)=>{const gx=Math.round(p.x/L.gs),valley=kinds[i]==='goal'&&(W.k==='moon'?j===3:j===2||j===4);
+      if(valley){const hw=pw/2+rr(8,12),dp=rr(12,18);for(let q=0;q<n;q++){const dd=Math.abs(X(q)-p.x)-hw;gh[q]-=dp*(dd<=0?1:dd<12?.5+.5*Math.cos(Math.PI*dd/12):0)}}
+      const y=gh[gx];flat(p.x,pw/2+2.5,y,5);pad(p.x,y,kinds[i])});
+    for(let k=0;k<L.Wd/14;k++)L.deco.push({x:rr(0,L.Wd),r:rr(.6,2.6),k:R()<.55?'crater':'rock'})}
+  else if(W.k==='ice'){noise(1.5,.8);for(let i=0;i<n;i++)gh[i]=clamp(gh[i]-.8,-3,1.4);
+    const sw=[16,14,12,12,11,10][j],yB=24,yT=yB+rr(8,12),big=j>=2;L.cave={sx,sw,yB,yT,cavY:10};
+    P.forEach((p,i)=>{if(p.in){flat(p.x,pw/2+2.5,0,4);pad(p.x,0,kinds[i])}else pad(p.x,yT,kinds[i])});
+    const top=x=>{for(const p of P)if(!p.in&&Math.abs(x-p.x)<pw/2+3)return 0;const r=Math.max(0,Math.sin(x*.09+L.seed)*2.2+Math.sin(x*.31+L.seed*2)*1.4)+(R()<.12?rr(1.5,5):0);return Math.abs(x-sx)<sw/2+3?Math.min(r,1):r};
+    const bot=x=>Math.abs(x-sx)<sw/2+5?0:(R()<(big?.22:.1)?rr(.5,big?4.5:1.2):rr(0,.4));
+    for(const sd of[-1,1]){const e=sx+sd*sw/2,far=sd<0?-20:L.Wd+20,pts=[];
+      for(let x=far;sd<0?x<e:x>e;x-=sd*3)pts.push([x,yT+top(x)]);
+      pts.push([e,yT+top(e)],[e+sd*rr(.3,1.4),(yT+yB)/2],[e,yB]);
+      for(let x=e+sd*3;sd<0?x>far:x<far;x+=sd*3)pts.push([x,yB-bot(x)]);pts.push([far,yB]);
+      L.polys.push(poly(pts,'ice'))}}
+  else if(W.k==='sea'){L.water=0;noise(2.5,1.2);for(let i=0;i<n;i++)gh[i]-=16;
+    const mv={A:[4,6,5,8,7,9][j],om:[.22,.25,.25,.32,.3,.35][j],ph:rr(0,6.28)},hw=pw/2+4.5;
+    P.forEach((p,i)=>{if(kinds[i]==='fuel'){const y=rr(3,7);flat(p.x,pw/2+6,y,10);pad(p.x,y,'fuel')}
+      else{pad(p.x,3,'goal',mv);const e=pw/2;L.polys.push(poly([[-hw-2.5,3],[-hw+1,-2.2],[hw-1,-2.2],[hw+2,3],[e+3.8,3],[e+3.8,9.5],[e+1.4,9.5],[e+1.4,3]].map(q=>[q[0]+p.x,q[1]]),'hull',mv))}});
+    for(let k=0,tries=0;k<2+(j>>1)&&tries<60;tries++){const x=rr(15,L.Wd-15);if(Math.abs(x-st)<14||L.pads.some(p=>Math.abs(x-p.x0)<pw/2+18+(p.mv?p.mv.A+hw:0)))continue;spike(x,rr(2,4),rr(20,32));k++}}
+  else{L.water=0;const mv={A:[3,4,4,5,5,6][j],om:[.14,.17,.17,.2,.21,.2][j],ph:rr(0,6.28)};
+    P.forEach((p,i)=>{const y=j?70+rr(-7,7):70,l=p.x-pw/2-3,r=p.x+pw/2+3;pad(p.x,y,kinds[i],mv);
+      L.polys.push(poly([[l,y],[l,y-5.5],[l+1.5,y-7],[r-1.5,y-7],[r,y-5.5],[r,y]],'station',mv,{mod:1}));
+      if(j>=3&&(kinds[i]==='goal'||j===5))for(const sd of[-1,1]){const a=p.x+sd*(pw/2+1.2),b=p.x+sd*(pw/2+2.4),ht=y+rr(5,8);L.polys.push(poly([[a,y-1],[b,y-1],[b,ht],[a,ht]],'panel',mv))}});
+    const pp=L.pads.slice().sort((a,b)=>a.x0-b.x0);
+    for(let i=0;i+1<pp.length;i++){const A=pp[i],B=pp[i+1],r=A.x0+pw/2+3,l=B.x0-pw/2-3,ty=Math.min(A.y,B.y)-4;
+      L.polys.push(poly([[r,ty+.7],[l,ty+.7],[l,ty-.7],[r,ty-.7]],'station',mv,{truss:1}));
+      if(j>=1){const x=(r+l)/2;L.polys.push(poly([[x-.3,ty],[x+.3,ty],[x+.3,Math.max(A.y,B.y)+rr(5,10)],[x-.3,Math.max(A.y,B.y)+rr(5,10)]].map((q,k)=>k>1?[q[0],Math.max(A.y,B.y)+7]:q),'mast',mv))}}
+    const e0=pp[0],e1=pp[pp.length-1];
+    for(const [p,sd] of[[e0,-1],[e1,1]]){const a=p.x0+sd*(pw/2+3);L.polys.push(poly([[a,p.y-4.6],[a+sd*16,p.y-4.6],[a+sd*16,p.y-2.8],[a,p.y-2.8]],'panel',mv,{wing:1}))}}
+  if(W.k!=='gas'){L.gh=gh}
+  if(W.k==='mars'||W.k==='sea'){const W0=(W.k==='mars'?[.25,.4,.5,.6,.8,.9]:[0,.35,.3,.5,.6,.8])[j],W1=(W.k==='mars'?[.05,.12,.2,.3,.45,.5]:[0,.15,.2,.3,.4,.5])[j];
+    if(W0||W1)L.wind={W0:W0*(R()<.5?-1:1),W1,p1:rr(0,6.28),p2:rr(0,6.28)}}
+  L.start=[st,(W.k==='gas'?Math.max(...L.polys.map(g=>g.y1)):topMax(L,st-15,st+15))+(j===0?24:rr(32,42)),j===0?0:d*rr(.5,2)];
+  return L}
+
+const sim0=L=>({x:L.start[0],y:L.start[1],vx:L.start[2],vy:0,a:0,w:0,t:0,n:0,fuel:L.cap,used:0,ti:0,land:-1,lx:0,res:0,why:'',thr:0,rot:0,ev:null});
+function fail(S,why,e){S.res=-1;S.why=why;S.ev=Object.assign({k:'boom',why},e||{})}
+function step(L,S,inp){if(S.res)return;const t=S.t;let th=clamp(+inp.t||0,0,1),ro=clamp(+inp.rot||0,-1,1);
+  if(S.fuel<=0){th=0;ro=0}
+  if(S.land>=0){const p=L.pads[S.land];
+    if(th*L.F>L.g*1.02){S.land=-1;S.vy=.2;S.ev={k:'lift',i:L.pads.indexOf(p)}}
+    else{if(p.kind==='fuel'&&S.fuel<L.cap)S.fuel=Math.min(L.cap,S.fuel+L.cap*.45*DT);S.t+=DT;S.n++;S.x=padX(p,S.t)+S.lx;S.vx=mvV(p.mv,S.t);S.vy=0;S.w=0;S.thr=0;S.rot=0;return}}
+  const c=(th+Math.abs(ro)*RCS)*DT;S.fuel=Math.max(0,S.fuel-c);S.used+=c;
+  S.w+=(ro*ALPHA-WDAMP*S.w)*DT;S.a+=S.w*DT;
+  S.vx+=(L.F*th*Math.sin(S.a)+windAt(L,t))*DT;S.vy+=(L.F*th*Math.cos(S.a)-L.g)*DT;
+  S.x+=S.vx*DT;S.y+=S.vy*DT;S.t+=DT;S.n++;S.thr=th;S.rot=ro;contact(L,S)}
+function contact(L,S){const t=S.t,ca=Math.cos(S.a),sa=Math.sin(S.a),P=b=>[S.x+b[0]*ca+b[1]*sa,S.y-b[0]*sa+b[1]*ca];
+  if(S.x<0||S.x>L.Wd||S.y>600)return fail(S,'out');
+  for(const b of HULL){const p=P(b),h=hit(L,p[0],p[1],t);if(h)return fail(S,h)}
+  const f=FEET.map(P),h0=hit(L,f[0][0],f[0][1],t),h1=hit(L,f[1][0],f[1][1],t);if(!h0&&!h1)return;
+  const fx0=Math.min(f[0][0],f[1][0]),fx1=Math.max(f[0][0],f[1][0]),fy=Math.min(f[0][1],f[1][1]);
+  for(let i=0;i<L.pads.length;i++){const p=L.pads[i],px=padX(p,t);
+    if(fy<p.y-1.2||S.y<p.y||Math.abs(S.x-px)>p.w/2+3)continue;
+    if(fx0<px-p.w/2||fx1>px+p.w/2)return fail(S,'off');
+    const e={vy:Math.max(0,-S.vy),vx:Math.abs(S.vx-mvV(p.mv,t)),a:Math.abs(S.a),d:Math.abs(S.x-px),i};
+    if(e.vy>VYM)return fail(S,'hard',e);if(e.vx>VXM)return fail(S,'slide',e);if(e.a>AM)return fail(S,'tilt',e);
+    S.land=i;S.lx=S.x-px;S.y+=p.y-fy;S.vy=0;S.vx=mvV(p.mv,t);S.w=0;S.thr=0;S.rot=0;
+    if(i===S.ti){if(i===L.pads.length-1){S.res=1;e.k='win';e.stars=rate(L,S,e)}else{S.ti++;e.k='leg'}}else e.k='land';
+    S.ev=e;return}
+  fail(S,h0||h1)}
+function rate(L,S,e){const p=L.pads[e.i],q=[1-e.vy/VYM,1-e.vx/VXM,1-e.a/AM,1-Math.min(1,e.d/Math.max(1,p.w/2-1.5)),Math.min(1,S.fuel/(L.cap*.3))];
+  e.q=q.reduce((a,b)=>a+Math.max(0,b),0)/5;e.fuel=S.fuel/L.cap;return e.q>=.76?3:e.q>=.5?2:1}
+
+/* 自動操縦：経由点を速度指令で辿り、最後はパッドに速度を合わせて降りる PD 制御。入力はプレイヤーと同じ（噴射 0/1、回転 -1/0/1） */
+function route(L,S,i){const p=L.pads[i],Cv=L.cave,W=[],xt=p.x0;let x=S.x,y=S.y;
+  const fly=(x1,y1,sp,r,v)=>{W.push([x1,y1,sp,r,v]);x=x1;y=y1};
+  const over=(tx,r,v)=>{const c=topMax(L,x,tx)+12;if(y<c-1)fly(x,c,4,2.5,3);fly(tx,c,6,r,v)};
+  const inS=Cv&&S.y<Cv.yB,inT=Cv&&p.y<Cv.yB;
+  if(inS){fly(x,Cv.cavY,2.5,1.5,1.5);if(inT){fly(xt,Cv.cavY,4,2,1.5);return W}fly(Cv.sx,Cv.cavY,3,1.2,1);fly(Cv.sx,Cv.yT+8,2.5,1.5,1.5)}
+  if(inT){over(Cv.sx,1.2,1);fly(Cv.sx,Cv.yT+5,2.5,1.2,1.2);fly(Cv.sx,Cv.cavY,2.2,1.5,1.2);fly(xt,Cv.cavY,4,2,1.5);return W}
+  over(xt,2.5,2.5);return W}
+function ap(L,S,M){if(S.res)return{t:0,rot:0};
+  if(S.land>=0&&L.pads[S.land].kind==='fuel'&&S.fuel<L.cap*.999)return{t:0,rot:0};
+  if(M.leg!==S.ti){M.leg=S.ti;M.w=route(L,S,S.ti);M.i=0;M.st=M.st||0;M.sr=M.sr||0}
+  const p=L.pads[S.ti],t=S.t,wd=windAt(L,t);let vx,vy,tl=.55,ff=0;
+  if(M.i<M.w.length){const q=M.w[M.i],dx=q[0]-S.x,dy=q[1]-S.y,dd=Math.hypot(dx,dy)||1e-6,sp=Math.min(q[2],.55*dd+.2);
+    vx=dx/dd*sp;vy=dy/dd*sp;if(dd<q[3]&&Math.hypot(S.vx,S.vy)<q[4])M.i++}
+  else{const ex=padX(p,t)-S.x,h=S.y-1.7-p.y;vx=mvV(p.mv,t)+clamp(.55*ex,-5,5);ff=mvA(p.mv,t);
+    vy=Math.abs(ex)<Math.max(.7,h*.3)?(h<3?-.6:-clamp(.32*h+.3,.6,4.5)):h<1.5?.4:0;if(h<5)tl=h<1.2?.13:.17}
+  const ax=1.7*(vx-S.vx)+ff-wd,ay=1.7*(vy-S.vy)+L.g;
+  const th=clamp(Math.atan2(ax,Math.max(.1,ay)),-tl,tl),al=clamp(13*(th-S.a)-4.2*S.w,-ALPHA,ALPHA);
+  let rot=0,tt=0;M.sr+=Math.abs(al)/ALPHA;if(M.sr>=1){M.sr-=1;rot=Math.sign(al)}
+  M.st+=clamp((ax*Math.sin(S.a)+ay*Math.cos(S.a))/L.F,0,1);if(M.st>=1){M.st-=1;tt=1}
+  return{t:tt,rot}}
+function runAP(L,lim){const S=sim0(L),M={},legs=[];let dep=0;
+  while(!S.res&&S.t<(lim||300)){const was=S.land;step(L,S,ap(L,S,M));if(was>=0&&S.land<0)dep=S.used;
+    if(S.ev){if(S.ev.k==='leg'||S.ev.k==='win')legs.push(S.used-dep);if(S.ev.k==='win')S.win=S.ev;S.ev=null}}
+  return{ok:S.res===1,S,legs,stars:S.win?S.win.stars:0}}
+/* 生成：自動操縦で着陸できる地形だけを採用し、燃料は自動操縦の区間最大消費 × 1.6 */
+function gen(s){for(let a=0;a<60;a++){const L=build(s,a);L.cap=1e6;const r=runAP(L);if(!r.ok)continue;
+  let legs=r.legs;for(let it=0;it<4;it++){L.cap=Math.max(3,1.6*Math.max(...legs));L.ap=runAP(L);if(!L.ap.ok)break;const m=Math.max(...L.ap.legs)*1.6;if(m<=L.cap*1.03&&m>=L.cap*.9||L.cap===3){L.tries=a;return L}legs=L.ap.legs}}return null}
+/*CORE-END*/
+
+const cache={},stageL=s=>cache[s]||(cache[s]=gen(s));
+const INTRO={5:['fuel','補給パッド','青いパッドに降りると燃料が満タンになります。順に回ってから緑のパッドへ。'],7:['wind','風','火星には風が吹きます。旗と砂ぼこりの流れる向きを見て、傾けて打ち消そう。'],
+  13:['cave','氷の洞窟','着陸台は氷の下。狭い縦穴をまっすぐ抜けて洞窟へ降りよう。'],19:['ship','揺れる甲板','船の甲板は左右に揺れます。横の速度を甲板に合わせて降りよう。'],25:['dock','ドッキング','ステーションごと揺れています。ポートの真上で速度を合わせて静かに接続。']};
+const WHY={ground:'地面に衝突しました',rock:'岩に衝突しました',ice:'氷の壁に衝突しました',hull:'船体に衝突しました',station:'ステーションに衝突しました',panel:'太陽電池パネルに衝突しました',mast:'アンテナに衝突しました',
+  water:'海に落ちました',cloud:'雲の海へ沈みました',out:'ミッション区域の外へ出ました',hard:'降下が速すぎました',slide:'横すべりが速すぎました',tilt:'傾きすぎました',off:'パッドからはみ出しました'};
+const GOALN={moon:'着陸パッド',mars:'着陸パッド',ice:'着陸パッド',sea:'船の甲板',gas:'ドッキングポート'};
+
+/* ---------- 状態 ---------- */
+let L=null,stage=1,state='menu',S=null,M={},auto=false,acc=0,last=performance.now(),parts=[],debris=[],pops=[],rings=[],flash=0,shake=0,endE=null,flagT=0,demoT=0,playT=0,pressed=false,rumT=0,rcsT=0,pingT=4,lowWarn=false;
+const cam={x:0,y:0,k:8};
+let prog=(()=>{try{const a=JSON.parse(Kit.store.get('arcade-lander-stars','[]'));return Array.from({length:NST},(_,i)=>+a[i]||0)}catch(e){return Array(NST).fill(0)}})();
+let seen=+Kit.store.get('arcade-lander-seen',0)||0,mode=Kit.store.get('arcade-lander-mode','btn');
+const total=()=>prog.reduce((a,b)=>a+b,0),clearedN=()=>prog.filter(x=>x).length;
+const unlocked=s=>s<=3||prog[s-2]>0||prog[s-3]>0;
+const nextStage=()=>{for(let i=1;i<=NST;i++)if(!prog[i-1])return i;return NST};
+const live=()=>state==='play'||state==='win'||state==='boom';
+
+/* ---------- 入力：ボタンは押しっぱなし・マルチタッチ、片手モードは盤面の左右 ---------- */
+const held={l:new Set(),r:new Set(),t:new Set()},keys={l:0,r:0,t:0},side=new Map(),board=$('board');
+function inputNow(){const l=held.l.size||keys.l,r=held.r.size||keys.r;let t=held.t.size||keys.t?1:0,rot=(r?1:0)-(l?1:0);
+  if(mode==='one'){let a=0,b=0;for(const v of side.values())v<0?a=1:b=1;if(a&&b)t=1;else if(a){t=Math.max(t,.5);rot+=.6}else if(b){t=Math.max(t,.5);rot-=.6}}
+  return{t,rot:clamp(rot,-1,1)}}
+const wake=()=>{if(state==='play'&&!pressed){pressed=true}};
+for(const [id,k] of [['bL','l'],['bT','t'],['bR','r']]){const b=$(id);
+  b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}held[k].add(e.pointerId);b.classList.add('on');wake()});
+  const up=e=>{held[k].delete(e.pointerId);if(!held[k].size)b.classList.remove('on')};
+  ['pointerup','pointercancel','lostpointercapture'].forEach(n=>b.addEventListener(n,up));b.addEventListener('contextmenu',e=>e.preventDefault())}
+board.addEventListener('pointerdown',e=>{if(mode!=='one'||state!=='play')return;e.preventDefault();const r=board.getBoundingClientRect();side.set(e.pointerId,e.clientX<r.left+r.width/2?-1:1);try{board.setPointerCapture(e.pointerId)}catch(_){}wake()});
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>board.addEventListener(n,e=>side.delete(e.pointerId)));
+board.addEventListener('contextmenu',e=>e.preventDefault());
+const KM={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'t',' ':'t'};
+addEventListener('keydown',e=>{const k=KM[e.key];if(k){if(state==='play'){keys[k]=1;wake();e.preventDefault()}}else if(e.key==='Escape'||e.key==='p')pause()});
+addEventListener('keyup',e=>{const k=KM[e.key];if(k)keys[k]=0});
+function release(){for(const k in held)held[k].clear();side.clear();keys.l=keys.r=keys.t=0;document.querySelectorAll('.ctl.on').forEach(b=>b.classList.remove('on'))}
+
+/* ---------- 進行 ---------- */
+function resetSim(){S=sim0(L);M={};parts=[];debris=[];pops=[];rings=[];flagT=0;demoT=0;endE=null;lowWarn=false;
+  const k=view.h/clamp((S.y-surfBelow(L,S.x,S.y,0))*2.3+26,34,150);cam.k=k;cam.x=S.x;cam.y=S.y-10}
+function hud(){$('sStage').textContent=stage+' / '+NST;const f=S&&L&&state!=='demo'&&state!=='menu'?Math.round(100*S.fuel/L.cap):100;
+  $('sFuel').textContent=f+'%';$('sFuel').style.color=f<20?'var(--red)':'';$('sStars').textContent=total();
+  if(L){$('chipL').textContent=L.s+'・'+L.n;const p=L.pads[Math.min(S.ti,L.pads.length-1)];
+    $('chipR').textContent=(L.pads.length>1?'目標 '+(Math.min(S.ti,L.pads.length-1)+1)+'/'+L.pads.length+'・':'')+(p.kind==='fuel'?'補給パッド':GOALN[L.k])}
+  $('hint').style.opacity=state==='play'&&(!pressed||playT<1.5)&&playT<7||state==='play'&&S.land>=0&&L.pads[S.land].kind==='fuel'&&S.fuel<L.cap*.99?1:0}
+function startStage(s){Kit.hideSheet();release();stage=clamp(s,1,NST);L=stageL(stage);resetSim();state='play';playT=0;pressed=false;auto=false;
+  $('hint').textContent=mode==='one'?'左半分で左ノズル、右半分で右ノズル、両方で真上へ':stage===1?'噴射で落下をゆるめ、緑のパッドへ静かに降りよう':'降下 2.2 m/s・横 1.3 m/s・傾き 12° 以内で着地';
+  const it=INTRO[stage];if(it&&!(seen>>stage&1)){seen|=1<<stage;Kit.store.set('arcade-lander-seen',seen);state='paused';
+    Kit.sheet({title:'新しい要素',text:it[2],body:'<div class="list">'+lrow(it[0],it[1],'ステージ '+stage+' から登場')+'</div>',primary:{label:'はじめる',on:()=>{state='play';last=performance.now()}}})}
+  Kit.tone(520,.1,'sine',.04);hud();setTimeout(()=>{if(stage<NST)stageL(stage+1)},600)}
+function startDemo(s){L=stageL(s);stage=s;resetSim();state='demo'}
+function sfx(f,d,ty,v){if(live())Kit.tone(f,d,ty,v)}
+function onEv(e){const p=e.i!=null?L.pads[e.i]:null;
+  if(e.k==='lift'){sfx(180,.2,'triangle',.04)}
+  else if(e.k==='land'||e.k==='leg'||e.k==='win'){dust(S.x,p.y,RM?8:26,7);rings.push({x:S.x,y:p.y,r:0,c:p.kind==='fuel'?C.cyan:C.green})}
+  if((e.k==='land'||e.k==='leg')&&p.kind==='fuel')$('hint').textContent='補給中。満タンになったら噴射で離陸';
+  if(e.k==='land'){sfx(330,.12,'sine',.05);if(p.kind==='fuel')pop(S.x,p.y+5,'補給中',C.cyan)}
+  if(e.k==='leg'){pop(S.x,p.y+5,'補給 '+(e.i+1)+' / '+(L.pads.length-1),C.cyan);if(live()){Kit.chord([523,784,1047],.18,'sine',.06,.07);Kit.buzz(12)}}
+  if(e.k==='win'){endE=e;if(state==='play'){state='win';Kit.chord([523.25,659.25,783.99,1046.5],.6,'sine',.07,.09);setTimeout(()=>Kit.chord([659.25,783.99,987.77,1318.5],.8,'triangle',.04,.07),480);Kit.buzz([14,40,24]);setTimeout(showWin,RM?700:1700)}}
+  if(e.k==='boom'){endE=e;explode();if(state==='play'){state='boom';Kit.tone(70,.6,'sawtooth',.09);Kit.tone(44,.9,'square',.05);Kit.buzz([40,30,80]);setTimeout(showFail,RM?700:1500)}}}
+function showWin(){if(state!=='win')return;state='over';const e=endE,i=stage-1,st=e.stars,better=st>prog[i];
+  if(better){prog[i]=st;Kit.store.set('arcade-lander-stars',JSON.stringify(prog))}const tot=total(),nb=Kit.best(ID,tot);hud();
+  const rows=[['速度（縦／横）',e.vy.toFixed(1)+' / '+e.vx.toFixed(1)+' m/s',e.vy<.9&&e.vx<.3],['傾き',(e.a*180/Math.PI).toFixed(1)+'°',e.a<.04],['中央から',e.d.toFixed(1)+' m',e.d<.8],['残燃料',Math.round(e.fuel*100)+'%',e.fuel>.3],['星の合計',tot+' / '+NST*3,nb]];
+  Kit.sheet({title:'ステージ '+stage+' 着陸成功',text:['','着陸成功。次はもっと静かに。','いい着陸です。','完璧な着陸です。'][st],
+    body:'<div class="big-st">'+stars3(st)+'</div>'+Kit.list(rows)+'<button class="pill sub" data-act="grid" style="margin:-8px 0 8px">ステージを選ぶ</button>',
+    primary:stage<NST?{label:'次のステージ',on:()=>startStage(stage+1)}:{label:'ステージを選ぶ',on:grid},secondary:{label:'もう一度',on:()=>startStage(stage)}})}
+function showFail(){if(state!=='boom')return;state='over';const e=endE;hud();let tx=WHY[e.why]||'失敗しました';
+  if(e.why==='hard')tx+='（'+e.vy.toFixed(1)+' m/s、許容 '+VYM+'）';else if(e.why==='slide')tx+='（'+e.vx.toFixed(1)+' m/s、許容 '+VXM+'）';else if(e.why==='tilt')tx+='（'+Math.round(e.a*180/Math.PI)+'°、許容 12°）';
+  Kit.sheet({title:'着陸失敗',text:tx+'。',body:Kit.list([['ステージ',stage+'・'+L.n],['到達した目標',S.ti+' / '+L.pads.length],['残燃料',Math.round(100*S.fuel/L.cap)+'%']]),
+    primary:{label:'もう一度',on:()=>startStage(stage)},secondary:{label:'ステージを選ぶ',on:grid}})}
+
+/* ---------- シート ---------- */
+const STAR='<path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/>';
+const stars3=n=>[1,2,3].map(i=>'<svg viewBox="0 0 24 24" class="'+(i<=n?'on':'off')+'">'+STAR+'</svg>').join('');
+const ICONS={lander:'<path d="M14 3.5a5 5 0 0 1 5 5V14H9V8.5a5 5 0 0 1 5-5z" fill="var(--grey)"/><circle cx="14" cy="8.6" r="2" fill="var(--cyan)"/><path d="M10 14l-3.4 7.5M18 14l3.4 7.5" stroke="var(--grey)" stroke-width="1.7" stroke-linecap="round"/><path d="M12 14h4l1 2.6h-6z" fill="var(--ink2)"/><path d="M12.3 17h3.4L14 25z" fill="var(--orange)"/>',
+  goal:'<rect x="3" y="18" width="22" height="4" rx="1.5" fill="var(--grey)"/><rect x="3" y="16.5" width="22" height="2.2" rx="1" fill="var(--green)"/><path d="M14 4v8.5M10.5 9L14 12.5 17.5 9" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  fuel:'<rect x="3" y="18" width="22" height="4" rx="1.5" fill="var(--grey)"/><rect x="3" y="16.5" width="22" height="2.2" rx="1" fill="var(--cyan)"/><path d="M14 3.5C14 3.5 9.5 9 9.5 11.6a4.5 4.5 0 0 0 9 0C18.5 9 14 3.5 14 3.5z" fill="var(--cyan)"/>',
+  wind:'<path d="M7 25V4" stroke="var(--grey)" stroke-width="2" stroke-linecap="round"/><path d="M8 5l15 2.5v4L8 14z" fill="var(--orange)"/><path d="M13 5.8v7.4M18 6.7v5.6" stroke="#fff" stroke-width="1.4"/>',
+  cave:'<path d="M2 4h24v8h-8.5v-4h-3v4H2z" fill="var(--cyan)" opacity=".75"/><path d="M2 12l3 3 3-3 6 0 3 2 3-2h6" fill="none" stroke="var(--cyan)" stroke-width="1.4"/><rect x="15" y="22" width="10" height="2.6" rx="1" fill="var(--green)"/><path d="M14.5 13v6" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="2 2"/>',
+  ship:'<path d="M2 17h24l-3 6H5z" fill="var(--grey)"/><rect x="5" y="14.6" width="13" height="2.4" rx="1" fill="var(--green)"/><rect x="19.5" y="9" width="3.5" height="8" rx=".8" fill="var(--grey)"/><path d="M2 25c3-1.6 5 1.6 8 0s5 1.6 8 0 5 1.6 8 0" fill="none" stroke="var(--blue)" stroke-width="1.6"/><path d="M6 11h3M7.5 9.5L6 11l1.5 1.5M22 4.5h3" stroke="var(--ink2)" stroke-width="1.3" fill="none" stroke-linecap="round"/>',
+  dock:'<rect x="7" y="15" width="14" height="8" rx="2.5" fill="var(--grey)"/><rect x="9" y="13.4" width="10" height="2.2" rx="1" fill="var(--green)"/><rect x="1" y="17.5" width="6" height="3" fill="var(--indigo)"/><rect x="21" y="17.5" width="6" height="3" fill="var(--indigo)"/><path d="M14 3v6.5M11 7l3 3 3-3" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'};
+const lrow=(ic,t,sub)=>'<div class="row"><svg class="lg" viewBox="0 0 28 28">'+ICONS[ic]+'</svg><span class="tx">'+Kit.esc(t)+'<small>'+Kit.esc(sub)+'</small></span></div>';
+function legend(){const n=nextStage();let h='<div class="cap">登場するもの</div><div class="list">'+lrow('lander','ロケット','噴射で上へ押す。回転には慣性があります')+lrow('goal','着陸パッド','光る緑の台。ここに静かに降りればクリア');
+  for(const s of[5,7,13,19,25]){const it=INTRO[s];h+=n>=s||prog[s-1]?lrow(it[0],it[1],it[2].replace(/。.*$/,'')):lrow(it[0],'？？？','ステージ '+s+' で登場')}return h+'</div>'}
+function menu(){release();startDemo(nextStage());const n=nextStage();hud();
+  Kit.sheet({title:'Lander',text:'噴射で重力に逆らい、回転で向きを変えて、光る着陸台へ静かに降ろそう。速すぎたり傾きすぎたりすると失敗です。',
+    body:'<div class="cap">操作</div>'+Kit.seg('lander-mode',[['btn','3 ボタン'],['one','片手モード']],mode,v=>{mode=v;Kit.store.set('arcade-lander-mode',v);board.classList.toggle('one',v==='one')})+
+      '<div class="cap">片手モード：盤面の左半分で左ノズル（右へ傾く）、右半分で右ノズル、両方で真上へ。キーボードは ← → ↑</div>'+
+      Kit.list([['着地の条件','降下 2.2・横 1.3 m/s、傾き 12°'],['星の合計',total()+' / '+NST*3],['クリアしたステージ',clearedN()+' / '+NST]])+
+      '<div class="cap">星は速度・傾き・中央からの距離・残燃料の総合で 1〜3。</div>'+legend()+Kit.soundRow(),
+    primary:{label:'ステージ '+n+' をはじめる',on:()=>startStage(n)},secondary:{label:'ステージを選ぶ',on:grid}})}
+let gridFrom='menu';
+function grid(){gridFrom=state==='play'||state==='paused'?'play':'menu';if(gridFrom==='play')state='paused';release();
+  let h='';for(let w=0;w<5;w++){h+='<div class="cap">'+WORLDS[w].n+'</div><div class="sgrid">';for(let i=w*6+1;i<=w*6+6;i++){const u=unlocked(i);
+    h+='<button class="sg'+(i===stage&&gridFrom==='play'?' cur':'')+'" data-stage="'+i+'"'+(u?'':' disabled')+' aria-label="ステージ '+i+(u?'、星 '+prog[i-1]:'、ロック中')+'">'+i+
+      (u?'<span class="st">'+stars3(prog[i-1])+'</span>':'<svg class="lk" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>')+'</button>'}h+='</div>'}
+  Kit.sheet({title:'ステージ',text:'星の合計 '+total()+' / '+NST*3+'。着陸すると先のステージが開きます。',body:h,
+    primary:{label:'閉じる',on:()=>{if(gridFrom==='play'&&S&&!S.res){state='play';last=performance.now()}else menu()}}})}
+function pause(){if(state!=='play')return;state='paused';release();
+  Kit.sheet({title:'一時停止中',body:Kit.list([['ステージ',stage+'・'+L.n],['燃料',Math.round(100*S.fuel/L.cap)+'%'],['目標',Math.min(S.ti+1,L.pads.length)+' / '+L.pads.length]])+Kit.soundRow()+'<button class="pill sub" data-act="menu" style="margin:-8px 0 4px">メニュー</button>',
+    primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'やり直す',on:()=>startStage(stage)}})}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-stage]');if(b&&!b.disabled){Kit.hideSheet();startStage(+b.dataset.stage);return}
+  const a=e.target.closest('[data-act]');if(a){Kit.hideSheet();a.dataset.act==='grid'?grid():menu()}});
+$('pause').addEventListener('click',()=>{if(state==='play')pause();else if(!Kit.sheetOpen())menu()});
+$('levels').addEventListener('click',()=>{if(state==='play'||state==='over'||state==='demo'||!Kit.sheetOpen())grid()});
+Kit.onHide(pause);
+
+/* ---------- 演出 ---------- */
+const view=Kit.canvas($('cv'),()=>{bgKey=''}),ctx=view.ctx;
+const num3=s=>(String(s).match(/[\d.]+/g)||[0,0,0]).map(Number);
+const rgba=(c,a)=>{const m=num3(c);return'rgba('+(m[0]|0)+','+(m[1]|0)+','+(m[2]|0)+','+a+')'};
+const mix=(a,b,t)=>{const x=num3(a),y=num3(b);return'rgb('+[0,1,2].map(i=>Math.round(x[i]+(y[i]-x[i])*t)).join(',')+')'};
+const BK='rgb(0,0,0)',WH='rgb(255,255,255)',isDark=()=>num3(C.bg)[0]<60;
+function pal(){const k=L.k,d=isDark()?.03:0;
+  if(k==='moon')return{s0:mix(C.indigo,BK,.88+d),s1:mix(C.indigo,BK,.7+d),g0:mix(C.grey,BK,.3),g1:mix(C.grey,BK,.78),rim:mix(C.grey,WH,.55),dust:C.grey};
+  if(k==='mars')return{s0:mix(C.orange,BK,.9+d),s1:mix(C.orange,BK,.62+d),g0:mix(C.orange,BK,.42),g1:mix(C.red,BK,.8),rim:mix(C.orange,WH,.35),dust:mix(C.orange,WH,.2)};
+  if(k==='ice')return{s0:mix(C.teal,BK,.9+d),s1:mix(C.cyan,BK,.7+d),g0:mix(C.cyan,BK,.5),g1:mix(C.blue,BK,.86),rim:mix(C.cyan,WH,.6),dust:mix(C.cyan,WH,.6),ice:mix(C.cyan,WH,.5),ice1:mix(C.teal,BK,.5),cave:mix(C.teal,BK,.9)};
+  if(k==='sea')return{s0:mix(C.blue,BK,.88+d),s1:mix(C.indigo,BK,.58+d),g0:mix(C.green,BK,.62),g1:mix(C.green,BK,.88),rim:mix(C.mint,WH,.3),dust:WH,water:mix(C.blue,BK,.4),water1:mix(C.blue,BK,.8)};
+  return{s0:mix(C.purple,BK,.9+d),s1:mix(C.pink,BK,.72+d),g0:mix(C.grey,WH,.2),g1:mix(C.grey,BK,.4),rim:WH,dust:WH,water:mix(C.orange,BK,.45),water1:mix(C.red,BK,.75)}}
+function paintBg(){const w=view.w,h=view.h,dp=view.dpr;bgC.width=Math.max(1,Math.round(w*dp));bgC.height=Math.max(1,Math.round(h*dp));const c=bgC.getContext('2d');c.setTransform(dp,0,0,dp,0,0);
+  const P=pal(),R=Kit.rng('sky'+L.k),g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,P.s0);g.addColorStop(1,P.s1);c.fillStyle=g;c.fillRect(0,0,w,h);
+  for(let i=0;i<w*h/650;i++){c.fillStyle='rgba(255,255,255,'+(.12+R()*.6)*(1-.5*R())+')';c.beginPath();c.arc(R()*w,R()*h*.85,R()<.92?.6:1.2,0,7);c.fill()}
+  const body=(x,y,r,c0,c1)=>{const gg=c.createRadialGradient(x-r*.4,y-r*.4,r*.1,x,y,r);gg.addColorStop(0,c0);gg.addColorStop(1,c1);c.fillStyle=gg;c.beginPath();c.arc(x,y,r,0,7);c.fill();
+    const sh=c.createLinearGradient(x-r,y,x+r,y);sh.addColorStop(.35,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(0,0,0,.72)');c.fillStyle=sh;c.beginPath();c.arc(x,y,r,0,7);c.fill()};
+  const k=L.k,s=Math.min(w,h);
+  if(k==='moon'){body(w*.78,h*.17,s*.09,mix(C.cyan,WH,.3),C.blue);c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=1.2;c.beginPath();c.arc(w*.78,h*.17,s*.09+3,0,7);c.stroke()}
+  else if(k==='mars'){body(w*.62,h*.16,s*.025,mix(C.grey,WH,.3),C.grey);body(w*.84,h*.3,s*.016,mix(C.grey,WH,.2),C.grey)}
+  else if(k==='ice'){const x=w*.74,y=h*.24,r=s*.11;body(x,y,r,mix(C.orange,WH,.4),mix(C.orange,BK,.3));c.strokeStyle=rgba(mix(C.yellow,WH,.4),.6);c.lineWidth=3;c.beginPath();c.ellipse(x,y,r*1.9,r*.4,-.25,0,7);c.stroke()}
+  else if(k==='sea'){body(w*.8,h*.13,s*.05,WH,mix(C.grey,WH,.4));const hg=c.createLinearGradient(0,h*.55,0,h);hg.addColorStop(0,rgba(C.pink,0));hg.addColorStop(1,rgba(C.pink,.18));c.fillStyle=hg;c.fillRect(0,h*.55,w,h*.45)}
+  else{const x=w*1.02,y=h*.2,r=s*.36;c.save();c.beginPath();c.arc(x,y,r,0,7);c.clip();const cols=[C.orange,C.yellow,C.pink,C.orange,mix(C.orange,WH,.5),C.red];
+    for(let i=0;i<12;i++){c.fillStyle=mix(cols[i%6],BK,.45+R()*.2);c.fillRect(x-r,y-r+i*r/6,2*r,r/6+1)}
+    const sh=c.createRadialGradient(x+r*.5,y+r*.5,r*.2,x,y,r);sh.addColorStop(0,'rgba(0,0,0,.25)');sh.addColorStop(1,'rgba(0,0,0,.75)');c.fillStyle=sh;c.fillRect(x-r,y-r,2*r,2*r);c.restore()}
+  bgKey=L.k+w+'x'+h+isDark()}
+function pop(x,y,t,c){pops.push({x,y,t,c,life:1})}
+function dust(x,y,n,sp){const c=pal().dust;for(let i=0;i<n;i++){const s=(Math.random()<.5?-1:1)*sp*(.3+Math.random());parts.push({x:x+(Math.random()-.5)*2,y:y+.2,vx:s,vy:Math.random()*1.2,life:1,dec:.7+Math.random()*.5,r:.5+Math.random()*.9,c,g:.15,drag:1.6})}}
+function explode(){const n=RM?20:80;for(let i=0;i<n;i++){const a=Math.random()*7,v=2+Math.random()*14;parts.push({x:S.x,y:S.y,vx:Math.cos(a)*v+S.vx*.3,vy:Math.sin(a)*v+S.vy*.2,life:1,dec:.6+Math.random()*.8,r:.3+Math.random()*.9,c:[C.orange,C.yellow,C.red,WH][i%4],g:.3,drag:1.2,hot:1})}
+  for(let i=0;i<(RM?4:12);i++){const a=Math.random()*7,v=3+Math.random()*8;debris.push({x:S.x,y:S.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v+3,a:0,w:(Math.random()-.5)*12,s:.3+Math.random()*.6,life:2.5})}
+  rings.push({x:S.x,y:S.y,r:0,c:C.orange,big:1});flash=RM?0:1;shake=RM?0:1}
+function fx(dt){if(!L||!S)return;const t=S.t;
+  if(live()||state==='demo'){if(S.thr>0&&!S.res&&S.fuel>0){const u=[Math.sin(S.a),Math.cos(S.a)],nx=S.x-u[0]*1.4,ny=S.y-u[1]*1.4,n=RM?1:Math.ceil(3*S.thr);
+      for(let i=0;i<n;i++){const v=10+Math.random()*7,j=(Math.random()-.5)*2.4;parts.push({x:nx,y:ny,vx:S.vx-u[0]*v+u[1]*j,vy:S.vy-u[1]*v-u[0]*j,life:1,dec:2.4+Math.random(),r:.25+Math.random()*.35,c:Math.random()<.5?C.yellow:C.orange,hot:1,g:0,drag:2.2})}
+      const sb=surfBelow(L,S.x,S.y-1.7,t),al=S.y-1.7-sb;if(al<14&&Math.random()<(1-al/14)*S.thr*(RM?.3:1))dust(S.x,sb,2,9*(1-al/16))}
+    if(S.rot&&!S.res&&S.fuel>0&&Math.random()<.5){const sd=S.rot>0?-1:1,ca=Math.cos(S.a),sa=Math.sin(S.a),bx=sd*1.05,by=.9;parts.push({x:S.x+bx*ca+by*sa,y:S.y-bx*sa+by*ca,vx:S.vx+sd*ca*5,vy:S.vy-sd*sa*5,life:.6,dec:3,r:.25,c:WH,g:0,drag:3})}
+    if(L.wind&&Math.random()<Math.abs(windAt(L,t))*(RM?.3:.9)){const vis=view.w/cam.k,wx=windAt(L,t);parts.push({x:cam.x-Math.sign(wx)*vis*.55,y:cam.y+(Math.random()-.5)*view.h/cam.k,vx:wx*14+Math.sign(wx)*6,vy:(Math.random()-.5),life:1,dec:.35,r:.12,c:pal().dust,g:0,drag:0,streak:1})}}
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=1-p.drag*dt;p.vy=p.vy*(1-p.drag*dt)-L.g*p.g*dt;p.life-=p.dec*dt}
+  parts=parts.filter(p=>p.life>0);if(parts.length>900)parts.splice(0,parts.length-900);
+  for(const b of debris){b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy-=L.g*dt;b.a+=b.w*dt;b.life-=dt}debris=debris.filter(b=>b.life>0);
+  for(const p of pops){p.y+=2*dt;p.life-=dt*.6}pops=pops.filter(p=>p.life>0);
+  for(const r of rings){r.r+=dt*(r.big?16:9)}rings=rings.filter(r=>r.r<(r.big?12:8));
+  flash=Math.max(0,flash-dt*2.5);shake=Math.max(0,shake-dt*1.8);if(state==='win'||S.res===1)flagT+=dt;
+  /* カメラ：高度でズーム、少し先読み */
+  const sb=surfBelow(L,S.x,S.y-1.7,t),al=Math.max(0,S.y-1.7-sb),vis=clamp(al*2.3+26,34,150),tk=view.h/vis;
+  cam.k+=(tk-cam.k)*Math.min(1,dt*1.5);cam.x+=(S.x+S.vx*.7-cam.x)*Math.min(1,dt*3);cam.y+=(S.y-Math.min(al,vis*.3)*.35-cam.y)*Math.min(1,dt*3);
+  /* 音：低い噴射音、姿勢制御の小さな音、遠い信号音 */
+  if(state==='play'){rumT-=dt;rcsT-=dt;pingT-=dt;
+    if(S.thr>0&&S.fuel>0&&rumT<=0){rumT=.085;Kit.tone(46+Math.random()*10,.16,'sawtooth',.016*S.thr+.006)}
+    if(S.rot&&S.fuel>0&&rcsT<=0){rcsT=.16;Kit.tone(1500,.025,'triangle',.008)}
+    if(pingT<=0){pingT=7+Math.random()*5;Kit.tone(1760,.8,'sine',.008)}
+    const f=S.fuel/L.cap;if(f<.2&&!lowWarn){lowWarn=true;Kit.chord([880,660],.12,'square',.03,.12);pop(S.x,S.y+4,'燃料わずか',C.red)}}
+  if(state==='play')playT+=dt;
+  if(state==='demo'&&S.res){demoT+=dt;if(demoT>2)resetSim()}}
+
+/* ---------- 描画 ---------- */
+function draw(){const w=view.w,h=view.h;if(!w||!h||!L||!S)return;if(bgKey!==L.k+w+'x'+h+isDark())paintBg();
+  const P=pal(),t=S.t,k=cam.k,X=x=>w/2+(x-cam.x)*k,Y=y=>h/2-(y-cam.y)*k,x0=cam.x-w/2/k-4,x1=cam.x+w/2/k+4;
+  ctx.save();ctx.clearRect(0,0,w,h);if(shake>0)ctx.translate((Math.random()-.5)*12*shake,(Math.random()-.5)*12*shake);
+  ctx.drawImage(bgC,0,0,w,h);
+  if(!RM)for(let i=0;i<7;i++){const a=.5+.5*Math.sin(performance.now()/700+i*2.1);ctx.fillStyle='rgba(255,255,255,'+(a*.7)+')';ctx.fillRect((i*137.5*w/97+11)%w,((i*71.3)%53)/53*h*.6,1.5,1.5)}
+  /* 遠景の稜線（視差） */
+  if(L.k!=='gas'){const k2=k*.45,cx=cam.x*.45,cy=cam.y*.45;ctx.beginPath();ctx.moveTo(0,h);
+    for(let sx=0;sx<=w+8;sx+=8){const wx=cx+(sx-w/2)/k2,yy=18+9*Math.sin(wx*.018+L.seed)+5*Math.sin(wx*.051+L.seed*1.7);ctx.lineTo(sx,h/2-(yy-cy)*k2)}
+    ctx.lineTo(w,h);ctx.closePath();ctx.fillStyle=rgba(mix(P.s1,P.g1,.5),.7);ctx.fill()}
+  if(L.cave){const Cv=L.cave;ctx.fillStyle=P.cave;ctx.fillRect(0,Y(Cv.yB+2),w,Y(-8)-Y(Cv.yB+2))}
+  /* 地面 */
+  if(L.gh){const top=[];const st=Math.max(L.gs,2/k);for(let x=x0;x<=x1+st;x+=st)top.push([X(x),Y(groundY(L,x))]);
+    ctx.beginPath();ctx.moveTo(top[0][0],h+20);for(const p of top)ctx.lineTo(p[0],p[1]);ctx.lineTo(top[top.length-1][0],h+20);ctx.closePath();
+    const gy=Y(L.k==='sea'?8:L.cave?2:topMax(L,cam.x,cam.x)),gg=ctx.createLinearGradient(0,gy,0,gy+Math.max(60,h*.4));gg.addColorStop(0,P.g0);gg.addColorStop(1,P.g1);ctx.fillStyle=gg;ctx.fill();
+    ctx.beginPath();top.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.strokeStyle=rgba(P.rim,.65);ctx.lineWidth=1.5;ctx.stroke();
+    for(const d of L.deco){if(d.x<x0||d.x>x1)continue;const y=groundY(L,d.x),sx=X(d.x),r=d.r*k;
+      if(d.k==='crater'){ctx.fillStyle=rgba(P.g1,.45);ctx.beginPath();ctx.ellipse(sx,Y(y)+r*.35+2,r,r*.28,0,0,7);ctx.fill()}
+      else{ctx.fillStyle=rgba(P.g1,.9);ctx.beginPath();ctx.ellipse(sx,Y(y)+r*.15,r*.55,r*.38,0,Math.PI,0);ctx.fill();ctx.fillStyle=rgba(P.rim,.35);ctx.beginPath();ctx.ellipse(sx-r*.15,Y(y)-r*.1,r*.2,r*.1,0,0,7);ctx.fill()}}}
+  /* 水面／雲の海 */
+  if(L.water!=null){const wy=Y(0),wg=ctx.createLinearGradient(0,wy,0,h);wg.addColorStop(0,P.water);wg.addColorStop(1,P.water1);ctx.beginPath();ctx.moveTo(0,h+10);
+    for(let sx=0;sx<=w+6;sx+=6){const wx=cam.x+(sx-w/2)/k;ctx.lineTo(sx,Y(.3*Math.sin(wx*.35+t*1.6)+.2*Math.sin(wx*.9-t*2.3)))}ctx.lineTo(w,h+10);ctx.closePath();ctx.fillStyle=wg;ctx.globalAlpha=L.k==='sea'?.92:1;ctx.fill();ctx.globalAlpha=1;
+    ctx.strokeStyle=rgba(WH,L.k==='sea'?.35:.2);ctx.lineWidth=1.2;ctx.stroke();
+    if(L.k==='gas')for(let i=0;i<9;i++){const wx=(i*53.7+t*(1.5+i%3))%(L.Wd+80)-40;ctx.fillStyle=rgba(i%2?C.orange:C.pink,.16);ctx.beginPath();ctx.ellipse(X(wx),Y(-2-i%4*3),(16+i%5*6)*k,(1.6+i%3)*k,0,0,7);ctx.fill()}}
+  /* 多角形（氷の棚、船体、ステーション） */
+  for(const g of L.polys){const dx=mvX(g.mv,t);if(g.x1+dx<x0-5||g.x0+dx>x1+5)continue;ctx.beginPath();g.pts.forEach((p,i)=>i?ctx.lineTo(X(p[0]+dx),Y(p[1])):ctx.moveTo(X(p[0]+dx),Y(p[1])));ctx.closePath();
+    if(g.kind==='ice'){const ig=ctx.createLinearGradient(0,Y(g.y1),0,Y(g.y0));ig.addColorStop(0,P.ice);ig.addColorStop(1,P.ice1);ctx.fillStyle=ig;ctx.fill();ctx.strokeStyle=rgba(WH,.55);ctx.lineWidth=1.2;ctx.stroke()}
+    else if(g.kind==='hull'){ctx.fillStyle=mix(C.grey,BK,.55);ctx.fill();ctx.strokeStyle=rgba(WH,.3);ctx.lineWidth=1;ctx.stroke();ctx.fillStyle=C.red;ctx.fillRect(X(g.x0+dx+2),Y(.6),(g.x1-g.x0-4)*k,.6*k);
+      ctx.fillStyle=rgba(C.yellow,.9);for(let i=0;i<2;i++)ctx.fillRect(X(g.x1+dx-5.2+i*1.1),Y(8.4),.6*k,.6*k);if(!RM)for(let i=0;i<4;i++){ctx.fillStyle=rgba(WH,.25);ctx.fillRect(X(g.x0+dx-1-i*2.5-((t*3)%2.5)),Y(.1),1.4*k,1.5)}}
+    else if(g.kind==='panel'){ctx.fillStyle=mix(C.indigo,BK,.35);ctx.fill();ctx.strokeStyle=rgba(C.cyan,.5);ctx.lineWidth=1;ctx.stroke()}
+    else if(g.kind==='mast'){ctx.fillStyle=mix(C.grey,WH,.2);ctx.fill();if(Math.sin(t*4)>0){ctx.fillStyle=C.red;ctx.beginPath();ctx.arc(X((g.x0+g.x1)/2+dx),Y(g.y1),Math.max(2,.4*k),0,7);ctx.fill()}}
+    else{const sg=ctx.createLinearGradient(0,Y(g.y1),0,Y(g.y0));sg.addColorStop(0,mix(C.grey,WH,.6));sg.addColorStop(1,mix(C.grey,BK,.35));ctx.fillStyle=sg;ctx.fill();ctx.strokeStyle=rgba(BK,.25);ctx.lineWidth=1;ctx.stroke();
+      if(g.truss){ctx.beginPath();for(let x=g.x0;x<g.x1;x+=1.4){ctx.moveTo(X(x+dx),Y(g.y0));ctx.lineTo(X(x+.7+dx),Y(g.y1))}ctx.strokeStyle=rgba(BK,.35);ctx.stroke()}
+      if(g.mod){ctx.fillStyle=rgba(C.yellow,.8);for(let x=g.x0+2.5;x<g.x1-2;x+=2.2){ctx.beginPath();ctx.arc(X(x+dx),Y(g.y0+3.2),Math.max(1.2,.3*k),0,7);ctx.fill()}}}}
+  /* 着陸台 */
+  const wd=windAt(L,t);
+  L.pads.forEach((p,i)=>{const px=padX(p,t);if(px+p.w<x0||px-p.w>x1)return;const c=p.kind==='fuel'?C.cyan:C.green,done=i<S.ti,tgt=i===S.ti,l=X(px-p.w/2),r=X(px+p.w/2),y=Y(p.y);
+    const lg=ctx.createLinearGradient(0,y-2.4*k,0,y);lg.addColorStop(0,rgba(c,0));lg.addColorStop(1,rgba(c,done?.12:.35));ctx.fillStyle=lg;ctx.fillRect(l,y-2.4*k,r-l,2.4*k);
+    ctx.fillStyle=mix(C.grey,BK,.45);ctx.fillRect(l,y,r-l,Math.max(3,.6*k));ctx.fillStyle=rgba(c,done?.45:1);ctx.fillRect(l,y-1,r-l,Math.max(2,.22*k));
+    ctx.fillStyle=rgba(WH,.25);for(let q=1;q<4;q++)ctx.fillRect(l+(r-l)*q/4-1,y+1,2,Math.max(1,.5*k-1));
+    const bl=.5+.5*Math.sin(t*5+i);ctx.fillStyle=rgba(c,.4+.6*bl);for(const ex of[l,r]){ctx.beginPath();ctx.arc(ex,y-1,Math.max(1.8,.3*k),0,7);ctx.fill()}
+    if(p.kind==='fuel'&&k>5){const cx=(l+r)/2,cy=y-1.4*k,s=.55*k;ctx.fillStyle=rgba(c,done?.4:.9);ctx.beginPath();ctx.moveTo(cx,cy-s);ctx.bezierCurveTo(cx+s*.9,cy,cx+s*.7,cy+s*.8,cx,cy+s*.8);ctx.bezierCurveTo(cx-s*.7,cy+s*.8,cx-s*.9,cy,cx,cy-s);ctx.fill()}
+    if(L.wind){const fx=X(px-p.w/2-.9),fy=Y(p.y+3.2),len=1.9*k*clamp(Math.abs(wd)/.9,.25,1),sd=Math.sign(wd)||1;ctx.strokeStyle=rgba(WH,.7);ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(fx,y);ctx.lineTo(fx,fy);ctx.stroke();
+      const wv=Math.sin(t*7+i)*.12*k;ctx.fillStyle=C.orange;ctx.beginPath();ctx.moveTo(fx,fy);ctx.lineTo(fx+sd*len,fy+.25*k+wv);ctx.lineTo(fx+sd*len,fy+.6*k+wv);ctx.lineTo(fx,fy+.85*k);ctx.closePath();ctx.fill()}
+    if(tgt&&!S.res&&(state==='play'||state==='demo')){const sy=Y(p.y+5)-Math.abs(Math.sin(t*3))*6;ctx.strokeStyle=rgba(c,.9);ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';
+      for(let q=0;q<2;q++){ctx.globalAlpha=q?.5:1;ctx.beginPath();ctx.moveTo((l+r)/2-7,sy-q*9-6);ctx.lineTo((l+r)/2,sy-q*9);ctx.lineTo((l+r)/2+7,sy-q*9-6);ctx.stroke()}ctx.globalAlpha=1}});
+  /* 粒子（炎・煙・土煙・風） */
+  ctx.globalCompositeOperation='source-over';
+  for(const p of parts){const a=Math.max(0,Math.min(1,p.life));if(p.streak){ctx.strokeStyle=rgba(p.c,a*.35);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(X(p.x),Y(p.y));ctx.lineTo(X(p.x-p.vx*.06),Y(p.y));ctx.stroke();continue}
+    ctx.fillStyle=p.hot&&a<.5?rgba(mix(p.c,C.grey,1-a*2),a*.6):rgba(p.c,a*(p.hot?.9:.5));ctx.beginPath();ctx.arc(X(p.x),Y(p.y),clamp(p.r*k*(p.hot?(1.25-a*.5)*.6:.8),.8,p.hot?6:5),0,7);ctx.fill()}
+  /* ロケット */
+  if(S.res!==-1)drawLander(X(S.x),Y(S.y),S.a,k,S.fuel>0?S.thr:0,t);
+  for(const b of debris){ctx.save();ctx.translate(X(b.x),Y(b.y));ctx.rotate(b.a);ctx.fillStyle=b.s>.6?mix(C.grey,WH,.6):C.orange;ctx.globalAlpha=Math.min(1,b.life);ctx.fillRect(-b.s*k/2,-b.s*k/4,b.s*k,b.s*k/2);ctx.restore()}ctx.globalAlpha=1;
+  for(const r of rings){ctx.strokeStyle=rgba(r.c,Math.max(0,1-r.r/(r.big?12:8))*.8);ctx.lineWidth=r.big?3:2;ctx.beginPath();ctx.ellipse(X(r.x),Y(r.y),r.r*k,r.big?r.r*k:r.r*k*.25,0,0,7);ctx.stroke()}
+  /* 成功の旗 */
+  if(flagT>0&&endE&&endE.k==='win'){const p=L.pads[endE.i],sd=S.lx>=0?-1:1,fx=X(S.x+sd*2.6),gy=Y(p.y),hgt=Math.min(1,flagT/.6)*3.4*k;ctx.strokeStyle=rgba(WH,.9);ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(fx,gy);ctx.lineTo(fx,gy-hgt);ctx.stroke();
+    if(flagT>.4){const fw=1.6*k,fh=1*k,wv=RM?0:Math.sin(flagT*6)*.15*k;ctx.fillStyle=C.blue;ctx.beginPath();ctx.moveTo(fx,gy-hgt);ctx.quadraticCurveTo(fx+fw*.5,gy-hgt+wv,fx+fw,gy-hgt);ctx.lineTo(fx+fw,gy-hgt+fh);ctx.quadraticCurveTo(fx+fw*.5,gy-hgt+fh+wv,fx,gy-hgt+fh);ctx.fill();
+      ctx.fillStyle=rgba(WH,.9);ctx.beginPath();ctx.arc(fx+fw*.5,gy-hgt+fh*.5,fh*.22,0,7);ctx.fill()}}
+  ctx.textAlign='center';ctx.font='600 13px '+getComputedStyle(document.body).fontFamily;
+  for(const p of pops){ctx.globalAlpha=Math.min(1,p.life*2);const tw=ctx.measureText(p.t).width+16,x=X(p.x),y=Y(p.y);ctx.fillStyle=rgba(C.card,.9);ctx.beginPath();ctx.roundRect(x-tw/2,y-12,tw,24,12);ctx.fill();ctx.fillStyle=p.c;ctx.fillText(p.t,x,y+4.5)}ctx.globalAlpha=1;
+  /* 境界 */
+  ctx.setLineDash([4,6]);ctx.strokeStyle=rgba(C.red,.4);ctx.lineWidth=1;for(const bx of[0,L.Wd]){const sx=X(bx);if(sx>-2&&sx<w+2){ctx.beginPath();ctx.moveTo(sx,0);ctx.lineTo(sx,h);ctx.stroke()}}ctx.setLineDash([]);
+  if(state!=='demo'&&state!=='menu')drawHUD(X,Y);
+  if(flash>0){ctx.fillStyle=rgba(C.orange,flash*.3);ctx.fillRect(-20,-20,w+40,h+40)}
+  ctx.restore()}
+function drawLander(x,y,a,k,thr,t){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.scale(k,k);
+  if(thr>0){const len=(1.6+Math.random()*.7)*(.5+thr*.7)*(RM?1:1),fg=ctx.createLinearGradient(0,1.35,0,1.35+len);fg.addColorStop(0,'rgba(255,255,255,.95)');fg.addColorStop(.25,rgba(C.yellow,.9));fg.addColorStop(.6,rgba(C.orange,.65));fg.addColorStop(1,rgba(C.red,0));
+    ctx.fillStyle=fg;ctx.beginPath();ctx.moveTo(-.5,1.36);ctx.quadraticCurveTo(-.3,1.36+len*.6,0,1.36+len);ctx.quadraticCurveTo(.3,1.36+len*.6,.5,1.36);ctx.closePath();ctx.fill();
+    ctx.globalCompositeOperation='lighter';const gl=ctx.createRadialGradient(0,1.8,0,0,1.8,2.6);gl.addColorStop(0,rgba(C.orange,.45*thr));gl.addColorStop(1,rgba(C.orange,0));ctx.fillStyle=gl;ctx.fillRect(-2.6,-.8,5.2,5.2);ctx.globalCompositeOperation='source-over'}
+  ctx.lineCap='round';ctx.strokeStyle=mix(C.grey,WH,.25);ctx.lineWidth=.17;ctx.beginPath();ctx.moveTo(-.85,.5);ctx.lineTo(-1.5,1.62);ctx.moveTo(.85,.5);ctx.lineTo(1.5,1.62);ctx.moveTo(-.55,.95);ctx.lineTo(-1.25,1.2);ctx.moveTo(.55,.95);ctx.lineTo(1.25,1.2);ctx.stroke();
+  ctx.fillStyle=mix(C.grey,WH,.4);ctx.fillRect(-1.85,1.58,.7,.16);ctx.fillRect(1.15,1.58,.7,.16);
+  const bg=ctx.createLinearGradient(0,1.4,0,.9);bg.addColorStop(0,mix(C.grey,BK,.6));bg.addColorStop(1,mix(C.grey,BK,.2));ctx.fillStyle=bg;ctx.beginPath();ctx.moveTo(-.4,.92);ctx.lineTo(.4,.92);ctx.lineTo(.62,1.38);ctx.lineTo(-.62,1.38);ctx.closePath();ctx.fill();
+  const g=ctx.createLinearGradient(-1.1,0,1.1,0);g.addColorStop(0,'#fff');g.addColorStop(.55,mix(C.grey,WH,.75));g.addColorStop(1,mix(C.grey,BK,.15));ctx.fillStyle=g;
+  ctx.beginPath();ctx.arc(0,-.55,1.05,Math.PI,0);ctx.lineTo(1.1,.62);ctx.lineTo(.78,.98);ctx.lineTo(-.78,.98);ctx.lineTo(-1.1,.62);ctx.closePath();ctx.fill();ctx.strokeStyle=rgba(BK,.25);ctx.lineWidth=.05;ctx.stroke();
+  ctx.fillStyle=C.orange;ctx.fillRect(-1.08,.2,2.16,.17);
+  const wg=ctx.createRadialGradient(-.12,-.72,.02,0,-.6,.4);wg.addColorStop(0,mix(C.cyan,WH,.6));wg.addColorStop(1,mix(C.blue,BK,.3));ctx.fillStyle=wg;ctx.beginPath();ctx.arc(0,-.6,.36,0,7);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.arc(-.12,-.72,.09,0,7);ctx.fill();
+  ctx.fillStyle=mix(C.grey,BK,.3);ctx.fillRect(-1.2,-.95,.18,.3);ctx.fillRect(1.02,-.95,.18,.3);
+  ctx.restore()}
+function drawHUD(X,Y){const w=view.w,h=view.h,x0=12,y0=52,W=136,p=L.pads[Math.min(S.ti,L.pads.length-1)];
+  const sb=surfBelow(L,S.x,S.y-1.7,S.t),alt=S.land>=0?0:Math.max(0,S.y-1.7-sb),pv=p.mv?mvV(p.mv,S.t):0,vxr=S.vx-(p.mv&&Math.abs(S.x-padX(p,S.t))<30?pv:0),wd=windAt(L,S.t);
+  const rows=[['高度',Math.round(alt)+' m',null],['降下',Math.max(0,-S.vy).toFixed(1),Math.max(0,-S.vy)/VYM],['横',Math.abs(vxr).toFixed(1),Math.abs(vxr)/VXM],['傾き',Math.round(Math.abs(S.a)*180/Math.PI)+'°',Math.abs(S.a)/AM],['燃料',Math.round(100*S.fuel/L.cap)+'%',-S.fuel/L.cap]];
+  if(L.wind)rows.push(['風',Math.abs(wd).toFixed(1),'wind']);const H=12+rows.length*18;
+  ctx.textAlign='left';ctx.fillStyle=rgba(C.card,.84);ctx.beginPath();ctx.roundRect(x0,y0,W,H,12);ctx.fill();
+  rows.forEach((r,i)=>{const y=y0+17+i*18;ctx.font='500 11px '+getComputedStyle(document.body).fontFamily;ctx.fillStyle=C.ink2||C.ink;ctx.fillText(r[0],x0+10,y);
+    ctx.font='600 12px '+getComputedStyle(document.body).fontFamily;ctx.textAlign='right';ctx.fillStyle=C.ink;ctx.fillText(r[1],x0+W-9,y);ctx.textAlign='left';
+    const bx=x0+40,bw=W-92,by=y-6;if(r[2]===null)return;ctx.fillStyle=C.fill;ctx.beginPath();ctx.roundRect(bx,by,bw,5,2.5);ctx.fill();
+    if(r[2]==='wind'){const sd=Math.sign(wd),len=clamp(Math.abs(wd)/1.4,0,1)*bw/2;ctx.fillStyle=C.orange;ctx.fillRect(bx+bw/2+(sd<0?-len:0),by,len,5);ctx.fillStyle=C.ink2;ctx.fillRect(bx+bw/2-.5,by-2,1,9);return}
+    let v,col;if(r[2]<0){v=-r[2];col=v<.15?C.red:v<.3?C.orange:C.green}else{v=clamp(r[2]*.6,0,1);col=alt>25?C.blue:r[2]>1?C.red:r[2]>.75?C.orange:C.green;ctx.fillStyle=C.ink3;ctx.fillRect(bx+bw*.6-.5,by-2,1,9)}
+    ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(bx,by,Math.max(2,bw*v),5,2.5);ctx.fill()});
+  /* 画面外の目標への矢印 */
+  const px=X(padX(p,S.t)),py=Y(p.y);if(S.res)return;const m=26,inside=px>m&&px<w-m&&py>y0+H&&py<h-m;
+  if(!inside){const cx=w/2,cy=h/2,dx=px-cx,dy=py-cy,s=Math.min((w/2-m)/Math.abs(dx||1e-6),(h/2-m)/Math.abs(dy||1e-6)),ax=cx+dx*s,ay=Math.max(y0+H+m,cy+dy*s),an=Math.atan2(dy,dx),col=p.kind==='fuel'?C.cyan:C.green;
+    ctx.fillStyle=rgba(C.card,.84);ctx.beginPath();ctx.arc(ax,ay,15,0,7);ctx.fill();ctx.save();ctx.translate(ax,ay);ctx.rotate(an);ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(8,0);ctx.lineTo(-4,-6);ctx.lineTo(-1,0);ctx.lineTo(-4,6);ctx.closePath();ctx.fill();ctx.restore();
+    const dist=Math.round(Math.hypot(padX(p,S.t)-S.x,p.y-S.y));ctx.font='600 11px '+getComputedStyle(document.body).fontFamily;ctx.textAlign='center';const lx=clamp(ax,30,w-30),ly=ay+(ay>h-50?-24:28);
+    ctx.fillStyle=rgba(C.card,.84);const tw=ctx.measureText(dist+' m').width+12;ctx.beginPath();ctx.roundRect(lx-tw/2,ly-11,tw,16,8);ctx.fill();ctx.fillStyle=C.ink;ctx.fillText(dist+' m',lx,ly+1)}}
+
+/* ---------- ループ：固定タイムステップ ---------- */
+function tick(){const inp=auto||state==='demo'?ap(L,S,M):inputNow();step(L,S,inp);if(S.ev){const e=S.ev;S.ev=null;onEv(e)}}
+function frame(now){const rdt=Math.min(.1,(now-last)/1000||0);last=now;
+  if((state==='play'||state==='demo')&&S&&!S.res){acc+=rdt;let n=0;while(acc>=DT&&n<40&&!S.res){tick();n++;acc-=DT}if(n>=40)acc=0}else acc=0;
+  fx(rdt);draw();hud();requestAnimationFrame(frame)}
+board.classList.toggle('one',mode==='one');
+stage=nextStage();Kit.best(ID,total());menu();requestAnimationFrame(frame);
+
+/* 自動テスト用の窓口 */
+window.__lander={NST,DT,VYM,VXM,AM,WORLDS,build,gen,stageL,sim0,step,ap,runAP,rate,hit,route,padX,mvV,windAt,surfBelow,inputNow,startStage,menu,grid,pause,
+  info:()=>({state,stage,mode,auto,S:S&&{x:S.x,y:S.y,vx:S.vx,vy:S.vy,a:S.a,fuel:S.fuel,ti:S.ti,land:S.land,res:S.res,why:S.why,t:S.t,n:S.n},prog:prog.slice(),total:total(),cam:{...cam},held:{l:held.l.size,r:held.r.size,t:held.t.size}}),
+  set(o){if('auto'in o)auto=o.auto;if('mode'in o){mode=o.mode;board.classList.toggle('one',mode==='one')}if('fuel'in o)S.fuel=o.fuel;if('state'in o)state=o.state}};
+}
+</script>
+</body>
+</html>

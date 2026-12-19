@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Trail</title>
+<meta name="claude:search" content="Trail はスマートフォン向けに再設計したスネークゲーム。スワイプ・盤上タップ・矢印キーで光の筋を操り、餌を食べて体を伸ばす。金の餌・縮小・スロー・ゴーストの特殊な餌、コンボ倍率、長さに応じた段階的な加速があり、クラシック・ラップ・迷路（全20ステージ）・タイムアタックの4モードで遊べる。体は滑らかに補間された光の線で描かれ、iOS 純正アプリ風の上品なデザインでダークモードにも対応する。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かで澄んだ一筆書き。余計な言葉は置かず、伸びていく光と音階で手応えを伝える。
+IDEA: 定番のスネークを、光の筋が伸びていく感覚に。マス単位の正確さと、補間された滑らかな動きを両立し、特殊な餌とモードで深みを足す。
+PICTURE: 白いカードに淡い点のグリッド。ミントから青へ移ろう太い光の線が角を丸く曲がり、頭は少し明るく灯る。餌を食べると光の波が尾へ流れる。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。体は mint→blue、餌は pink、金は yellow、縮小 purple、スロー orange、ゴースト indigo。
+LAYOUT: 戻る → 大見出し → 成績行（長さ／スコア／モード）→ 盤面カード（モード情報と効果のチップ）。
+*/
+.board.shake{animation:shk .38s}
+@keyframes shk{20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-3px)}}
+.chip{transition:opacity .25s}
+/* 盤はグリッドの縦横比に合わせる（余白の多い縦長カードにしない） */
+.board{flex:0 1 auto;aspect-ratio:15/24.2}
+#sMode{font-size:15px;line-height:25.3px}@media(min-width:400px){#sMode{font-size:17px}}
+@media(max-height:680px){/* 盤はグリッドの縦横比に合わせる（余白の多い縦長カードにしない） */
+.board{flex:0 1 auto;aspect-ratio:15/24.2}
+#sMode{font-size:15px;line-height:20.7px}}
+.lg{width:28px;height:28px;flex:none}
+.sgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.sg{height:56px;border:0;border-radius:12px;background:var(--card);color:var(--ink);font:600 17px/1 var(--display);font-variant-numeric:tabular-nums;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;transition:transform .12s}
+.sg:active{transform:scale(.95)}
+.sg.cur{box-shadow:inset 0 0 0 2px var(--blue)}
+.sg:disabled{color:var(--ink3);cursor:default}
+.sg i{width:6px;height:6px;border-radius:50%;background:var(--fill)}.sg i.ok{background:var(--mint)}
+.sg svg{width:12px;height:12px;fill:var(--ink3)}
+@media(prefers-reduced-motion:reduce){.board.shake{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">スネーク</div><h1>Trail</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLen">3</b><span>長さ</span></div>
+    <div class="stat"><b id="sScore">0</b><span>スコア</span></div>
+    <div class="stat"><b id="sMode">クラシック</b><span>モード</span></div>
+  </div>
+  <div class="board" id="board" aria-label="ゲーム盤。スワイプか、頭の左右・上下をタップで方向転換">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='trail';
+const $=id=>document.getElementById(id);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let C=Kit.colors();
+const COLS=15,ROWS=23,NST=20;
+const DIRS=[[0,-1],[1,0],[0,1],[-1,0]];            /* 上 右 下 左 */
+const MODES={classic:'クラシック',wrap:'ラップ',maze:'迷路',time:'タイムアタック'};
+const DIFFS={easy:['ゆったり',5.5],normal:['ふつう',7.5],fast:['はやい',10]};
+const FOOD={normal:{c:'pink',n:'餌',g:1,p:10},gold:{c:'yellow',n:'金の餌',g:3,p:40,life:5},shrink:{c:'purple',n:'縮小',g:0,p:5,life:9},
+  slow:{c:'orange',n:'スロー',g:0,p:5,life:9},ghost:{c:'indigo',n:'ゴースト',g:0,p:5,life:9}};
+const SCALE=[0,2,4,7,9];                           /* 長調の五音音階 */
+let mode=Kit.store.get('arcade-trail-mode','classic');if(!MODES[mode])mode='classic';
+let diff=Kit.store.get('arcade-trail-diff','normal');if(!DIFFS[diff])diff='normal';
+let prog=Math.min(NST,+Kit.store.get('arcade-trail-maze',0)||0);    /* クリア済みステージ数 */
+const bestOf=m=>m==='classic'?Kit.best(ID):+Kit.store.get('arcade-trail-best-'+m,0)||0;
+
+/* ================= ゲームの論理（描画から独立、テストから直接呼べる） ================= */
+const isWrap=g=>g.mode==='wrap'||g.mode==='time';
+const cellAt=(x,y)=>y*COLS+x;
+function mazeTarget(st){return 10+Math.round(st*1.7)}
+function mazeWalls(st){const r=Kit.rng('trail-maze-v1-'+st);
+  for(let a=0;a<2000;a++){const W=new Uint8Array(COLS*ROWS),vm=st>=6&&r()<.55;
+    const put=(x,y)=>{if(x<0||y<0||x>=COLS||y>=ROWS)return;const xs=[x,COLS-1-x],ys=vm?[y,ROWS-1-y]:[y];for(const a of xs)for(const b of ys)W[cellAt(a,b)]=1};
+    const n=(vm?1:2)+Math.floor(st*(vm?.32:.55))+(r()*2|0);
+    for(let p=0;p<n;p++){const t=r()*5|0,x=1+(r()*6|0),y=1+(r()*(vm?10:21)|0),len=2+(r()*(2+st/5)|0);
+      if(t===0)for(let i=0;i<len;i++)put(x+i,y);
+      else if(t===1)for(let i=0;i<len;i++)put(x,y+i);
+      else if(t===2){for(let i=0;i<len;i++){put(x+i,y);put(x,y+i)}}
+      else if(t===3){put(x,y);put(x+1,y);put(x,y+1);put(x+1,y+1)}
+      else{for(let i=0;i<len;i++){put(x+i,y);put(x+len-1,y+i)}}}
+    for(let y=7;y<ROWS-1;y++)for(let x=6;x<=8;x++)W[cellAt(x,y)]=0;             /* 開始位置の通路 */
+    let walls=0;for(const v of W)walls+=v;
+    if(walls<6+st*2.4||walls>COLS*ROWS*.3)continue;
+    if(mazeOk(W,mazeTarget(st)))return W}
+  return new Uint8Array(COLS*ROWS)}
+/* 空きマスが全て連結、袋小路（空き隣接 1 以下）なし、目標の 4 倍以上の広さ */
+function mazeOk(W,target){let free=0,start=-1;
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){if(W[cellAt(x,y)])continue;free++;start=cellAt(x,y);let k=0;
+    for(const [dx,dy] of DIRS){const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<COLS&&ny<ROWS&&!W[cellAt(nx,ny)])k++}if(k<2)return false}
+  if(free<target*4)return false;
+  const seen=new Uint8Array(COLS*ROWS),st=[start];seen[start]=1;let cnt=0;
+  while(st.length){const c=st.pop();cnt++;const x=c%COLS,y=c/COLS|0;for(const [dx,dy] of DIRS){const nx=x+dx,ny=y+dy;
+    if(nx<0||ny<0||nx>=COLS||ny>=ROWS)continue;const n=cellAt(nx,ny);if(!W[n]&&!seen[n]){seen[n]=1;st.push(n)}}}
+  return cnt===free&&!hasCut(W,start)}
+/* 切断点（そこを塞ぐと盤が分かれるマス）があると、長い体が入り口 1 つの袋に閉じ込められる。全マスが輪の上にあることを保証 */
+function hasCut(W,root){const disc=new Int32Array(COLS*ROWS).fill(-1),low=new Int32Array(COLS*ROWS);let time=0,cut=false;
+  const kids=c=>{const x=c%COLS,y=c/COLS|0,o=[];for(const [dx,dy] of DIRS){const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<COLS&&ny<ROWS&&!W[cellAt(nx,ny)])o.push(cellAt(nx,ny))}return o};
+  const st=[[root,-1,kids(root),0]];disc[root]=low[root]=time++;let rootKids=0;
+  while(st.length){const f=st[st.length-1],[c,par,ks]=f;
+    if(f[3]<ks.length){const n=ks[f[3]++];if(n===par)continue;if(disc[n]<0){disc[n]=low[n]=time++;if(c===root)rootKids++;st.push([n,c,kids(n),0])}else low[c]=Math.min(low[c],disc[n])}
+    else{st.pop();if(par>=0){low[par]=Math.min(low[par],low[c]);if(par!==root&&low[c]>=disc[par])cut=true}}}
+  return cut||rootKids>1}
+
+function newGame(m,st,df,seed){const g={mode:m,stage:st||1,diff:df||'normal',rng:Kit.rng(seed==null?(Date.now()^(Math.random()*1e9))>>>0:seed),
+    walls:new Uint8Array(COLS*ROWS),snake:[{x:7,y:16},{x:7,y:17},{x:7,y:18}],prev:null,dir:0,mdir:0,q:[],grow:0,foods:[],
+    score:0,eaten:0,combo:0,maxCombo:0,lastEat:-99,time:0,tleft:m==='time'?60:0,ghostT:0,slowT:0,alive:true,cleared:false,
+    steps:0,moved:false,started:false,acc:0,maxLen:3,target:0,auto:false};
+  if(m==='maze'){g.walls=mazeWalls(g.stage);g.target=mazeTarget(g.stage)}
+  g.prev=g.snake.slice();spawn(g,'normal');if(m==='time')spawn(g,'normal');return g}
+function freeCells(g){const occ=new Uint8Array(COLS*ROWS);for(let i=0;i<occ.length;i++)occ[i]=g.walls[i];
+  for(const s of g.snake)occ[cellAt(s.x,s.y)]=1;for(const f of g.foods)occ[cellAt(f.x,f.y)]=1;
+  const h=g.snake[0],out=[];for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){if(occ[cellAt(x,y)])continue;
+    if(Math.abs(x-h.x)+Math.abs(y-h.y)<2)continue;out.push({x,y})}return out}
+function spawn(g,k){const fc=freeCells(g);if(!fc.length)return null;const c=fc[g.rng()*fc.length|0];
+  const f={x:c.x,y:c.y,k,born:g.time,life:FOOD[k].life||0};g.foods.push(f);return f}
+function input(g,d){const last=g.q.length?g.q[g.q.length-1]:g.dir;if(d===last||d===(last+2)%4||g.q.length>=3)return false;g.q.push(d);return true}
+function tps(g){let v=DIFFS[g.diff][1]+Math.min(6,Math.floor((g.snake.length-3)/5)*.6);
+  if(g.mode==='maze')v+=g.stage*.08;if(g.mode==='time')v+=Math.min(2.5,(60-g.tleft)/24);if(g.slowT>0)v*=.6;return v}
+function tick(g){const ev=[];if(g.auto){const d=aiDir(g);g.q=[];if(d!==g.dir&&d!==(g.dir+2)%4)g.q.push(d)}
+  if(g.q.length)g.dir=g.q.shift();
+  const h=g.snake[0];let nx=h.x+DIRS[g.dir][0],ny=h.y+DIRS[g.dir][1];
+  if(isWrap(g)){if(nx<0||ny<0||nx>=COLS||ny>=ROWS)ev.push({t:'wrap'});nx=(nx+COLS)%COLS;ny=(ny+ROWS)%ROWS}
+  else if(nx<0||ny<0||nx>=COLS||ny>=ROWS){g.alive=false;ev.push({t:'die',why:'wall'});return ev}
+  if(g.walls[cellAt(nx,ny)]){g.alive=false;ev.push({t:'die',why:'wall'});return ev}
+  const n=g.snake.length;let hit=-1;
+  for(let i=0;i<n;i++){if(i===n-1&&g.grow===0)break;if(g.snake[i].x===nx&&g.snake[i].y===ny){hit=i;break}}
+  if(hit>=0&&g.ghostT<=0){
+    if(g.mode==='time'){const cut=g.snake.splice(hit);g.grow=0;g.tleft=Math.max(0,g.tleft-3);ev.push({t:'cut',cells:cut})}
+    else{g.alive=false;ev.push({t:'die',why:'self'});return ev}}
+  g.prev=g.snake.slice();g.snake.unshift({x:nx,y:ny});if(g.grow>0)g.grow--;else g.snake.pop();
+  g.mdir=g.dir;g.moved=true;g.steps++;
+  const fi=g.foods.findIndex(f=>f.x===nx&&f.y===ny);if(fi>=0)eat(g,g.foods.splice(fi,1)[0],ev);
+  g.maxLen=Math.max(g.maxLen,g.snake.length);
+  if(g.mode==='maze'&&!g.cleared&&g.snake.length>=g.target){g.cleared=true;ev.push({t:'clear'})}
+  return ev}
+function eat(g,f,ev){const F=FOOD[f.k];g.eaten++;g.combo=g.time-g.lastEat<=4?Math.min(5,g.combo+1):1;g.lastEat=g.time;g.maxCombo=Math.max(g.maxCombo,g.combo);
+  g.grow+=F.g;let cut=[];
+  if(f.k==='shrink'){const k=Math.min(4,g.snake.length-3);cut=g.snake.splice(g.snake.length-k,k);g.grow=0;g.prev=g.snake.slice()}
+  else if(f.k==='slow')g.slowT=5;else if(f.k==='ghost')g.ghostT=5;
+  const pts=g.mode==='time'?(f.k==='gold'?3:1):F.p*g.combo;g.score+=pts;
+  ev.push({t:'eat',f,pts,combo:g.combo,cut});
+  if(f.k==='normal'){spawn(g,'normal');
+    if(!g.foods.some(x=>x.k!=='normal')){const r=g.rng(),L=g.snake.length;
+      if(r<.2)spawn(g,'gold');
+      else if(r<.3&&L>=(g.mode==='maze'?g.target-4:12))spawn(g,'shrink');
+      else if(r<.38&&L>=9)spawn(g,'slow');
+      else if(r<.46&&L>=10&&g.mode!=='time')spawn(g,'ghost')}}}
+function advance(g,dt){const ev=[];if(!g.alive||g.cleared||!g.started)return ev;
+  g.time+=dt;if(g.slowT>0)g.slowT=Math.max(0,g.slowT-dt);if(g.ghostT>0)g.ghostT=Math.max(0,g.ghostT-dt);
+  for(let i=g.foods.length-1;i>=0;i--){const f=g.foods[i];if(f.life&&g.time-f.born>f.life){g.foods.splice(i,1);ev.push({t:'expire',f})}}
+  if(g.mode==='time'){g.tleft-=dt;if(g.tleft<=0){g.tleft=0;g.alive=false;ev.push({t:'timeup'});return ev}}
+  g.acc+=dt;let iv=1/tps(g),n=0;
+  while(g.acc>=iv&&n<4){g.acc-=iv;n++;ev.push(...tick(g));if(!g.alive||g.cleared)break;iv=1/tps(g)}
+  if(g.acc>iv)g.acc=iv*.99;return ev}
+
+/* ---- 自動プレイ：BFS で餌へ。食べた後に自分の尾へ届くかを確かめ、届かなければ尾を追う ---- */
+function nb(g,c){const x=c%COLS,y=c/COLS|0,out=[];for(let d=0;d<4;d++){let nx=x+DIRS[d][0],ny=y+DIRS[d][1];
+    if(isWrap(g)){nx=(nx+COLS)%COLS;ny=(ny+ROWS)%ROWS}else if(nx<0||ny<0||nx>=COLS||ny>=ROWS)continue;
+    const n=cellAt(nx,ny);if(!g.walls[n])out.push([n,d])}return out}
+function bfs(g,from,block){const D=new Int16Array(COLS*ROWS).fill(-1),P=new Int32Array(COLS*ROWS).fill(-1),q=[from];D[from]=0;
+  for(let i=0;i<q.length;i++){const c=q[i];for(const [n] of nb(g,c))if(D[n]<0&&!block[n]){D[n]=D[c]+1;P[n]=c;q.push(n)}}return{D,P}}
+function blockOf(g,body,keepTail){const b=new Uint8Array(COLS*ROWS);for(let i=0;i<body.length-(keepTail?1:0);i++)b[body[i]]=1;return b}
+function tailOk(g,body,gp){const b=blockOf(g,body,true),{D}=bfs(g,body[0],b);return D[body[body.length-1]]>(gp||0)||body.length<4}
+function area(g,c,blk){const {D}=bfs(g,c,blk);let k=0;for(const v of D)if(v>=0)k++;return k}
+function aiDir(g){const body=g.snake.map(s=>cellAt(s.x,s.y)),h=body[0],free=g.grow===0;
+  const blk=blockOf(g,body,free);
+  const avoid=new Uint8Array(COLS*ROWS);for(const f of g.foods)if(f.k==='shrink')avoid[cellAt(f.x,f.y)]=1;
+  const bb=blk.slice();for(let i=0;i<bb.length;i++)if(avoid[i])bb[i]=1;
+  const {D,P}=bfs(g,h,bb);let best=null;
+  for(const f of g.foods){if(f.k==='shrink')continue;const c=cellAt(f.x,f.y);if(D[c]>0&&(!best||D[c]<D[best.c]))best={c,f}}
+  if(best){const path=[];for(let c=best.c;c!==h;c=P[c])path.push(c);
+    const nb2=[...path,...body].slice(0,body.length+g.grow+FOOD[best.f.k].g);
+    if(tailOk(g,nb2)){const first=path[path.length-1];for(const [n,d] of nb(g,h))if(n===first)return d}}
+  let pick=null,pv=-1,any=null,av=-1;
+  for(const [n,d] of nb(g,h)){if(blk[n])continue;
+    const nb2=[n,...body].slice(0,body.length+(g.grow>0?1:0));const ar=area(g,n,blockOf(g,nb2,false));if(ar>av){av=ar;any=d}
+    if(!tailOk(g,nb2,Math.max(0,g.grow-1)))continue;
+    const {D:D2}=bfs(g,n,blockOf(g,nb2,true)),v=D2[nb2[nb2.length-1]]+(g.rng()*.5);if(v>pv){pv=v;pick=d}}
+  if(pick!=null)return pick;if(any!=null)return any;
+  for(const [n,d] of nb(g,h))if(!blk[n])return d;return g.dir}
+
+/* ================= 表示・入力 ================= */
+const bgC=document.createElement('canvas'),bodyC=document.createElement('canvas'),bctx=bodyC.getContext('2d');
+let cs=20,ox=0,oy=0,bgDirty=true,font='';
+const board=$('board'),view=Kit.canvas($('cv'),layout),ctx=view.ctx;
+const rgb=s=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(s||'');return m?[+m[1],+m[2],+m[3]]:[128,128,128]};
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const rgba=(c,a)=>'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+(a==null?1:a)+')';
+const WHITE=[255,255,255];
+let P={};function pal(){C=Kit.colors();for(const k in C)P[k]=rgb(C[k]);P.dark=P.card[0]+P.card[1]+P.card[2]<300;bgDirty=true}
+pal();Kit.onTheme(pal);
+function layout(w,h){const top=52,pad=12;cs=Math.floor(Math.min((w-pad*2)/COLS,(h-top-pad)/ROWS)*2)/2;
+  ox=Math.round((w-cs*COLS)/2);oy=Math.round(top+(h-top-pad-cs*ROWS)/2);
+  const dpr=Math.min(devicePixelRatio||1,3);for(const c of [bgC,bodyC]){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr)}bgDirty=true;
+  font=getComputedStyle(document.body).fontFamily}
+const X=x=>ox+(x+.5)*cs,Y=y=>oy+(y+.5)*cs;
+
+let g=null,state='demo',parts=[],pops=[],waves=[],shake=0,dieT=0,flash=0,hintT=0;
+
+function paintBg(){bgDirty=false;const c=bgC.getContext('2d'),d=view.dpr;c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,view.w,view.h);
+  const wrap=isWrap(g),gw=cs*COLS,gh=cs*ROWS;
+  c.fillStyle=rgba(mix(P.card,P.bg,P.dark?.0:.35));c.beginPath();c.roundRect(ox-4,oy-4,gw+8,gh+8,14);c.fill();
+  c.strokeStyle=rgba(P.ink,wrap?.12:.16);c.lineWidth=1.2;if(wrap)c.setLineDash([3,5]);c.stroke();c.setLineDash([]);
+  c.fillStyle=rgba(P.ink,P.dark?.2:.16);
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){if(g.walls[cellAt(x,y)])continue;c.beginPath();c.arc(X(x),Y(y),Math.max(1,cs*.055),0,7);c.fill()}
+  const wc=mix(P.card,P.ink,P.dark?.2:.12),hi=mix(wc,P.dark?P.ink:WHITE,.18),ins=cs*.08;
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){if(!g.walls[cellAt(x,y)])continue;const px=ox+x*cs,py=oy+y*cs;
+    c.fillStyle=rgba(wc);c.beginPath();c.roundRect(px+ins,py+ins,cs-ins*2,cs-ins*2,cs*.24);c.fill();
+    if(x+1<COLS&&g.walls[cellAt(x+1,y)])c.fillRect(px+cs/2,py+ins,cs,cs-ins*2);
+    if(y+1<ROWS&&g.walls[cellAt(x,y+1)])c.fillRect(px+ins,py+cs/2,cs-ins*2,cs);
+    if(x+1<COLS&&y+1<ROWS&&g.walls[cellAt(x+1,y)]&&g.walls[cellAt(x,y+1)]&&g.walls[cellAt(x+1,y+1)])c.fillRect(px+cs/2,py+cs/2,cs,cs)}
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){if(!g.walls[cellAt(x,y)]||(y>0&&g.walls[cellAt(x,y-1)]))continue;
+    c.fillStyle=rgba(hi);c.fillRect(ox+x*cs+ins+cs*.18,oy+y*cs+ins,cs-ins*2-cs*.36,1.2)}}
+
+/* 体の折れ線（ワラップ時は展開した座標）を補間で作る */
+function bodyPoints(p){const s=g.snake,n=s.length,wrap=isWrap(g),dl=(a,b,M)=>{let d=a-b;if(wrap){if(d>1)d-=M;if(d<-1)d+=M}return d};
+  const U=[[s[0].x,s[0].y]];for(let i=1;i<n;i++){const u=U[i-1];U.push([u[0]+dl(s[i].x,s[i-1].x,COLS),u[1]+dl(s[i].y,s[i-1].y,ROWS)])}
+  const pts=[];if(g.moved){const d=DIRS[g.mdir];pts.push([U[0][0]-d[0]*(1-p),U[0][1]-d[1]*(1-p)])}else pts.push(U[0]);
+  for(let i=1;i<n;i++)pts.push(U[i]);
+  const pl=g.prev[g.prev.length-1],cl=s[n-1];
+  if(g.moved&&(pl.x!==cl.x||pl.y!==cl.y)&&Math.abs(dl(pl.x,cl.x,COLS))+Math.abs(dl(pl.y,cl.y,ROWS))===1){const u=U[n-1],tx=u[0]+dl(pl.x,cl.x,COLS),ty=u[1]+dl(pl.y,cl.y,ROWS);pts.push([tx+(u[0]-tx)*p,ty+(u[1]-ty)*p])}
+  const out=[pts[0]];
+  for(let i=1;i<pts.length-1;i++){const a=pts[i-1],b=pts[i],c=pts[i+1];const l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]);
+    const cr=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);
+    if(l1<1e-4||l2<1e-4||Math.abs(cr)<1e-6){out.push(b);continue}
+    const r=Math.min(.5,l1,l2),s0=[b[0]+(a[0]-b[0])*r/l1,b[1]+(a[1]-b[1])*r/l1],s1=[b[0]+(c[0]-b[0])*r/l2,b[1]+(c[1]-b[1])*r/l2];
+    for(let k=0;k<=6;k++){const t=k/6,u=1-t;out.push([u*u*s0[0]+2*u*t*b[0]+t*t*s1[0],u*u*s0[1]+2*u*t*b[1]+t*t*s1[1]])}}
+  if(pts.length>1)out.push(pts[pts.length-1]);
+  const q=[out[0]];for(let i=1;i<out.length;i++){const a=q[q.length-1];if(Math.hypot(out[i][0]-a[0],out[i][1]-a[1])>1e-4)q.push(out[i])}return q}
+
+function drawBody(pts){const c=bctx,d=view.dpr;c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,view.w,view.h);if(!pts.length)return;
+  const L=[0];for(let i=1;i<pts.length;i++)L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));const tot=L[L.length-1]||1;
+  let offs=[[0,0]];if(isWrap(g)){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of pts){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])}
+    offs=[];for(const dx of[-COLS,0,COLS])for(const dy of[-ROWS,0,ROWS])if(x1+dx>-1&&x0+dx<COLS&&y1+dy>-1&&y0+dy<ROWS)offs.push([dx,dy]);
+    c.save();c.beginPath();c.rect(ox,oy,cs*COLS,cs*ROWS);c.clip()}
+  const W=cs*.64,head=mix(P.mint,WHITE,P.dark?.25:.12),tail=mix(P.blue,P.card,P.dark?.35:.3);
+  const wv=dd=>{let s=0;for(const w of waves){const e=dd-w.d;s+=Math.exp(-e*e/.9)*w.a}return Math.min(1,s)};
+  for(const [dx,dy] of offs){const SX=v=>X(v+dx),SY=v=>Y(v+dy);
+    const path=()=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(SX(p[0]),SY(p[1])):c.moveTo(SX(p[0]),SY(p[1])))};
+    c.lineCap='round';c.lineJoin='round';
+    path();if(P.dark){c.strokeStyle=rgba(P.teal,.07);c.lineWidth=W*2.6;c.stroke();c.strokeStyle=rgba(P.teal,.09);c.lineWidth=W*1.6;c.stroke()}else{c.save();c.translate(0,cs*.12);c.strokeStyle='rgba(0,0,0,.07)';c.lineWidth=W*1.08;c.stroke();c.restore()}
+    for(let i=1;i<pts.length;i++){const dm=(L[i]+L[i-1])/2,t=dm/tot,k=wv(dm);
+      let col=mix(head,tail,Math.pow(t,.8));if(dm<.7)col=mix(col,WHITE,P.dark?.35:.25);col=mix(col,P.dark?WHITE:mix(P.yellow,WHITE,.3),k*.6);
+      const taper=Math.min(1,(tot-dm)/2.5);c.strokeStyle=rgba(col);c.lineWidth=W*(.5+.5*taper)*(1+k*.22);
+      c.beginPath();c.moveTo(SX(pts[i-1][0]),SY(pts[i-1][1]));c.lineTo(SX(pts[i][0]),SY(pts[i][1]));c.stroke()}
+    c.save();c.translate(0,-W*.12);path();c.strokeStyle='rgba(255,255,255,'+(P.dark?.22:.3)+')';c.lineWidth=Math.max(1,W*.12);c.stroke();c.restore();
+    const hx=SX(pts[0][0]),hy=SY(pts[0][1]);const hg=c.createRadialGradient(hx,hy,0,hx,hy,W*1.3);
+    hg.addColorStop(0,rgba(mix(P.mint,WHITE,.6),P.dark?.55:.35));hg.addColorStop(1,rgba(P.mint,0));c.fillStyle=hg;c.beginPath();c.arc(hx,hy,W*1.3,0,7);c.fill();
+    c.fillStyle=rgba(mix(P.mint,WHITE,.5));c.beginPath();c.arc(hx,hy,W*.56,0,7);c.fill();
+    c.fillStyle='rgba(255,255,255,.9)';c.beginPath();c.arc(hx,hy,W*.22,0,7);c.fill()}
+  if(isWrap(g))c.restore()}
+
+function drawFood(c,f,x,y,r,t){const col=P[FOOD[f.k].c],age=g?g.time-f.born:1,sc=Math.min(1,age*4),pr=r*(.5+.5*sc);if(sc<=0)return;
+  const pulse=RM?0:Math.sin(t*4+f.x)*.06;const R=pr*(1+pulse);
+  const halo=c.createRadialGradient(x,y,0,x,y,R*2.4);halo.addColorStop(0,rgba(col,f.k==='gold'?.45:.22));halo.addColorStop(1,rgba(col,0));c.fillStyle=halo;c.beginPath();c.arc(x,y,R*2.4,0,7);c.fill();
+  if(f.k==='gold'){c.save();c.translate(x,y);c.rotate(RM?0:t*.9);c.strokeStyle=rgba(P.orange,.45);c.lineWidth=1.6;c.lineCap='round';
+    for(let i=0;i<8;i++){c.rotate(Math.PI/4);c.beginPath();c.moveTo(R*1.35,0);c.lineTo(R*(i%2?1.7:1.95),0);c.stroke()}c.restore()}
+  const gr=c.createRadialGradient(x-R*.35,y-R*.4,R*.1,x,y,R);gr.addColorStop(0,rgba(mix(col,WHITE,.55)));gr.addColorStop(1,rgba(col));
+  c.fillStyle=gr;c.beginPath();c.arc(x,y,R,0,7);c.fill();
+  c.strokeStyle='#fff';c.lineWidth=Math.max(1.4,R*.18);c.lineCap='round';const q=R*.5;c.beginPath();
+  if(f.k==='shrink'){c.moveTo(x-q,y);c.lineTo(x+q,y);c.stroke()}
+  else if(f.k==='slow'){c.arc(x,y,q*1.05,0,7);c.moveTo(x,y);c.lineTo(x,y-q*.7);c.moveTo(x,y);c.lineTo(x+q*.5,y+q*.2);c.stroke()}
+  else if(f.k==='ghost'){c.setLineDash([2,2.5]);c.arc(x,y,q*1.05,0,7);c.stroke();c.setLineDash([])}
+  if(f.life){const left=1-(age/f.life);c.strokeStyle=rgba(col,left<.3&&!RM&&Math.sin(t*16)>0?.3:.85);c.lineWidth=2;c.beginPath();c.arc(x,y,R+4,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.max(0,left));c.stroke()}}
+
+function burst(x,y,n,col,sp){if(RM)n=Math.ceil(n/3);for(let i=0;i<n;i++){const a=Math.random()*7,s=sp*(.3+Math.random());parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,c:col,sz:1.5+Math.random()*3,gv:120})}}
+function pop(x,y,txt,col){pops.push({x,y,txt,c:col,life:1})}
+
+function draw(rdt,now){const w=view.w,h=view.h;if(!w||!h||!g)return;if(bgDirty)paintBg();const t=now/1000;
+  ctx.save();ctx.clearRect(0,0,w,h);if(shake>0&&!RM)ctx.translate((Math.random()-.5)*12*shake,(Math.random()-.5)*12*shake);
+  ctx.drawImage(bgC,0,0,w,h);
+  for(const f of g.foods)drawFood(ctx,f,X(f.x),Y(f.y),cs*.3,t);
+  if(state!=='dying'&&state!=='over'){const p=g.started&&g.alive&&!g.cleared?Math.min(1,g.acc*tps(g)):1;drawBody(bodyPoints(p));
+    ctx.globalAlpha=g.ghostT>0?.42+.18*Math.sin(t*10):1;ctx.drawImage(bodyC,0,0,w,h);ctx.globalAlpha=1;
+    if(g.ghostT>0){const hx=X(g.snake[0].x),hy=Y(g.snake[0].y);ctx.strokeStyle=rgba(P.indigo,.7);ctx.setLineDash([3,4]);ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(hx,hy,cs*.7,0,7);ctx.stroke();ctx.setLineDash([])}}
+  for(const q of parts){ctx.globalAlpha=Math.max(0,q.life);ctx.fillStyle=rgba(q.c);ctx.beginPath();ctx.arc(q.x,q.y,q.sz*q.life+.4,0,7);ctx.fill()}ctx.globalAlpha=1;
+  ctx.textAlign='center';ctx.font='600 14px '+font;
+  for(const q of pops){ctx.globalAlpha=Math.min(1,q.life*1.8);const tw=ctx.measureText(q.txt).width+16;ctx.fillStyle=rgba(P.card,.9);ctx.beginPath();ctx.roundRect(q.x-tw/2,q.y-13,tw,24,12);ctx.fill();
+    ctx.fillStyle=rgba(P.dark?q.c:mix(q.c,[0,0,0],.2));ctx.fillText(q.txt,q.x,q.y+4.5)}ctx.globalAlpha=1;
+  if(state==='play'&&!g.started){ctx.fillStyle=rgba(P.card,.86);ctx.font='600 15px '+font;const s='スワイプでスタート',tw=ctx.measureText(s).width+28,y=Y(g.snake[0].y)-cs*2.2;
+    ctx.beginPath();ctx.roundRect(w/2-tw/2,y-17,tw,34,17);ctx.fill();ctx.fillStyle=rgba(P.ink);ctx.fillText(s,w/2,y+5)}
+  if(flash>0){ctx.fillStyle=rgba(P.mint,flash*.18);ctx.fillRect(0,0,w,h)}
+  ctx.restore()}
+
+/* ---- イベント → 演出 ---- */
+function note(len){const i=Math.min(len-3,30);return 392*Math.pow(2,(Math.floor(i/5)*12+SCALE[i%5])/12)}
+function handle(evs){for(const e of evs){
+  if(e.t==='eat'){const F=FOOD[e.f.k],x=X(e.f.x),y=Y(e.f.y),col=P[F.c];
+    waves.push({d:0,a:e.f.k==='gold'?1:.75});burst(x,y,e.f.k==='gold'?22:10,col,e.f.k==='gold'?220:140);
+    for(const c of e.cut)burst(X(c.x),Y(c.y),5,P.purple,90);
+    if(state!=='play')continue;
+    pop(x,y-cs,(g.mode==='time'?'+'+e.pts:'+'+e.pts)+(e.combo>1&&g.mode!=='time'?'  ×'+e.combo:''),col);
+    const f=note(g.snake.length+g.grow);
+    if(e.f.k==='gold'){Kit.chord([f,f*1.25,f*1.5,f*2],.14,'sine',.07,.05);Kit.buzz(20)}
+    else if(e.f.k==='normal'){Kit.tone(f,.13,'sine',.09);Kit.tone(f*2,.08,'sine',.025);Kit.buzz(8)}
+    else{Kit.chord([f,f*1.5],.12,'triangle',.07,.06);Kit.buzz(12);Kit.toast(F.n+(e.f.k==='shrink'?'：体が短くなった':e.f.k==='slow'?'：5 秒間ゆっくり':'：5 秒間 体を通り抜けられる'))}}
+  else if(e.t==='cut'){for(const c of e.cells)burst(X(c.x),Y(c.y),4,P.blue,120);if(state==='play'){shake=.6;Kit.tone(220,.16,'triangle',.08);Kit.buzz(30);pop(X(g.snake[0].x),Y(g.snake[0].y)-cs,'−3 秒',P.red)}}
+  else if(e.t==='expire'){burst(X(e.f.x),Y(e.f.y),6,P[FOOD[e.f.k].c],60)}
+  else if(e.t==='die'){if(state==='demo'){g=newGame('classic',1,'normal');g.auto=true;g.started=true;bgDirty=true;return}die()}
+  else if(e.t==='clear'){clearStage();return}
+  else if(e.t==='timeup'){Kit.chord([523,659,784,1047],.16,'sine',.07,.08);over();return}}}
+
+function die(){state='dying';dieT=0;shake=RM?0:1;const pts=bodyPoints(1),n=pts.length;
+  for(let i=0;i<n;i+=2){const t=i/n,col=mix(P.mint,P.blue,t),x=X(((pts[i][0]%COLS)+COLS)%COLS),y=Y(((pts[i][1]%ROWS)+ROWS)%ROWS);
+    for(let k=0;k<(RM?1:2);k++){const a=Math.random()*7,s=40+Math.random()*140;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-30,life:1+Math.random()*.4,c:col,sz:2+Math.random()*3,gv:260})}}
+  if(!RM){board.classList.remove('shake');void board.offsetWidth;board.classList.add('shake')}
+  Kit.chord([330,262,196],.2,'triangle',.09,.09);Kit.buzz([30,40,70])}
+
+/* ---- 進行 ---- */
+function start(m,st){Kit.hideSheet();if(m)mode=m;if(st)stageNow=st;
+  g=newGame(mode,mode==='maze'?stageNow:1,diff);state='play';parts=[];pops=[];waves=[];shake=0;bgDirty=true;hintT=0;
+hud()}
+let stageNow=Math.min(NST,prog+1);
+function rowsOf(){const r=[['スコア',g.score.toLocaleString()],['最大の長さ',g.maxLen],['食べた数',g.eaten]];if(g.mode!=='time')r.push(['最大コンボ','×'+Math.max(1,g.maxCombo)]);return r}
+function over(){state='over';const m=g.mode;hud();
+  if(m==='maze'){Kit.sheet({title:'ステージ '+g.stage+' 失敗',text:'目標の長さまであと '+(g.target-g.snake.length)+'。もう一度挑戦しましょう。',
+    body:Kit.list([['長さ',g.snake.length+' / '+g.target],['食べた数',g.eaten],['スコア',g.score.toLocaleString()]]),
+    primary:{label:'もう一度',on:()=>start()},secondary:{label:'メニュー',on:menu}});return}
+  let isNew;if(m==='classic')isNew=Kit.best(ID,g.score);else{isNew=g.score>bestOf(m);if(isNew)Kit.store.set('arcade-trail-best-'+m,g.score)}
+  const rows=rowsOf();rows[0][2]=isNew;rows.push([MODES[m]+'のベスト',bestOf(m).toLocaleString()]);
+  Kit.sheet({title:isNew&&g.score>0?'ベスト更新':m==='time'?'タイムアップ':'結果',
+    text:m==='time'?'60 秒で '+g.score+' 個分の餌を食べました。':isNew&&g.score>0?'新しい記録です。':'光の筋がぶつかりました。',
+    body:Kit.list(rows),primary:{label:'もう一度',on:()=>start()},secondary:{label:'メニュー',on:menu}})}
+function clearStage(){state='clear';flash=1;const st=g.stage;if(st>prog){prog=st;Kit.store.set('arcade-trail-maze',prog)}
+  waves.push({d:0,a:1},{d:-3,a:1});for(const s of g.snake)burst(X(s.x),Y(s.y),2,P.mint,120);
+  Kit.chord([523,659,784,1047,1319],.16,'sine',.07,.07);Kit.buzz([15,40,15]);hud();
+  setTimeout(()=>{if(state!=='clear')return;const last=st>=NST;
+    Kit.sheet({title:'ステージ '+st+' クリア',text:last?'全 20 ステージを走り抜けました。':'目標の長さ '+g.target+' に届きました。',
+      body:Kit.list([['スコア',g.score.toLocaleString()],['食べた数',g.eaten],['最大コンボ','×'+Math.max(1,g.maxCombo)],['クリアしたステージ',prog+' / '+NST,true]]),
+      primary:last?{label:'ステージを選ぶ',on:grid}:{label:'次のステージ',on:()=>start('maze',st+1)},secondary:{label:'メニュー',on:menu}})},900)}
+function pause(){if(state!=='play')return;state='paused';ptr=null;
+  Kit.sheet({title:'一時停止中',body:Kit.list([['モード',g.mode==='maze'?'迷路 ステージ '+g.stage:MODES[g.mode]],['長さ',g.snake.length],['スコア',g.score.toLocaleString()]])+Kit.soundRow(),
+    primary:{label:'再開',on:()=>{state='play';lastT=performance.now()}},secondary:{label:'やり直す',on:()=>start()}})}
+const lg=(svg,t,s)=>'<div class="row"><svg class="lg" viewBox="0 0 28 28">'+svg+'</svg><span class="k">'+t+'<small>'+s+'</small></span></div>';
+const fc=(c,inner)=>'<circle cx="14" cy="14" r="12" fill="var(--'+c+')" opacity=".2"/><circle cx="14" cy="14" r="8" fill="var(--'+c+')"/><g fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round">'+(inner||'')+'</g>';
+function legend(){return '<div class="cap">餌の種類</div><div class="list">'+
+  lg(fc('pink'),'餌','体が 1 伸びる。続けて食べるとコンボ（最大 ×5）')+
+  lg(fc('yellow','<path d="M14 2v2M14 24v2M2 14h2M24 14h2" stroke="var(--orange)"/>'),'金の餌','体が 3 伸びて高得点。数秒で消える')+
+  lg(fc('purple','<path d="M10 14h8"/>'),'縮小','体が 4 短くなる。行き詰まりの回避に')+
+  lg(fc('orange','<circle cx="14" cy="14" r="4.5"/><path d="M14 14v-3M14 14l2.5 1"/>'),'スロー','5 秒間ゆっくり進む')+
+  lg(fc('indigo','<circle cx="14" cy="14" r="4.5" stroke-dasharray="2 2"/>'),'ゴースト','5 秒間 自分の体を通り抜けられる')+'</div>'}
+const modeText={classic:'壁か自分の体にぶつかると終わり。長くなるほど速くなります。',wrap:'端から出ると反対側へ。ぶつかるのは自分の体だけ。',
+  maze:'壁のある 20 ステージ。目標の長さまで伸ばすとクリア。',time:'60 秒で何個食べられるか。端は反対側へつながり、体にぶつかると尾が切れて 3 秒減ります。'};
+function menu(){state='demo';g=newGame('classic',1,'normal');g.auto=true;g.started=true;bgDirty=true;parts=[];waves=[];pops=[];hud();
+  const extra=mode==='maze'?[['クリアしたステージ',prog+' / '+NST]]:mode==='classic'?[]:[[MODES[mode]+'のベスト',bestOf(mode).toLocaleString()]];
+  Kit.sheet({title:'Trail',text:'スワイプ、頭の左右・上下のタップ、矢印キーで向きを変えて、光の筋を伸ばしましょう。素早い 2 回の入力も順番に処理します。',
+    body:'<div class="cap">モード</div>'+Kit.seg('trail-mode',[['classic','クラシック'],['wrap','ラップ'],['maze','迷路'],['time','タイム']],mode,v=>{mode=v;Kit.store.set('arcade-trail-mode',v);menu()})+
+      '<div class="cap">'+Kit.esc(modeText[mode])+'</div>'+
+      '<div class="cap">はじめの速さ</div>'+Kit.seg('trail-diff',Object.keys(DIFFS).map(k=>[k,DIFFS[k][0]]),diff,v=>{diff=v;Kit.store.set('arcade-trail-diff',v)})+
+      Kit.list(extra.concat([['ベスト（クラシック）',Kit.best(ID).toLocaleString()]]))+legend()+Kit.soundRow(),
+    primary:mode==='maze'?{label:'ステージ '+Math.min(NST,prog+1)+' をはじめる',on:()=>start('maze',Math.min(NST,prog+1))}:{label:'はじめる',on:()=>start()},
+    secondary:mode==='maze'?{label:'ステージを選ぶ',on:grid}:undefined})}
+function grid(){if(state==='play')state='paused';let h='<div class="sgrid">';
+  for(let i=1;i<=NST;i++){const u=i<=prog+1;h+='<button class="sg'+(state==='paused'&&g.mode==='maze'&&g.stage===i?' cur':'')+'" data-stage="'+i+'"'+(u?'':' disabled')+' aria-label="ステージ '+i+(u?'':'、ロック中')+'">'+i+
+    (u?'<i class="'+(i<=prog?'ok':'')+'"></i>':'<svg viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>')+'</button>'}
+  Kit.sheet({title:'ステージ',text:'クリア '+prog+' / '+NST+'。クリアすると次のステージが開きます。',body:h+'</div>',primary:{label:'閉じる',on:menu}})}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-stage]');if(!b||b.disabled)return;Kit.hideSheet();start('maze',+b.dataset.stage)});
+$('pause').addEventListener('click',()=>{if(state==='play')pause();else if(!Kit.sheetOpen())menu()});Kit.onHide(pause);
+
+/* ---- HUD ---- */
+const last$={};const setT=(id,v)=>{v=String(v);if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){const pl=state!=='demo';setT('sLen',pl?g.snake.length:3);setT('sScore',(pl?g.score:0).toLocaleString());
+  setT('sMode',(pl?g.mode:mode)==='maze'?'迷路 '+(pl?g.stage:Math.min(NST,prog+1)):MODES[pl?g.mode:mode].replace('タイムアタック','タイム'));
+  let L='',R='';if(pl){if(g.mode==='maze')L='目標 '+g.snake.length+' / '+g.target;else if(g.mode==='time')L='残り '+Math.ceil(g.tleft)+' 秒';else L=(Math.round(tps(g)*10)/10)+' マス/秒';
+    if(state==='play'&&hintT<3.5&&g.steps<40)R='スワイプで方向転換';else if(g.ghostT>0)R='ゴースト '+g.ghostT.toFixed(1);else if(g.slowT>0)R='スロー '+g.slowT.toFixed(1);else if(g.combo>1&&g.time-g.lastEat<=4&&g.mode!=='time')R='コンボ ×'+g.combo}
+  setT('chipL',L);setT('chipR',R);$('chipL').style.opacity=L?1:0;$('chipR').style.opacity=R?1:0;}
+
+/* ---- 入力 ---- */
+function steer(d){if(state!=='play')return;if(!g.started){g.started=true;g.acc=0;hintT=0}input(g,d)}
+let ptr=null;
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();ptr={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};try{board.setPointerCapture(e.pointerId)}catch(_){}});
+board.addEventListener('pointermove',e=>{if(!ptr||ptr.id!==e.pointerId)return;const dx=e.clientX-ptr.x,dy=e.clientY-ptr.y;
+  if(Math.hypot(dx,dy)>=22){steer(Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?2:0));ptr.x=e.clientX;ptr.y=e.clientY;ptr.moved=true}});
+board.addEventListener('pointerup',e=>{if(!ptr||ptr.id!==e.pointerId)return;const p=ptr;ptr=null;if(p.moved||state!=='play')return;
+  const r=board.getBoundingClientRect(),hx=X(g.snake[0].x)+r.left,hy=Y(g.snake[0].y)+r.top,dx=e.clientX-hx,dy=e.clientY-hy;
+  const ref=g.q.length?g.q[g.q.length-1]:g.dir;
+  if(!g.started&&Math.abs(dx)<cs&&Math.abs(dy)<cs){steer(0);return}
+  steer(ref%2===0?(dx>0?1:3):(dy>0?2:0))});
+board.addEventListener('pointercancel',()=>{ptr=null});
+board.addEventListener('contextmenu',e=>e.preventDefault());
+const KEYS={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3,w:0,d:1,s:2,a:3,W:0,D:1,S:2,A:3};
+addEventListener('keydown',e=>{if(e.key in KEYS&&state==='play'){steer(KEYS[e.key]);e.preventDefault()}
+  else if(e.key===' '||e.key==='Escape'||e.key==='p'){if(state==='play'){pause();e.preventDefault()}}});
+
+/* ---- ループ ---- */
+let lastT=performance.now();
+function frame(now){const dt=Math.min(.05,(now-lastT)/1000||0);lastT=now;
+  if(state==='play'||state==='demo'){handle(advance(g,dt));if(state==='play'&&g.started)hintT+=dt}
+  if(state==='dying'){dieT+=dt;if(dieT>1.1)over()}
+  for(const w of waves){w.d+=dt*16;w.a*=1-dt*.6}waves=waves.filter(w=>w.d<g.snake.length+3);
+  for(const q of parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=1-2*dt;q.vy=q.vy*(1-2*dt)+q.gv*dt;q.life-=dt*1.2}parts=parts.filter(q=>q.life>0);
+  for(const q of pops){q.y-=36*dt;q.life-=dt*1.1}pops=pops.filter(q=>q.life>0);
+  if(shake>0)shake=Math.max(0,shake-dt*2.4);if(flash>0)flash=Math.max(0,flash-dt*1.5);
+  draw(dt,now);hud();requestAnimationFrame(frame)}
+menu();requestAnimationFrame(frame);
+
+/* 自動テスト用の窓口 */
+window.__trail={COLS,ROWS,NST,FOOD,newGame,input,tick,advance,aiDir,mazeWalls,mazeTarget,mazeOk,spawn,freeCells,tps,start,menu,
+  get g(){return g},get state(){return state},set(o){if('state'in o)state=o.state;if('g'in o){g=o.g;bgDirty=true}if('prog'in o)prog=o.prog}};
+}
+</script>
+</body>
+</html>

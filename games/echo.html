@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Echo</title>
+<meta name="claude:search" content="Echo はスマートフォン向けの記憶とリズムのゲーム。角丸のカラーパッドが光って鳴る順番を覚え、同じ順・同じリズムでタップする。逆順で入力するリバース、左右反転で入力するミラー、パッドが入れ替わるシャッフルのラウンドや、テンポアップ、3×3 への盤面拡張があり、お手本どおりの間隔で叩くとジャストボーナス。クラシック、日替わりのデイリー、自由に鳴らせるフリープレイの 3 モード。iOS 純正アプリ風のウィジェット調デザインでダークモードにも対応する。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かで音楽的。光と音が呼応する、iOS 純正アプリの品位。
+IDEA: ホーム画面のウィジェットのような角丸パッドが、音階とともに光る。順番とリズムを覚えて「こだま」を返す。
+PICTURE: 白いカードの中央に色とりどりの角丸パッド。光るとふくらみ、輪の光が広がる。下に入力の進み具合の点。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。パッドは各システムカラーのグラデーション、白いグリフ。
+LAYOUT: 戻る → 大見出し → 成績行（ラウンド／スコア／ライフ） → ゲームカード（チップ・パッド・進捗点・ヒント）
+*/
+.ht{width:18px;height:18px;fill:var(--ink3);vertical-align:-2px;margin-right:2px;transition:fill .3s,transform .3s}
+.ht.on{fill:var(--red)}.ht.lost{transform:scale(.8)}
+#grid{position:absolute;inset:0}
+.pad{position:absolute;left:0;top:0;border:0;padding:0;background:none;cursor:pointer;touch-action:none;transition:opacity .35s}
+.pad.anim{transition:transform .6s cubic-bezier(.5,0,.2,1),opacity .35s,width .6s,height .6s}
+.pad.off{opacity:0;pointer-events:none}
+.face{position:absolute;inset:0;border-radius:26%;background:linear-gradient(155deg,color-mix(in srgb,var(--c) 72%,#fff),var(--c) 62%);
+  opacity:.5;transform:scale(1);transition:transform .22s cubic-bezier(.3,1.6,.5,1),opacity .18s,box-shadow .25s,filter .18s;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35);overflow:hidden}
+.face::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 45%);pointer-events:none}
+.live .face{opacity:.72}
+.face.lit{opacity:1;transform:scale(1.05);filter:brightness(1.12) saturate(1.1);transition-duration:.08s;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 5px color-mix(in srgb,var(--c) 30%,transparent),0 14px 36px -6px color-mix(in srgb,var(--c) 75%,transparent)}
+.face.press{transform:scale(.92);transition-duration:.06s}
+.face.hintp{animation:hp .5s ease-in-out 3}
+@keyframes hp{50%{opacity:1;transform:scale(1.04)}}
+.glyph{position:absolute;left:50%;top:50%;width:34%;height:34%;transform:translate(-50%,-50%);fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;opacity:.92}
+.badge{position:absolute;right:9%;top:9%;width:20%;height:20%;min-width:16px;min-height:16px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .3s}
+.badge.on{opacity:.95}
+#axis{position:absolute;width:0;border-left:2px dashed var(--ink3);opacity:0;transition:opacity .3s;pointer-events:none}
+#axis.on{opacity:1}
+#fx{z-index:2;pointer-events:none}
+.chips{z-index:3}
+.chip svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#banner{position:absolute;left:50%;top:50%;z-index:4;width:max-content;min-width:240px;max-width:calc(100% - 40px);padding:18px 22px;border-radius:24px;text-align:center;
+  background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);box-shadow:0 18px 50px -12px rgba(0,0,0,.35);
+  transform:translate(-50%,-50%) scale(.85);opacity:0;pointer-events:none;transition:transform .4s cubic-bezier(.3,1.4,.5,1),opacity .25s}
+#banner.on{transform:translate(-50%,-50%) scale(1);opacity:1}
+#banner svg{width:34px;height:34px;fill:none;stroke:var(--bc,var(--blue));stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;margin-bottom:4px}
+#banner small{display:block;font-size:13px;font-weight:600;color:var(--ink2)}
+#banner b{display:block;font:700 24px/1.15 var(--display);letter-spacing:-.01em}
+#banner span{display:block;text-wrap:balance;margin-top:4px;font-size:14px;color:var(--ink2)}
+#dots{position:absolute;left:20px;right:20px;bottom:42px;display:flex;flex-wrap:wrap;justify-content:center;gap:5px;pointer-events:none;z-index:3}
+#dots i{width:8px;height:8px;border-radius:50%;background:var(--fill);transition:background .15s,transform .2s}
+#dots.sm i{width:6px;height:6px}
+#dots i.ok{background:var(--blue)}#dots i.just{background:var(--green);transform:scale(1.25)}#dots i.bad{background:var(--red)}
+#timer{position:absolute;left:50%;bottom:34px;width:120px;height:3px;margin-left:-60px;border-radius:2px;background:var(--fill);overflow:hidden;opacity:0;transition:opacity .3s;z-index:3}
+#timer.on{opacity:1}#timer i{display:block;height:100%;background:var(--ink3);transform-origin:left}
+.hint{z-index:3}
+.board.shake{animation:sh .42s}
+@keyframes sh{20%{transform:translateX(-9px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+.stat b.bump{animation:bp .35s}
+@keyframes bp{40%{transform:scale(1.12);color:var(--blue)}}
+.lg{width:22px;height:22px;flex:none;fill:none;stroke:var(--blue);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+@media(prefers-reduced-motion:reduce){.board.shake{animation:none}.face,.pad.anim{transition-duration:.01s}.pad.anim{transition:transform .35s ease,opacity .2s}#banner{transition:opacity .2s}.face.hintp{animation-duration:.8s}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">記憶とリズム</div><h1>Echo</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sRound">1</b><span>ラウンド</span></div>
+    <div class="stat"><b id="sScore">0</b><span>スコア</span></div>
+    <div class="stat"><b id="sLife"></b><span>ライフ</span></div>
+  </div>
+  <div class="board" id="board">
+    <div id="grid"><div id="axis"></div></div>
+    <canvas id="fx"></canvas>
+    <div class="chips"><div class="chip" id="chipL">クラシック</div><div class="chip" id="chipR">テンポ 100</div></div>
+    <div id="banner" role="status" aria-live="polite"><svg viewBox="0 0 24 24" id="bIco"></svg><small id="bR"></small><b id="bT"></b><span id="bS"></span></div>
+    <div id="dots"></div>
+    <div id="timer"><i id="timerI"></i></div>
+    <div class="hint" id="hint">光る順番を覚えましょう</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='echo';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const board=$('board'),grid=$('grid');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* パッド定義：色・音（C メジャー・ペンタトニック）・グリフ */
+const COL=['blue','green','orange','pink','purple','teal','yellow','indigo','red'];
+const FREQ=[261.63,329.63,392.00,440.00,523.25,293.66,587.33,659.25,783.99];
+const NAME=['ブルー','グリーン','オレンジ','ピンク','パープル','ティール','イエロー','インディゴ','レッド'];
+const GLY=['<circle cx="12" cy="12" r="7"/>','<path d="M12 4.5 20 19H4z"/>','<rect x="5" y="5" width="14" height="14" rx="2.5"/>','<path d="M12 3.5 20.5 12 12 20.5 3.5 12z"/>',
+  '<path d="M12 4v16M4 12h16"/>','<path d="M3.5 14c2.8-5 5.7-5 8.5 0s5.7 5 8.5 0"/>','<path d="m12 3.8 2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.7l-5.1 2.8 1.1-5.7-4.3-4 5.8-.7z"/>',
+  '<path d="M12 3.5 19.4 7.8v8.4L12 20.5l-7.4-4.3V7.8z"/>','<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/>'];
+const ICO={normal:'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  reverse:'<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/>',
+  mirror:'<path d="M12 3v18"/><path d="M8 8 4 12l4 4M16 8l4 4-4 4"/>',
+  shuffle:'<path d="M3 7h3.5c4 0 6 10 10 10H21"/><path d="M3 17h3.5c4 0 6-10 10-10H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/>',
+  grow:'<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><path d="M17 14v6M14 17h6"/>',
+  retry:'<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',
+  free:'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'};
+const TYPE={normal:{n:'ノーマル',s:'光った順番どおりにタップ',c:'blue'},reverse:{n:'リバース',s:'逆の順番でタップ',c:'orange'},
+  mirror:{n:'ミラー',s:'左右反転した位置をタップ',c:'purple'},shuffle:{n:'シャッフル',s:'並びが入れ替わる。色で追いかけよう',c:'green'}};
+const MODES={classic:'クラシック',daily:'デイリー',free:'フリープレイ'};
+const DAILY_ROUNDS=12;
+const svg=(inner,cls)=>'<svg class="'+(cls||'')+'" viewBox="0 0 24 24">'+inner+'</svg>';
+
+/* パッド DOM */
+const pads=COL.map((c,i)=>{const b=document.createElement('button');b.className='pad off';b.dataset.p=i;b.style.setProperty('--c','var(--'+c+')');
+  b.setAttribute('aria-label',NAME[i]+'のパッド');
+  b.innerHTML='<div class="face">'+svg(GLY[i],'glyph')+svg(ICO.reverse,'badge')+'</div>';grid.appendChild(b);return b});
+const face=p=>pads[p].firstChild,badge=p=>pads[p].querySelector('.badge');
+
+let mode=Kit.store.get('arcade-'+ID+'-mode','classic');if(!MODES[mode])mode='classic';
+let state='menu',phase='',round=1,score=0,lives=3,seq=[],gaps=[],rtype='normal',n=2,layout=[0,1,2,3],expect=[],ints=[],idx=0,lastTap=0,
+  justs=0,taps=0,justRun=0,bestLen=0,R=Math.random,timeScale=1,timers=[],inputDeadline=0,inputLeft=0,roundJust=0,daySeed='',geo={x:0,y:0,s:0,g:0},lastBeat=0;
+const T=ms=>ms*timeScale;
+const later=(fn,ms)=>{const t=setTimeout(()=>{timers=timers.filter(x=>x!==t);fn()},T(ms));timers.push(t);return t};
+const clearLater=()=>{timers.forEach(clearTimeout);timers=[]};
+
+/* 盤面ジオメトリ */
+let view=null;view=Kit.canvas($('fx'),()=>{if(view)place(false)});
+function place(anim){const w=view.w,h=view.h,top=54,bot=70,avail=Math.max(120,Math.min(w-36,h-top-bot,460)),g=n===2?18:12,s=(avail-g*(n-1))/n;
+  geo={x:(w-avail)/2,y:top+(h-top-bot-avail)/2,s,g,avail};
+  pads.forEach(p=>p.classList.toggle('anim',!!anim));
+  const shown=new Set(layout);
+  pads.forEach((el,p)=>{const sl=layout.indexOf(p),on=shown.has(p);el.classList.toggle('off',!on);
+    let x,y;if(on){x=geo.x+(sl%n)*(s+g);y=geo.y+Math.floor(sl/n)*(s+g)}else{x=w/2-s/2;y=geo.y+avail/2-s/2}
+    el.style.width=el.style.height=s+'px';el.style.transform='translate('+x+'px,'+y+'px)'+(on?'':' scale(.5)')});
+  const ax=$('axis');ax.style.left=(w/2-1)+'px';ax.style.top=(geo.y-8)+'px';ax.style.height=(avail+16)+'px'}
+const center=p=>{const sl=layout.indexOf(p);return{x:geo.x+(sl%n)*(geo.s+geo.g)+geo.s/2,y:geo.y+Math.floor(sl/n)*(geo.s+geo.g)+geo.s/2}};
+const mirrorSlot=s=>Math.floor(s/n)*n+(n-1-s%n);
+
+/* 音：Kit.tone を重ねて少しリッチに */
+function tonePad(p,d){const f=FREQ[p];Kit.tone(f,d,'triangle',.1);Kit.tone(f*1.005,d*1.15,'sine',.05);Kit.tone(f*2,d*.55,'sine',.025)}
+function sndWin(){[523.25,659.25,783.99].forEach(f=>{Kit.tone(f,.55,'sine',.05);Kit.tone(f*1.004,.6,'triangle',.025)});Kit.tone(261.63,.7,'triangle',.05);setTimeout(()=>Kit.tone(1046.5,.4,'sine',.035),120)}
+function sndMiss(){Kit.tone(155,.4,'sawtooth',.045);Kit.tone(164.8,.42,'sawtooth',.045);Kit.tone(98,.5,'square',.025)}
+
+/* エフェクト（canvas）：リップル・粒子・ポップアップ */
+let fx=[];
+function ripple(p,big){const c=center(p);fx.push({k:'r',x:c.x,y:c.y,c:COL[p],t:0,d:big?.9:.6,s:geo.s*.5})}
+function burst(p){if(reduce)return;const c=center(p);for(let i=0;i<14;i++){const a=Math.random()*Math.PI*2,v=80+Math.random()*160;fx.push({k:'p',x:c.x,y:c.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c:COL[p],t:0,d:.7})}}
+function pop(x,y,text,col){fx.push({k:'t',x,y,text,c:col,t:0,d:.9})}
+let lastT=0;
+function loop(now){const dt=Math.min(.05,(now-lastT)/1000||0);lastT=now;const {ctx,w,h}=view;ctx.clearRect(0,0,w,h);
+  fx=fx.filter(f=>(f.t+=dt)<f.d);
+  for(const f of fx){const k=f.t/f.d;
+    if(f.k==='r'){ctx.strokeStyle=C[f.c];ctx.globalAlpha=(1-k)*.6;ctx.lineWidth=3*(1-k)+1;const r=f.s*(1+k*.9),hs=r;
+      ctx.beginPath();ctx.roundRect(f.x-hs,f.y-hs,hs*2,hs*2,hs*.55);ctx.stroke()}
+    else if(f.k==='p'){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vx*=.95;f.vy*=.95;ctx.globalAlpha=1-k;ctx.fillStyle=C[f.c];ctx.beginPath();ctx.arc(f.x,f.y,3.2*(1-k)+1,0,7);ctx.fill()}
+    else{ctx.globalAlpha=k<.7?1:(1-k)/.3;ctx.fillStyle=C[f.c]||C.ink;ctx.font='700 17px '+getComputedStyle(document.body).fontFamily;ctx.textAlign='center';ctx.fillText(f.text,f.x,f.y-30*k)}}
+  ctx.globalAlpha=1;
+  if(phase==='input'&&state==='play'){const left=Math.max(0,inputDeadline-performance.now());$('timerI').style.transform='scaleX('+(left/inputLeft)+')';if(left<=0)onTimeout()}
+  requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+function flash(p,d,snd){const f=face(p);f.classList.add('lit');setTimeout(()=>f.classList.remove('lit'),Math.max(90,d));ripple(p);if(snd!==false)tonePad(p,Math.max(.18,d/1000*1.3))}
+
+/* 成績表示 */
+const heart='<path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.4.7-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/>';
+function stats(){const free=mode==='free';$('sRound').textContent=free?'—':(mode==='daily'?round+' / '+DAILY_ROUNDS:round);$('sScore').textContent=free?'—':score;
+  $('sLife').innerHTML=free?'—':[0,1,2].map(i=>'<svg class="ht '+(i<lives?'on':'lost')+'" viewBox="0 0 24 24">'+heart+'</svg>').join('')}
+function bump(id){const e=$(id);e.classList.remove('bump');void e.offsetWidth;e.classList.add('bump')}
+const bpm=()=>Math.round(60000/beat(round));
+function chips(){if(mode==='free'){$('chipL').innerHTML=svg(ICO.free)+'フリープレイ';$('chipR').textContent='9 音';return}
+  $('chipL').innerHTML=svg(ICO[rtype])+Kit.esc(TYPE[rtype].n);$('chipR').textContent=MODES[mode]+' · テンポ '+bpm()}
+function dots(st){const d=$('dots');d.className=expect.length>18?'sm':'';d.innerHTML=expect.map((_,i)=>'<i class="'+(st[i]||'')+'"></i>').join('')}
+let dotSt=[];
+
+/* ラウンド設計 */
+const growAt=()=>mode==='daily'?6:7;
+const nFor=r=>r>=growAt()?3:2;
+const beat=r=>Math.max(280,r<=3?600:r<=6?520:r<=9?455:r<=12?400:r<=15?350:330-(r-16)*4);
+const lenFor=r=>mode==='daily'?r+2:r+1;
+let schedule=[];
+function makeSchedule(){
+  if(mode==='daily'){const rng=Kit.rng(daySeed+':plan');for(let tries=0;tries<200;tries++){const pool=['reverse','reverse','mirror','mirror','shuffle','shuffle','normal','normal','normal','normal'];
+      for(let i=pool.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
+      if(pool.every((t,i)=>i===0||t==='normal'||t!==pool[i-1])&&pool[3]!=='shuffle'){schedule=['normal','normal',...pool];return}}
+    schedule=['normal','normal','reverse','normal','mirror','normal','shuffle','reverse','normal','mirror','shuffle','normal'];return}
+  schedule=['normal','normal','normal','reverse','normal','mirror','normal','shuffle']}
+function typeFor(r){if(r<=schedule.length)return schedule[r-1];
+  const prev=schedule[schedule.length-1];let t;do{const x=R();t=x<.4?'normal':x<.6?'reverse':x<.8?'mirror':'shuffle'}while(t!=='normal'&&t===prev);schedule.push(t);return t}
+function extendSeq(len){const rng=mode==='daily'?Kit.rng(daySeed+':'+seq.length):R;
+  while(seq.length<len){const k=nFor(round)===3?9:4;let p;do{p=Math.floor(rng()*k)}while(seq.length>=2&&p===seq[seq.length-1]&&p===seq[seq.length-2]);
+    seq.push(p);const x=rng(),b=beat(round);gaps.push(round<4?1:x<.14?2:(x<.3&&b>=440)?.5:x<.42?1.5:1)}}
+
+function start(){clearLater();Kit.hideSheet();fx=[];score=0;lives=3;round=1;seq=[];gaps=[];justs=0;taps=0;justRun=0;bestLen=0;
+  daySeed='echo-'+Kit.today();R=Kit.rng(Date.now()^(Math.random()*1e9));
+  pads.forEach(p=>p.querySelector('.face').className='face');$('axis').classList.remove('on');
+  if(mode==='free'){state='play';phase='free';n=3;layout=[0,1,2,3,4,5,6,7,8];place(true);grid.classList.add('live');expect=[];dots([]);
+    stats();chips();$('hint').textContent='自由に鳴らしてみましょう';$('timer').classList.remove('on');return}
+  makeSchedule();state='play';startRound()}
+
+function startRound(retry){clearLater();phase='banner';grid.classList.remove('live');$('timer').classList.remove('on');
+  const prevN=n;rtype=typeFor(round);n=nFor(round);layout=Array.from({length:n*n},(_,i)=>i);place(true);
+  extendSeq(lenFor(round));
+  pads.forEach((_,p)=>{const b=badge(p);b.classList.toggle('on',rtype==='reverse'||rtype==='mirror');b.innerHTML=rtype==='mirror'?ICO.mirror:ICO.reverse});
+  $('axis').classList.toggle('on',rtype==='mirror');
+  expect=seq.slice(0,lenFor(round));dotSt=[];dots(dotSt);stats();chips();
+  const tempoUp=!retry&&round>1&&beat(round)<beat(round-1),grown=n===3&&prevN===2;
+  let title=TYPE[rtype].n,sub=TYPE[rtype].s,ico=ICO[rtype],bc=TYPE[rtype].c;
+  if(retry){title='もう一度';sub=TYPE[rtype].n+' · '+sub;ico=ICO.retry;bc='red'}
+  else if(grown){sub='パッドが 9 枚に増えました'+(rtype!=='normal'?' · '+TYPE[rtype].n:'');title='ステージ拡大';ico=ICO.grow;bc='teal'}
+  else if(tempoUp)sub+=' · テンポアップ';
+  if(!retry&&round===1)sub='光った順番どおりにタップ';
+  banner(ico,'ラウンド '+round+(mode==='daily'?' / '+DAILY_ROUNDS:''),title,sub,bc);
+  $('hint').textContent='よく見て、よく聴いて';
+  later(()=>{hideBanner();later(playback,350)},grown?1500:1150)}
+function banner(ico,r,t,s,c){$('bIco').innerHTML=ico;$('bR').textContent=r;$('banner').style.setProperty('--bc','var(--'+c+')');$('bT').textContent=t;$('bS').textContent=s;$('banner').classList.add('on')}
+function hideBanner(){$('banner').classList.remove('on')}
+
+function playback(){phase='show';const b=beat(round),pl=seq.slice(0,lenFor(round));let t=0;
+  pl.forEach((p,i)=>{later(()=>flash(p,b*.55),t);if(i<pl.length-1)t+=gaps[i]*b});
+  later(()=>rtype==='shuffle'?doShuffle():beginInput(),t+b*.7)}
+function doShuffle(){phase='shuffle';$('hint').textContent='シャッフル中…';const rng=mode==='daily'?Kit.rng(daySeed+':sh'+round):R;let nl;
+  do{nl=layout.slice();for(let i=nl.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[nl[i],nl[j]]=[nl[j],nl[i]]}}
+  while(nl.filter((p,i)=>p!==layout[i]).length<Math.ceil(nl.length/2));
+  layout=nl;place(true);Kit.tone(700,.06,'triangle',.04);later(()=>Kit.tone(880,.06,'triangle',.04),300);later(beginInput,800)}
+function beginInput(){phase='input';grid.classList.add('live');const pl=seq.slice(0,lenFor(round)),g=gaps.slice(0,pl.length-1).map(x=>x*beat(round));
+  if(rtype==='reverse'){expect=pl.slice().reverse();ints=g.slice().reverse()}
+  else if(rtype==='mirror'){expect=pl.map(p=>layout[mirrorSlot(layout.indexOf(p))]);ints=g}
+  else{expect=pl;ints=g}
+  idx=0;lastTap=0;roundJust=0;dotSt=[];dots(dotSt);setDeadline(4500);$('timer').classList.add('on');
+  $('hint').textContent=rtype==='reverse'?'あなたの番：逆の順番で':rtype==='mirror'?'あなたの番：左右反転で':'あなたの番：同じリズムで'}
+function setDeadline(ms){inputLeft=T(ms);inputDeadline=performance.now()+inputLeft}
+const tol=target=>Math.max(110*timeScale,target*.25);
+
+function tapSlot(slot){if(state!=='play'||slot<0||slot>=n*n)return;const p=layout[slot];
+  const f=face(p);f.classList.add('press');setTimeout(()=>f.classList.remove('press'),130);
+  if(phase==='free'){flash(p,260);return}
+  if(phase!=='input')return;
+  const now=performance.now();taps++;
+  if(p!==expect[idx]){miss(slot);return}
+  flash(p,200);const c=center(p);let gain=10,st='ok';
+  if(idx>0){const target=ints[idx-1],diff=Math.abs(now-lastTap-target);
+    if(diff<=tol(target)){justs++;roundJust++;justRun++;st='just';gain+=10+Math.min(20,justRun*2);pop(c.x,c.y-geo.s*.35,'ジャスト','green')}else justRun=0}
+  dotSt[idx]=st;dots(dotSt);score+=gain;stats();bump('sScore');lastTap=now;idx++;
+  if(idx>=expect.length){roundClear();return}
+  setDeadline(3500)}
+function onTimeout(){if(phase!=='input')return;Kit.toast('時間切れ');miss(-1)}
+function miss(slot){phase='miss';grid.classList.remove('live');$('timer').classList.remove('on');lives--;justRun=0;
+  dotSt[idx]='bad';dots(dotSt);stats();sndMiss();Kit.buzz([30,40,60]);
+  if(slot>=0){const f=face(layout[slot]);f.classList.add('lit');setTimeout(()=>f.classList.remove('lit'),180)}
+  board.classList.remove('shake');void board.offsetWidth;board.classList.add('shake');
+  const want=expect[idx];if(want!==undefined){const f=face(want);f.classList.remove('hintp');void f.offsetWidth;f.classList.add('hintp');setTimeout(()=>f.classList.remove('hintp'),1600)}
+  $('hint').textContent=want!==undefined?'正解は'+NAME[want]+'でした':'';
+  if(lives<=0){later(()=>finish(false),1300);return}
+  later(()=>startRound(true),1700)}
+function roundClear(){phase='clear';grid.classList.remove('live');$('timer').classList.remove('on');
+  const len=expect.length,mult=rtype==='normal'?1:2,bonus=len*5*mult,perfect=len>1&&roundJust===len-1;
+  score+=bonus+(perfect?50:0);bestLen=Math.max(bestLen,len);stats();bump('sScore');sndWin();Kit.buzz(15);
+  expect.forEach((p,i)=>setTimeout(()=>{const f=face(p);f.classList.add('lit');setTimeout(()=>f.classList.remove('lit'),160)},i*25));
+  burst(expect[expect.length-1]);const c={x:view.w/2,y:geo.y+geo.avail/2};
+  pop(c.x,c.y,perfect?'パーフェクト +'+(bonus+50):'クリア +'+bonus,perfect?'green':'blue');
+  $('hint').textContent=perfect?'リズムも完璧！':'いいですね';
+  if(mode==='daily'&&round>=DAILY_ROUNDS){score+=lives*100;stats();later(()=>finish(true),1200);return}
+  round++;later(()=>startRound(false),1200)}
+
+function finish(clear){clearLater();state='over';phase='';grid.classList.remove('live');
+  const isBest=Kit.best(ID,score),acc=taps?Math.round(justs/Math.max(1,taps)*100):0;
+  let dayLine=null;if(mode==='daily'){const k='arcade-'+ID+'-daily',[d,s]=String(Kit.store.get(k,'')).split('|');const prev=d===Kit.today()?+s||0:0;
+    if(score>prev)Kit.store.set(k,Kit.today()+'|'+score);dayLine=['今日のデイリー最高',Math.max(prev,score),score>prev]}
+  if(!clear)Kit.buzz([60,60,120]);
+  Kit.sheet({title:clear?'デイリー クリア':'ゲームオーバー',text:clear?'12 ラウンドを走り切りました。残りライフはボーナスになります。':'ライフがなくなりました。お手本の間隔を意識するとスコアが伸びます。',
+    body:Kit.list([['スコア',(isBest?'自己ベスト更新 · ':'')+score,isBest],['到達ラウンド',mode==='daily'?Math.min(round,DAILY_ROUNDS)+' / '+DAILY_ROUNDS:round],['最長シーケンス',bestLen+' 音'],
+      ['ジャスト',justs+' 回（'+acc+'%）'],dayLine||['ベスト',Kit.best(ID)]])+Kit.soundRow(),
+    primary:{label:'もう一度',on:start},secondary:{label:'メニューへ',on:menu}})}
+
+function pause(){if(state!=='play')return;clearLater();hideBanner();state='paused';const was=phase;
+  if(was==='input')inputLeft=Math.max(0,inputDeadline-performance.now());
+  Kit.sheet({title:'一時停止中',text:mode==='free'?'フリープレイ中です。':'再開すると、このラウンドのお手本から再生します。',
+    body:(mode==='free'?'':Kit.list([['モード',MODES[mode]],['ラウンド',round],['スコア',score],['ライフ',lives+' / 3']]))+Kit.soundRow(),
+    primary:{label:'再開',on:()=>{state='play';if(mode==='free')return;
+      if(was==='miss'&&lives<=0)finish(false);else if(was==='clear'||was==='miss')startRound(was==='miss');else startRound(false)}},
+    secondary:{label:'メニューへ',on:menu}})}
+
+function legend(){const rows=[['normal','ノーマル','光った順番どおりにタップ'],['reverse','リバース','逆の順番で。パッドに矢印が付きます'],['mirror','ミラー','中央の線で左右反転した位置をタップ'],
+    ['shuffle','シャッフル','再生後に並びが入れ替わります。色で追跡'],['grow','ステージ拡大','途中からパッドが 3×3 の 9 枚に']];
+  return '<div class="cap">ラウンドの種類</div><div class="list">'+rows.map(r=>'<div class="row">'+svg(ICO[r[0]],'lg')+'<span class="k">'+Kit.esc(r[1])+'<small>'+Kit.esc(r[2])+'</small></span></div>').join('')+'</div>'}
+function menu(){clearLater();state='menu';phase='';hideBanner();grid.classList.remove('live');$('timer').classList.remove('on');
+  if(!layout.length||mode==='free'){n=2;layout=[0,1,2,3]}place(true);
+  const desc={classic:'パッドが光って鳴る順番を覚えて、同じ順にタップ。成功するたびに 1 音ずつ伸びていきます。ライフは 3 つ。',
+    daily:'今日だけの固定 12 ラウンド。全員が同じお手本に挑むスコア勝負です。残りライフもボーナスに。',
+    free:'9 つのパッドを自由に鳴らせる楽器モード。スコアはありません。'}[mode];
+  Kit.sheet({title:'Echo',text:desc+(mode==='free'?'':' お手本と同じ間隔で叩くと「ジャスト」ボーナス。'),
+    body:Kit.seg('echoMode',[['classic','クラシック'],['daily','デイリー'],['free','フリー']],mode,v=>{mode=v;Kit.store.set('arcade-'+ID+'-mode',v);menu()})+
+      (mode==='free'?'':legend())+Kit.list([['ベスト',Kit.best(ID)],['操作','パッドをタップ（キーボードは 1〜9）']])+Kit.soundRow(),
+    primary:{label:'はじめる',on:start}});
+  round=1;score=0;lives=3;rtype='normal';expect=[];dots([]);stats();chips();$('hint').textContent='光る順番を覚えましょう'}
+
+grid.addEventListener('pointerdown',e=>{const b=e.target.closest('.pad');if(!b)return;e.preventDefault();tapSlot(layout.indexOf(+b.dataset.p))});
+grid.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='Escape'||e.key===' '){e.preventDefault();pause();return}
+  const k=+e.key;if(k>=1&&k<=9)tapSlot(k-1)});
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+
+/* 自動テスト用の無害な読み取り／入力フック（ゲーム状態は変えない範囲の操作のみ） */
+window.__echoTest={info:()=>({state,phase,mode,round,rtype,lives,score,n,layout:layout.slice(),seq:seq.slice(0,lenFor(round)),
+    expectSlots:expect.slice(idx).map(p=>layout.indexOf(p)),ints:ints.slice(Math.max(0,idx-1)),idx,justs,taps,bpm:bpm()}),
+  tap:tapSlot,speed:k=>{timeScale=k},setMode:m=>{if(MODES[m]){mode=m}},start};
+menu();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Nine</title>
+<meta name="claude:search" content="Nine はスマートフォン向けのナンバープレース（数独型パズル）。9×9 の盤の各行・各列・各 3×3 ブロックに 1〜9 が一つずつ入るよう、キーボード風の数字パッドで埋めていく。問題はシードから毎回生成し、解が一つだけであることをソルバーで確かめ、必要な解法テクニックで「やさしい」から「達人」まで 4 段階に分類。メモ、元に戻す、理由つきヒント、デイリー問題、途中保存に対応し、iOS 純正アプリ風の白いカードとシステムカラーでダークモードにも対応する。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かな書斎。急かさず、気づきを一つずつ肯定する。言葉は短く、理由ははっきり。
+IDEA: 白い 9×9 の盤を、キーボード風のパッドで少しずつ埋める。迷ったら「なぜそこか」を教えてくれるヒント。
+PICTURE: 白い角丸カードに細い罫線と太いブロック線。選んだマスの十字とブロックは淡い青、同じ数字は濃い青、揃った列には光が走る。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。問題の数字は ink、入れた数字は blue、ミスは red、ヒントは orange、完成の光は cyan。
+LAYOUT: 戻る → 大見出し → 成績行（難易度／タイム／ミス） → 正方形の盤カード → 案内の行 → 道具（元に戻す・やり直す・メモ・ヒント） → 数字パッド 2 段
+*/
+.app{gap:10px}
+.stats{grid-template-columns:1.45fr 1fr 1fr}
+#sLv{font-size:20px}
+#wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.board{flex:none;min-height:0;width:100%;aspect-ratio:1;border-radius:22px}
+.board.shake{animation:shk .34s}
+@keyframes shk{20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-3px)}}
+#msg{min-height:36px;display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;font-size:13px;line-height:1.35;color:var(--ink2);padding:0 6px}
+#msg svg{width:16px;height:16px;flex:none;color:var(--orange)}
+#msg.tip{color:var(--ink)}
+.controls{gap:8px}
+.tool{height:52px;flex-direction:column;gap:2px;font-size:12px;font-weight:500;color:var(--ink);border-radius:16px}
+.tool svg{width:22px;height:22px}
+.tool[aria-pressed=true]{background:var(--blue);color:#fff}.tool[aria-pressed=true] svg{color:#fff}
+.tool .bd{font-size:10px;font-weight:700;color:var(--ink2);margin-left:3px}.tool[aria-pressed=true] .bd{color:#fff}
+.pad{display:flex;flex-direction:column;gap:6px}
+.pad>div{display:flex;justify-content:center;gap:6px}
+.key{flex:0 0 calc((100% - 24px)/5);height:52px;border:0;border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;box-shadow:0 1px 0 var(--sep),0 1px 2px rgba(0,0,0,.08);transition:transform .1s,opacity .25s,background .1s}
+.key:active{transform:scale(.94);background:var(--fill)}
+.key b{font:400 25px/1 var(--display);font-variant-numeric:tabular-nums}
+.key small{font-size:11px;color:var(--ink2);font-variant-numeric:tabular-nums;margin-top:3px;height:12px}
+.key.done{opacity:.32}
+.key.cur b{color:var(--blue);font-weight:600}
+.key.del{background:var(--fill);box-shadow:none}.key.del svg{width:26px;height:22px}
+.pad.memo .key b{font-size:19px;color:var(--blue)}
+.pad.memo .key small{visibility:hidden}
+#nine-lv button{white-space:nowrap;font-size:13px;padding:0 2px}
+.lg{width:28px;height:28px;flex:none}
+.row .tx{flex:1}
+@media(max-height:700px){.key{height:46px}.tool{height:46px}.key b{font-size:22px}#msg{min-height:34px}}
+@media(prefers-reduced-motion:reduce){.board.shake{animation:none}.key{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ナンバープレース</div><h1>Nine</h1></div>
+    <div class="actions">
+      <button class="icon" id="menuB" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="4.4" height="4.4" rx="1.2"/><rect x="9.8" y="4" width="4.4" height="4.4" rx="1.2"/><rect x="15.6" y="4" width="4.4" height="4.4" rx="1.2"/><rect x="4" y="9.8" width="4.4" height="4.4" rx="1.2"/><rect x="9.8" y="9.8" width="4.4" height="4.4" rx="1.2"/><rect x="15.6" y="9.8" width="4.4" height="4.4" rx="1.2"/><rect x="4" y="15.6" width="4.4" height="4.4" rx="1.2"/><rect x="9.8" y="15.6" width="4.4" height="4.4" rx="1.2"/><rect x="15.6" y="15.6" width="4.4" height="4.4" rx="1.2"/></svg></button>
+      <button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button>
+    </div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLv">—</b><span id="sLvL">難易度</span></div>
+    <div class="stat"><b id="sTime">0:00</b><span>タイム</span></div>
+    <div class="stat"><b id="sMiss">0</b><span>ミス</span></div>
+  </div>
+  <div id="wrap"><div class="board" id="board"><canvas id="cv" role="img" aria-label="9×9 の盤"></canvas></div></div>
+  <div id="msg" role="status" aria-live="polite"></div>
+  <div class="controls">
+    <button class="ctl tool" id="tUndo" aria-label="元に戻す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>元に戻す</button>
+    <button class="ctl tool" id="tRedo" aria-label="やり直す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>やり直す</button>
+    <button class="ctl tool" id="tMemo" aria-pressed="false" aria-label="メモ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/><path d="m14.5 5.5 3 3"/></svg><span>メモ<span class="bd" id="memoBd">オフ</span></span></button>
+    <button class="ctl tool" id="tHint" aria-label="ヒント"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg>ヒント</button>
+  </div>
+  <div class="pad" id="pad"><div></div><div></div></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+/* ENGINE START */
+const N=(()=>{
+const ROW=i=>i/9|0,COL=i=>i%9,BOX=i=>(i/27|0)*3+((i%9)/3|0);
+const UNITS=[];for(let r=0;r<9;r++)UNITS.push([...Array(9)].map((_,c)=>r*9+c));
+for(let c=0;c<9;c++)UNITS.push([...Array(9)].map((_,r)=>r*9+c));
+for(let b=0;b<9;b++)UNITS.push([...Array(9)].map((_,k)=>((b/3|0)*3+(k/3|0))*9+(b%3)*3+k%3));
+const UOF=[...Array(81)].map((_,i)=>[ROW(i),9+COL(i),18+BOX(i)]);
+const PEERS=[...Array(81)].map((_,i)=>{const s=new Set();UOF[i].forEach(u=>UNITS[u].forEach(j=>j!==i&&s.add(j)));return[...s]});
+const BIT=d=>1<<(d-1),PC=m=>{let n=0;while(m){m&=m-1;n++}return n},LOW=m=>31-Math.clz32(m&-m)+1;
+const digs=m=>{const a=[];for(let d=1;d<=9;d++)if(m&BIT(d))a.push(d);return a};
+function shuffle(a,rng){for(let i=a.length-1;i>0;i--){const j=rng()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+/* バックトラック＋制約伝播（単一候補の連鎖と最少候補マス優先）で解を数える */
+function count(g,limit=2,out){g=g.slice();const cand=new Array(81);let n=0;
+  for(let i=0;i<81;i++){if(g[i])continue;let m=511;for(const p of PEERS[i])if(g[p])m&=~BIT(g[p]);cand[i]=m}
+  for(let i=0;i<81;i++)if(g[i])for(const p of PEERS[i])if(g[p]===g[i])return 0;
+  function rec(g){
+    for(;;){let best=-1,bc=10,prog=false;
+      for(let i=0;i<81;i++){if(g[i])continue;let m=511;for(const p of PEERS[i])if(g[p])m&=~BIT(g[p]);const c=PC(m);
+        if(!c)return;if(c===1){g[i]=LOW(m);prog=true}else if(c<bc){bc=c;best=i}}
+      if(prog)continue;
+      if(best<0){n++;if(out&&!out.length)out.push(...g);return}
+      let m=511;for(const p of PEERS[best])if(g[p])m&=~BIT(g[p]);
+      for(const d of digs(m)){const h=g.slice();h[best]=d;rec(h);if(n>=limit)return}
+      return}}
+  rec(g);return n}
+function fill(rng){const g=Array(81).fill(0);
+  function rec(){let best=-1,bm=0,bc=10;for(let i=0;i<81;i++){if(g[i])continue;let m=511;for(const p of PEERS[i])if(g[p])m&=~BIT(g[p]);const c=PC(m);if(!c)return false;if(c<bc){bc=c;best=i;bm=m}}
+    if(best<0)return true;for(const d of shuffle(digs(bm),rng)){g[best]=d;if(rec())return true}g[best]=0;return false}
+  rec();return g}
+/* 人間的ソルバー。レベル 1 単一候補・唯一配置、2 ブロックと列の交差、3 ペア・トリプル、4 X ウイング・XY ウイング */
+const TECH=['','単一候補','交差','ペア','X ウイング'];
+function cands(g){const c=new Array(81).fill(0);for(let i=0;i<81;i++)if(!g[i]){let m=511;for(const p of PEERS[i])if(g[p])m&=~BIT(g[p]);c[i]=m}return c}
+function place(g,c,i,d){g[i]=d;c[i]=0;for(const p of PEERS[i])c[p]&=~BIT(d)}
+const UN=u=>u<9?'行':u<18?'列':'ブロック';
+function single(g,c){
+  for(const order of [[18,27],[0,18]])for(let u=order[0];u<order[1];u++)for(let d=1;d<=9;d++){let at=-1,k=0;
+    for(const i of UNITS[u]){if(g[i]===d){k=9;break}if(c[i]&BIT(d)){k++;at=i}}
+    if(k===1)return{i:at,d,kind:'hidden',u}}
+  for(let i=0;i<81;i++)if(!g[i]&&PC(c[i])===1)return{i,d:LOW(c[i]),kind:'naked'};
+  return null}
+function elim(c,list){let any=false;for(const[i,m]of list)if(c[i]&m){c[i]&=~m;any=true}return any}
+function locked(g,c){
+  for(let b=18;b<27;b++)for(let d=1;d<=9;d++){const cs=UNITS[b].filter(i=>c[i]&BIT(d));if(cs.length<2)continue;
+    for(const k of [0,1]){const v=k?COL(cs[0]):ROW(cs[0]);if(cs.every(i=>(k?COL(i):ROW(i))===v)){const u=k?9+v:v;
+      if(elim(c,UNITS[u].filter(i=>BOX(i)!==b-18).map(i=>[i,BIT(d)])))return true}}}
+  for(let u=0;u<18;u++)for(let d=1;d<=9;d++){const cs=UNITS[u].filter(i=>c[i]&BIT(d));if(cs.length<2)continue;const b=BOX(cs[0]);
+    if(cs.every(i=>BOX(i)===b)&&elim(c,UNITS[18+b].filter(i=>!UNITS[u].includes(i)).map(i=>[i,BIT(d)])))return true}
+  return false}
+function subsets(g,c){
+  for(const size of [2,3])for(const u of UNITS){const em=u.filter(i=>!g[i]);if(em.length<=size)continue;
+    /* ネイキッド */
+    const pool=em.filter(i=>PC(c[i])<=size);
+    const combo=(arr,k,s,acc,f)=>{if(acc.length===k)return f(acc);for(let j=s;j<arr.length;j++){acc.push(arr[j]);if(combo(arr,k,j+1,acc,f))return true;acc.pop()}return false};
+    if(combo(pool,size,0,[],set=>{let m=0;for(const i of set)m|=c[i];if(PC(m)!==size)return false;
+      return elim(c,em.filter(i=>!set.includes(i)).map(i=>[i,m]))}))return true;
+    /* ヒドゥン */
+    const ds=[];for(let d=1;d<=9;d++){const n=em.filter(i=>c[i]&BIT(d)).length;if(n>=2&&n<=size)ds.push(d)}
+    if(combo(ds,size,0,[],set=>{let m=0;for(const d of set)m|=BIT(d);const cells=em.filter(i=>c[i]&m);if(cells.length!==size)return false;
+      return elim(c,cells.map(i=>[i,~m&511]))}))return true}
+  return false}
+function wings(g,c){
+  for(let d=1;d<=9;d++)for(const k of [0,1]){/* X ウイング */
+    const lines=[];for(let a=0;a<9;a++){const cs=UNITS[k*9+a].filter(i=>c[i]&BIT(d));if(cs.length===2)lines.push([a,cs])}
+    for(let x=0;x<lines.length;x++)for(let y=x+1;y<lines.length;y++){const A=lines[x][1],B=lines[y][1],f=k?ROW:COL;
+      if(f(A[0])===f(B[0])&&f(A[1])===f(B[1])){const base=k?0:9;const keep=[...A,...B];
+        if(elim(c,[f(A[0]),f(A[1])].flatMap(v=>UNITS[base+v]).filter(i=>!keep.includes(i)).map(i=>[i,BIT(d)])))return true}}}
+  /* XY ウイング */
+  const bi=[];for(let i=0;i<81;i++)if(PC(c[i])===2)bi.push(i);
+  for(const p of bi){const ws=bi.filter(q=>q!==p&&PEERS[p].includes(q)&&PC(c[p]&c[q])===1);
+    for(let x=0;x<ws.length;x++)for(let y=x+1;y<ws.length;y++){const a=ws[x],b=ws[y];const z=c[a]&c[b]&~c[p];
+      if(PC(z)!==1||(c[a]&c[p])===(c[b]&c[p])||PC(c[a]|c[b]|c[p])!==3)continue;
+      if(elim(c,PEERS[a].filter(i=>i!==b&&PEERS[b].includes(i)).map(i=>[i,z])))return true}}
+  return false}
+const LV=[null,null,locked,subsets,wings];
+/* 1 手進める。置けたら {i,d,kind,u,lv}、詰まったら null。lvMax 以下の技だけを使う */
+function step(g,c,lvMax,used){for(;;){const s=single(g,c);if(s){s.lv=used.lv;return s}
+  let ok=false;for(let l=2;l<=lvMax;l++)if(LV[l](g,c)){used.lv=Math.max(used.lv,l);ok=true;break}
+  if(!ok)return null}}
+/* 論理だけで解き切れるか。返り値は必要な最高レベル（解けなければ 5） */
+function grade(p,lvMax=4){const g=p.slice(),c=cands(g);let top=1;
+  for(;;){if(g.every(x=>x))return top;const used={lv:1};const s=step(g,c,lvMax,used);if(!s)return 5;top=Math.max(top,used.lv);place(g,c,s.i,s.d)}}
+const MIN=[0,36,28,25,22];
+function carve(sol,lv,rng){const p=sol.slice();const order=shuffle([...Array(41)].map((_,i)=>i),rng);let n=81;
+  for(const i of order){const j=80-i,k=i===j?1:2;if(n-k<MIN[lv])continue;const a=p[i],b=p[j];p[i]=p[j]=0;
+    const ok=lv<4?grade(p,lv)<=lv:count(p,2)===1;if(ok)n-=k;else{p[i]=a;p[j]=b}}
+  return p}
+/* シードから一意解の問題を作る。難易度が狙いと一致するまで作り直す */
+function gen(seed,lv,rng0){const rng=rng0||Kit.rng(seed);
+  for(let t=0;;t++){const sol=fill(rng),puz=carve(sol,lv,rng),gr=grade(puz);
+    if(gr===lv&&count(puz,2)===1)return{puz,sol,lv,grade:gr,tries:t+1}}}
+/* ヒント：今の盤面（正しい数字だけ）から人間的ソルバーで次に確定するマスと理由 */
+function hint(g){const c=cands(g),used={lv:1};const s=step(g,c,4,used);if(!s)return null;
+  const pre=used.lv>=4?'X ウイングなどで候補を絞ると、':used.lv===3?'ペアの組で候補を絞ると、':used.lv===2?'ブロックと列の重なりで候補を絞ると、':'';
+  s.text=pre+(s.kind==='hidden'?'この'+UN(s.u)+'で '+s.d+' が入るのはここだけ':'このマスに入る数字は '+s.d+' だけ');return s}
+return{UNITS,UOF,PEERS,ROW,COL,BOX,BIT,digs,count,fill,cands,grade,gen,hint,step,place,single,TECH}})();
+/* ENGINE END */
+const ID='nine',$=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c;dirty=true});
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const A=(c,al)=>{const v=(c||'rgb(0,0,0)').match(/[\d.]+/g);return'rgba('+v[0]+','+v[1]+','+v[2]+','+al+')'};
+const FONT='-apple-system,BlinkMacSystemFont,"SF Pro Display","Hiragino Sans",system-ui,sans-serif';
+const LVN=['','やさしい','ふつう','むずかしい','達人'];
+const fmt=s=>{s=Math.floor(s);const h=s/3600|0,m=(s/60|0)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
+const SK='arcade-nine-save',jget=(k,d)=>{try{const v=JSON.parse(Kit.store.get(k,'null'));return v==null?d:v}catch(e){return d}};
+const opt=Object.assign({mist:true,auto:true},jget('arcade-nine-opt',{}));
+let mode=Kit.store.get('arcade-nine-mode','free')==='daily'?'daily':'free',lvSel=Math.min(4,Math.max(1,+Kit.store.get('arcade-nine-lv',1)||1));
+
+/* ---------- 状態 ---------- */
+let G=null,state='menu',sel=-1,hiD=0,memo=false,dirty=true,hintFx=null,showBad=-1;
+let sweeps=[],pops=[],wave=null,lastT=performance.now(),lastShown=-1,saveT=0;
+const editable=i=>G&&!G.puz[i];
+const wrong=i=>G.v[i]&&G.v[i]!==G.sol[i];
+function dup(i){const d=G.v[i];if(!d)return false;for(const p of N.PEERS[i])if(G.v[p]===d)return true;return false}
+const bad=i=>(opt.mist&&!G.puz[i]&&(wrong(i)||dup(i)))||i===showBad;
+function save(){if(!G||G.done)return;Kit.store.set(SK,JSON.stringify({seed:G.seed,lv:G.lv,daily:G.daily,date:G.date,puz:G.puz,sol:G.sol,v:G.v,n:G.n,time:Math.floor(G.time),miss:G.miss,hints:G.hints,undo:G.undo.slice(-60),redo:G.redo.slice(-30)}))}
+function loadSave(){const s=jget(SK,null);if(!s||!Array.isArray(s.puz)||s.puz.length!==81||!Array.isArray(s.v))return null;
+  return{seed:s.seed,lv:s.lv,daily:!!s.daily,date:s.date,puz:s.puz,sol:s.sol,v:s.v,n:s.n||Array(81).fill(0),time:+s.time||0,miss:+s.miss||0,hints:+s.hints||0,undo:s.undo||[],redo:s.redo||[],done:false}}
+function msg(t,hint){const m=$('msg');m.className=hint?'tip':'';
+  m.innerHTML=(hint?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg>':'')+'<span>'+Kit.esc(t)+'</span>'}
+function idleMsg(){if(!G)return msg('メニューから難易度を選んではじめましょう');
+  msg(memo?'メモ：候補の数字を小さく書き込みます':sel<0?'マスを選んで、下の数字で入力':G.puz[sel]?'問題の数字は変えられません。同じ数字を強調中':'数字をタップして入力。もう一度タップで消去')}
+
+/* ---------- 開始・保存 ---------- */
+function begin(g){G=g;sel=-1;hiD=0;hintFx=null;showBad=-1;sweeps=[];pops=[];wave=null;memo=false;setMemo(false);state='play';lastShown=-1;
+  const f=G.v.findIndex((x,i)=>!x&&!G.puz[i]);sel=f;hud();pad();idleMsg();dirty=true;save()}
+function newGame(lv,daily){const seed=daily?'nine-daily-'+Kit.today():(Math.random()*2147483647|0)+1;
+  state='gen';G=null;msg('問題を作成中…');dirty=true;draw(performance.now());
+  setTimeout(()=>{const r=N.gen(seed,daily?2:lv);
+    begin({seed,lv:r.lv,daily:!!daily,date:daily?Kit.today():'',puz:r.puz,sol:r.sol,v:r.puz.slice(),n:Array(81).fill(0),time:0,miss:0,hints:0,undo:[],redo:[],done:false});
+    Kit.chord([523,659,784],.1,'sine',.05,.05)},60)}
+function hud(){if(!G){$('sLv').textContent='—';return}
+  $('sLv').textContent=LVN[G.lv];$('sLvL').textContent=G.daily?'デイリー':'難易度';
+  $('sMiss').textContent=opt.mist?G.miss:'—';$('sMiss').style.color=opt.mist&&G.miss?'var(--red)':'';
+  $('sTime').textContent=fmt(G.time);$('tUndo').disabled=!G.undo.length;$('tRedo').disabled=!G.redo.length}
+
+/* ---------- 数字パッド ---------- */
+const DEL='<svg viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M8 3h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8l-6-8z"/><path d="m12 8 6 6m0-6-6 6"/></svg>';
+(()=>{const r=$('pad').children;for(let d=1;d<=9;d++)r[d<=5?0:1].insertAdjacentHTML('beforeend','<button class="key" data-d="'+d+'" aria-label="'+d+'"><b>'+d+'</b><small></small></button>');
+  r[1].insertAdjacentHTML('beforeend','<button class="key del" id="kDel" aria-label="消去">'+DEL+'</button>')})();
+function pad(){const cnt=Array(10).fill(0),ok=Array(10).fill(0);if(G)for(let i=0;i<81;i++){cnt[G.v[i]]++;if(G.v[i]&&G.v[i]===G.sol[i])ok[G.v[i]]++}
+  const sd=G&&sel>=0&&G.v[sel]?G.v[sel]:hiD;
+  document.querySelectorAll('.key[data-d]').forEach(k=>{const d=+k.dataset.d,left=Math.max(0,9-cnt[d]);
+    k.querySelector('small').textContent=G?left:'';k.classList.toggle('done',!!G&&ok[d]===9);k.classList.toggle('cur',d===sd);
+    k.setAttribute('aria-label',d+(G?'、残り '+left:''))})}
+$('pad').addEventListener('click',e=>{const k=e.target.closest('.key');if(!k)return;if(k.id==='kDel')erase();else input(+k.dataset.d)});
+
+/* ---------- 入力 ---------- */
+function snap(){G.undo.push([G.v.slice(),G.n.slice()]);if(G.undo.length>200)G.undo.shift();G.redo=[]}
+function input(d){if(state!=='play'||!G)return;hintFx=null;showBad=-1;
+  if(sel<0||G.puz[sel]){hiD=hiD===d?0:d;Kit.tone(420+d*30,.04,'triangle',.04);pad();dirty=true;idleMsg();return}
+  const i=sel;
+  if(memo){if(G.v[i])return Kit.tone(220,.06,'triangle',.05);snap();G.n[i]^=N.BIT(d);Kit.tone(700+d*25,.035,'triangle',.04);after();return}
+  if(G.v[i]===d){snap();G.v[i]=0;Kit.tone(300,.05,'triangle',.05);after();return}
+  snap();G.v[i]=d;G.n[i]=0;
+  if(opt.auto)for(const p of N.PEERS[i])G.n[p]&=~N.BIT(d);
+  pops.push({i,t0:performance.now()});
+  if(d!==G.sol[i]){G.miss++;
+    if(opt.mist){Kit.tone(150,.18,'sawtooth',.06);Kit.buzz(40);const b=$('board');b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake');msg('この数字は合っていません')}
+    else Kit.tone(440+d*35,.06,'sine',.07)}
+  else{Kit.tone(440+d*35,.07,'sine',.08);Kit.buzz(6);completeCheck(i)}
+  after()}
+function after(){hud();pad();dirty=true;save();if(!G.v.some((x,i)=>x!==G.sol[i]))clear()}
+function erase(){if(state!=='play'||!G||sel<0||G.puz[sel])return;if(!G.v[sel]&&!G.n[sel])return;snap();G.v[sel]=0;G.n[sel]=0;hintFx=null;Kit.tone(260,.05,'triangle',.05);after();idleMsg()}
+function undo(){if(state!=='play'||!G||!G.undo.length)return;G.redo.push([G.v.slice(),G.n.slice()]);[G.v,G.n]=G.undo.pop();hintFx=null;Kit.tone(380,.05,'triangle',.05);after()}
+function redo(){if(state!=='play'||!G||!G.redo.length)return;G.undo.push([G.v.slice(),G.n.slice()]);[G.v,G.n]=G.redo.pop();Kit.tone(480,.05,'triangle',.05);after()}
+function setMemo(v){memo=v;$('tMemo').setAttribute('aria-pressed',v);$('memoBd').textContent=v?'オン':'オフ';$('pad').classList.toggle('memo',v)}
+function completeCheck(i){const now=performance.now();let k=0;
+  for(const u of N.UOF[i])if(N.UNITS[u].every(j=>G.v[j]===G.sol[j])){sweeps.push({cells:N.UNITS[u],from:i,t0:now+k*90});k++}
+  if(k)Kit.chord([659,880,1175].slice(0,k+1),.12,'sine',.05,.06)}
+function hint(){if(state!=='play'||!G)return;
+  const w=G.v.findIndex((x,i)=>x&&x!==G.sol[i]);
+  if(w>=0){sel=w;showBad=w;hintFx=null;Kit.tone(300,.1,'triangle',.06);msg('赤いマスの数字が違います。消してからもう一度ヒントを',true);pad();dirty=true;return}
+  const g=G.v.slice();let h=N.hint(g);
+  if(!h||G.sol[h.i]!==h.d){let bi=-1,bc=10;const c=N.cands(g);for(let i=0;i<81;i++)if(!g[i]){const n=N.digs(c[i]).length;if(n<bc){bc=n;bi=i}}
+    h={i:bi,d:G.sol[bi],kind:'naked',text:'候補を絞り込むと、ここは '+G.sol[bi]+' に決まります'}}
+  snap();G.v[h.i]=h.d;G.n[h.i]=0;if(opt.auto)for(const p of N.PEERS[h.i])G.n[p]&=~N.BIT(h.d);
+  G.hints++;sel=h.i;hintFx={i:h.i,u:h.kind==='hidden'?h.u:-1,t0:performance.now()};pops.push({i:h.i,t0:performance.now()});
+  Kit.chord([784,988],.08,'triangle',.05,.06);msg(h.text,true);completeCheck(h.i);after()}
+$('tUndo').addEventListener('click',undo);$('tRedo').addEventListener('click',redo);$('tHint').addEventListener('click',hint);
+$('tMemo').addEventListener('click',()=>{if(state!=='play')return;setMemo(!memo);Kit.tone(memo?760:520,.05,'triangle',.05);idleMsg()});
+
+/* ---------- 盤の操作 ---------- */
+const view=Kit.canvas($('cv'),()=>{dirty=true});
+let geo={ox:0,oy:0,cs:1,S:1};
+function fit(){const w=$('wrap').getBoundingClientRect(),s=Math.floor(Math.min(w.width,w.height));$('board').style.width=s+'px';$('board').style.height=s+'px'}
+new ResizeObserver(fit).observe($('wrap'));fit();
+function selectCell(i){if(state!=='play'||!G||i<0||i>80)return;sel=i;hiD=0;showBad=-1;if(hintFx&&hintFx.i!==i)hintFx=null;Kit.tone(G.puz[i]?520:620,.025,'triangle',.035);pad();idleMsg();dirty=true}
+$('cv').addEventListener('pointerdown',e=>{const r=$('cv').getBoundingClientRect(),x=e.clientX-r.left-geo.ox,y=e.clientY-r.top-geo.oy;
+  const c=Math.floor(x/geo.cs),rw=Math.floor(y/geo.cs);if(c<0||c>8||rw<0||rw>8)return;selectCell(rw*9+c)});
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;const k=e.key;
+  if(k==='Escape'||k==='p'){pause();return}if(state!=='play')return;
+  if(/^[1-9]$/.test(k))input(+k);else if(k==='0'||k==='Backspace'||k==='Delete')erase();
+  else if(k.startsWith('Arrow')){e.preventDefault();const s=sel<0?40:sel,r=s/9|0,c=s%9,dr={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[k];selectCell(((r+dr[0]+9)%9)*9+(c+dr[1]+9)%9)}
+  else if(k==='n'||k==='m'){setMemo(!memo);idleMsg()}else if(k==='z'&&!e.shiftKey)undo();else if(k==='y'||k==='Z')redo();else if(k==='h')hint()});
+
+/* ---------- シート ---------- */
+const stat=()=>({clears:+Kit.store.get('arcade-nine-clears',0)||0,best:jget('arcade-nine-times',{}),daily:jget('arcade-nine-daily',{})});
+const sw=(k,t,sub)=>'<div class="row"><span class="tx">'+Kit.esc(t)+'<small>'+Kit.esc(sub)+'</small></span><button class="sw" data-opt="'+k+'" role="switch" aria-checked="'+opt[k]+'" aria-label="'+Kit.esc(t)+'"></button></div>';
+const optRows=()=>'<div class="cap">設定</div><div class="list">'+sw('mist','ミスを知らせる','違う数字と重複を赤で表示')+sw('auto','メモの自動整理','置いた数字を周りのメモから消す')+'</div>';
+document.addEventListener('click',e=>{const b=e.target.closest('.sw[data-opt]');if(!b)return;const k=b.dataset.opt;opt[k]=!opt[k];
+  Kit.store.set('arcade-nine-opt',JSON.stringify(opt));document.querySelectorAll('.sw[data-opt='+k+']').forEach(x=>x.setAttribute('aria-checked',opt[k]));Kit.tone(opt[k]?660:440,.06);hud();dirty=true});
+const LG={
+  sel:'<rect x="2" y="2" width="24" height="24" rx="6" fill="var(--blue)" opacity=".34"/><text x="14" y="19.5" text-anchor="middle" font-size="15" font-weight="600" fill="var(--ink)">5</text>',
+  same:'<rect x="2" y="2" width="11" height="11" rx="3" fill="var(--blue)" opacity=".2"/><rect x="15" y="15" width="11" height="11" rx="3" fill="var(--blue)" opacity=".2"/><text x="7.5" y="11.5" text-anchor="middle" font-size="9" font-weight="600" fill="var(--blue)">5</text><text x="20.5" y="24.5" text-anchor="middle" font-size="9" font-weight="600" fill="var(--ink)">5</text>',
+  bad:'<rect x="2" y="2" width="24" height="24" rx="6" fill="var(--red)" opacity=".14"/><text x="14" y="19.5" text-anchor="middle" font-size="15" font-weight="500" fill="var(--red)">7</text>',
+  memo:'<rect x="2" y="2" width="24" height="24" rx="6" fill="var(--fill)"/><g font-size="7" fill="var(--ink2)" text-anchor="middle"><text x="7.5" y="10">1</text><text x="20.5" y="10">3</text><text x="14" y="17">5</text><text x="20.5" y="24">9</text></g>',
+  hint:'<rect x="3" y="3" width="22" height="22" rx="6" fill="none" stroke="var(--orange)" stroke-width="2.4"/><text x="14" y="19.5" text-anchor="middle" font-size="14" font-weight="500" fill="var(--blue)">2</text>'};
+const lrow=(k,t,sub)=>'<div class="row"><svg class="lg" viewBox="0 0 28 28">'+LG[k]+'</svg><span class="tx">'+Kit.esc(t)+'<small>'+Kit.esc(sub)+'</small></span></div>';
+function legend(){return '<div class="cap">盤の見かた</div><div class="list">'+lrow('sel','選んだマス','行・列・ブロックも淡く色づく')+lrow('same','同じ数字','盤じゅうの同じ数字を強調')+
+  lrow('bad','ミス・重複','設定でオンのとき赤で表示')+lrow('memo','メモ','候補を小さく書き込む')+lrow('hint','ヒント','次に決まるマスと理由を表示')+'</div>'}
+function menu(){if(state==='play'&&G)state='paused';else if(state!=='paused')state='menu';dirty=true;
+  const s=stat(),cur=G&&!G.done,today=s.daily.date===Kit.today();
+  const body=Kit.seg('nine-mode',[['free','通常'],['daily','デイリー']],mode,v=>{mode=v;Kit.store.set('arcade-nine-mode',v);menu()})+
+    (mode==='free'?Kit.seg('nine-lv',[1,2,3,4].map(l=>[l,LVN[l]]),lvSel,v=>{lvSel=+v;Kit.store.set('arcade-nine-lv',v);menu()}):'')+
+    Kit.list([['クリア数',s.clears],mode==='daily'?['今日のデイリー',today?'クリア '+fmt(s.daily.time):'未クリア（ふつう）',today]:['ベストタイム',s.best[lvSel]?fmt(s.best[lvSel]):'—'],
+      ...(cur?[['続きの問題',(G.daily?'デイリー':LVN[G.lv])+'・'+fmt(G.time)]]:[])])+legend()+optRows()+Kit.soundRow();
+  const fresh=()=>newGame(lvSel,mode==='daily'),freshL=mode==='daily'?'デイリーをはじめる':LVN[lvSel]+'をはじめる';
+  Kit.sheet({title:'Nine',text:'各行・各列・各 3×3 ブロックに 1〜9 が一つずつ入るように埋めます。マスを選んで下の数字で入力。迷ったらメモとヒントを。',body,
+    primary:cur?{label:'続きから',on:resume}:{label:freshL,on:fresh},secondary:cur?{label:'新しく'+freshL,on:fresh}:null})}
+function resume(){if(!G)return menu();state='play';lastT=performance.now();idleMsg();hud();pad();dirty=true}
+function pause(){if(state!=='play')return;state='paused';save();dirty=true;
+  Kit.sheet({title:'一時停止中',body:Kit.list([['難易度',(G.daily?'デイリー・':'')+LVN[G.lv]],['タイム',fmt(G.time)],['ミス',G.miss],['ヒント',G.hints+' 回']])+optRows()+Kit.soundRow(),
+    primary:{label:'再開',on:resume},secondary:{label:'メニュー',on:menu}})}
+$('pause').addEventListener('click',pause);$('menuB').addEventListener('click',()=>{if(state==='play'||state==='menu')menu()});
+Kit.onHide(()=>{save();pause()});
+function clear(){G.done=true;state='clear';sel=-1;hiD=0;hintFx=null;Kit.store.set(SK,'null');
+  const s=stat(),clears=s.clears+1,t=Math.floor(G.time);Kit.store.set('arcade-nine-clears',clears);Kit.best(ID,clears);
+  let better=false;if(!G.daily&&(!s.best[G.lv]||t<s.best[G.lv])){s.best[G.lv]=t;better=true;Kit.store.set('arcade-nine-times',JSON.stringify(s.best))}
+  if(G.daily&&(!(s.daily.date===G.date)||t<s.daily.time)){Kit.store.set('arcade-nine-daily',JSON.stringify({date:G.date,time:t}));better=true}
+  wave={t0:performance.now()};Kit.chord([523,659,784,1047,1319],.35,'sine',.07,.09);Kit.buzz([20,40,20]);msg(G.daily?'デイリー クリア':'クリア！');pad();hud();dirty=true;
+  setTimeout(()=>{if(state!=='clear')return;const g=G;
+    Kit.sheet({title:g.daily?'デイリー クリア':'クリア',text:g.miss?'ミス '+g.miss+' 回。次はノーミスを目指しましょう。':g.hints?'ノーミスで完成。次はヒントなしで。':'ノーミス・ヒントなしで完成。見事です。',
+      body:Kit.list([['難易度',LVN[g.lv]],['タイム',fmt(t)+(better?(g.daily?'（今日の記録）':'（ベスト）'):''),better],['ミス',g.miss],['ヒント',g.hints+' 回'],['クリア数',clears]]),
+      primary:g.daily?{label:'通常の問題へ',on:()=>{mode='free';Kit.store.set('arcade-nine-mode','free');newGame(lvSel,false)}}:{label:'もう一度',on:()=>newGame(g.lv,false)},
+      secondary:{label:'メニュー',on:menu}})},RM?500:1700)}
+
+/* ---------- 描画 ---------- */
+function rr(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)}
+function draw(now){const {ctx:c,w,h}=view;c.clearRect(0,0,w,h);const S=Math.min(w,h),m=Math.max(5,S*.022),cs=(S-2*m)/9,ox=(w-S)/2+m,oy=(h-S)/2+m;geo={ox,oy,cs,S};
+  const X=i=>ox+(i%9)*cs,Y=i=>oy+(i/9|0)*cs,hide=!G||state==='paused'||state==='menu'&&!G.done;
+  if(G&&!hide){const sd=sel>=0&&G.v[sel]?G.v[sel]:hiD;
+    for(let i=0;i<81;i++){let f=null;
+      if(sel>=0&&(N.ROW(i)===N.ROW(sel)||N.COL(i)===N.COL(sel)||N.BOX(i)===N.BOX(sel)))f=A(C.blue,.08);
+      if(hintFx&&hintFx.u>=0&&N.UNITS[hintFx.u].includes(i))f=A(C.orange,.14);
+      if(sd&&G.v[i]===sd)f=A(C.blue,.2);if(bad(i))f=A(C.red,.14);if(i===sel)f=A(C.blue,.34);
+      if(f){c.fillStyle=f;c.fillRect(X(i),Y(i),cs,cs)}}
+    sweeps=sweeps.filter(s=>now-s.t0<1400);
+    for(const s of sweeps)for(const j of s.cells){const dd=Math.abs(N.ROW(j)-N.ROW(s.from))+Math.abs(N.COL(j)-N.COL(s.from)),u=(now-s.t0-(RM?0:dd*55))/(RM?500:420);
+      if(u<=0||u>=1)continue;const a=Math.sin(Math.PI*u);c.fillStyle=A(C.cyan,.42*a);c.fillRect(X(j),Y(j),cs,cs);
+      if(!RM){c.fillStyle='rgba(255,255,255,'+(.35*a)+')';c.fillRect(X(j)+cs*.1,Y(j)+cs*.1,cs*.8,cs*.8)}}}
+  /* 罫線 */
+  c.lineCap='square';c.strokeStyle=C.sep;c.lineWidth=1;c.beginPath();
+  for(let k=1;k<9;k++){if(k%3===0)continue;const p=Math.round(ox+k*cs)+.5,q=Math.round(oy+k*cs)+.5;c.moveTo(p,oy);c.lineTo(p,oy+9*cs);c.moveTo(ox,q);c.lineTo(ox+9*cs,q)}c.stroke();
+  c.strokeStyle=A(C.ink,.62);c.lineWidth=2;c.beginPath();for(const k of [3,6]){const p=ox+k*cs,q=oy+k*cs;c.moveTo(p,oy);c.lineTo(p,oy+9*cs);c.moveTo(ox,q);c.lineTo(ox+9*cs,q)}c.stroke();
+  rr(c,ox,oy,9*cs,9*cs,cs*.22);c.lineWidth=2.2;c.stroke();
+  if(hide){c.fillStyle=C.ink2;c.font='600 '+Math.round(S*.05)+'px '+FONT;c.textAlign='center';c.textBaseline='middle';
+    if(state==='paused')c.fillText('一時停止中',w/2,h/2);else if(state==='gen')c.fillText('問題を作成中…',w/2,h/2);return}
+  const sd=sel>=0&&G.v[sel]?G.v[sel]:hiD;c.textAlign='center';c.textBaseline='middle';pops=pops.filter(p=>now-p.t0<260);
+  for(let i=0;i<81;i++){const x=X(i)+cs/2,y=Y(i)+cs/2,d=G.v[i];
+    if(d){let sc=1,dy=0;const p=pops.find(p=>p.i===i);if(p&&!RM){const u=(now-p.t0)/260;sc=1+.3*(1-u)*(1-u)}
+      if(wave){const u=(now-wave.t0-(N.ROW(i)+N.COL(i))*55)/460;if(u>0&&u<1){if(RM)sc=1+.08*Math.sin(Math.PI*u);else{dy=-Math.sin(Math.PI*u)*cs*.3;sc=1+.15*Math.sin(Math.PI*u)}}}
+      const given=!!G.puz[i];c.fillStyle=given?C.ink:bad(i)?C.red:C.blue;
+      c.font=(given?'600 ':'500 ')+Math.round(cs*.6*sc)+'px '+FONT;c.fillText(d,x,y+dy+cs*.03)}
+    else if(G.n[i]){const q=cs/3;c.font='500 '+Math.max(9,Math.round(q*.86))+'px '+FONT;
+      for(let k=1;k<=9;k++)if(G.n[i]&N.BIT(k)){const nx=X(i)+((k-1)%3+.5)*q,ny=Y(i)+(((k-1)/3|0)+.5)*q;
+        if(k===sd){c.fillStyle=A(C.blue,.9);c.beginPath();c.arc(nx,ny,q*.44,0,7);c.fill();c.fillStyle='#fff'}else c.fillStyle=C.ink2;c.fillText(k,nx,ny+q*.03)}}}
+  if(hintFx){const u=(now-hintFx.t0)/1000,a=RM?1:.6+.4*Math.cos(u*4);c.strokeStyle=A(C.orange,a);c.lineWidth=2.6;rr(c,X(hintFx.i)+2,Y(hintFx.i)+2,cs-4,cs-4,cs*.18);c.stroke()}
+  if(wave&&now-wave.t0>2200)wave=null}
+function loop(now){const dt=Math.min(1,(now-lastT)/1000);lastT=now;
+  if(state==='play'&&G&&!document.hidden){G.time+=dt;const s=Math.floor(G.time);if(s!==lastShown){lastShown=s;$('sTime').textContent=fmt(G.time)}if((saveT+=dt)>5){saveT=0;save()}}
+  if(dirty||sweeps.length||pops.length||wave||hintFx){dirty=false;draw(now)}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+/* ---------- 起動：保存があれば続きから ---------- */
+const sv=loadSave();if(sv&&(!sv.daily||sv.date===Kit.today())){G=sv;hud();pad()}else{Kit.store.set(SK,'null');pad()}
+idleMsg();menu();
+}
+</script>
+</body>
+</html>

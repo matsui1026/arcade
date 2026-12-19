@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Aegis</title>
+<meta name="claude:search" content="Aegis はスマートフォン向けの迎撃シューティング。夜空から街へ降ってくる光の弾を、タップした地点で炸裂する迎撃弾で消していく。左・中央・右の 3 つの砲台にはそれぞれ弾数があり、いちばん近い砲台が撃つ。炸裂の輪に巻き込んで連鎖させると高得点。面が進むと途中で分裂する弾も来る。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 夜の守り手。先を読んで、置くように撃つ。
+IDEA: 落ちてくる弾の行き先を読み、その少し先をタップする。炸裂の輪がひとつで何本も巻き込む瞬間が気持ちいい。
+PICTURE: 群青の夜空、灯りのともる 6 つの街、尾を引いて降る赤い光、白く広がる迎撃の輪。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。敵弾は赤、迎撃は水色から白。
+LAYOUT: 戻る → 大見出し → 成績行（得点/街/ベスト）→ 盤（面・弾数のチップ）。
+*/
+.board{background:#0a1030}
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.board .hint{color:rgba(255,255,255,.72);bottom:auto;top:52px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">迎撃シューティング</div><h1>Aegis</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sScore">0</b><span>得点</span></div>
+    <div class="stat"><b id="sCity">6</b><span>街</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+  </div>
+  <div class="board" id="board" aria-label="夜空の盤。タップした地点で迎撃弾が炸裂する">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">面 1</div><div class="chip" id="chipR">弾 30</div></div>
+    <div class="hint" id="hint">落ちてくる光の少し先をタップ</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='aegis';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const W=()=>view.w||390,H=()=>view.h||520;
+let state='menu',cities,bats,enemy,inter,blasts,parts,score,wave,queue,spawnT,interT,t=0,chainMax,bonusAt;
+const GY=()=>H()-30;
+function layoutGround(){const w=W();const xs=[.06,.5,.94].map(f=>f*w);bats.forEach((b,i)=>b.x=xs[i]);
+  const cx=[.18,.28,.38,.62,.72,.82];cities.forEach((c,i)=>c.x=cx[i]*w)}
+function start(){Kit.hideSheet();cities=Array.from({length:6},()=>({x:0,alive:true}));bats=Array.from({length:3},()=>({x:0,ammo:10,alive:true}));layoutGround();
+  enemy=[];inter=[];blasts=[];parts=[];score=0;wave=0;chainMax=0;bonusAt=10000;nextWave();state='play';hud()}
+function targets(){return cities.filter(c=>c.alive).map(c=>c.x).concat(bats.filter(b=>b.alive).map(b=>b.x))}
+function nextWave(){wave++;bats.forEach(b=>{b.alive=true;b.ammo=10});queue=Math.min(30,8+wave*2);spawnT=.8;interT=0;
+  if(wave>1){Kit.toast('面 '+wave);Kit.chord([440,554,659],.12,'sine',.06)}}
+function spawn(x,y,split){const ts=targets();if(!ts.length)return;const tx=ts[(Math.random()*ts.length)|0]+(Math.random()-.5)*14;
+  const sp=24+wave*4.5+Math.random()*10;const d=Math.hypot(tx-x,GY()-y);enemy.push({sx:x,sy:y,x,y,tx,ty:GY(),vx:(tx-x)/d*sp,vy:(GY()-y)/d*sp,split:split??(wave>=3&&Math.random()<.18+wave*.01),splitY:H()*(.25+Math.random()*.25)})}
+function fire(px,py){if(state!=='play')return;if(py>GY()-24)py=GY()-24;
+  let best=null,bd=Infinity;for(const b of bats){if(!b.alive||b.ammo<=0)continue;const d=Math.abs(b.x-px)+(b===bats[1]?-20:0);if(d<bd){bd=d;best=b}}
+  if(!best){Kit.tone(160,.08,'triangle',.05);Kit.toast('弾がありません');return}
+  best.ammo--;const sp=best===bats[1]?560:420;const d=Math.hypot(px-best.x,py-GY());
+  inter.push({x:best.x,y:GY()-8,sx:best.x,sy:GY()-8,tx:px,ty:py,vx:(px-best.x)/d*sp,vy:(py-GY())/d*sp});Kit.tone(720,.05,'square',.03)}
+function blast(x,y,chain){blasts.push({x,y,r:2,max:34,grow:1,chain});Kit.tone(200+Math.min(chain,8)*60,.16,'triangle',.06)}
+function burst(x,y,c,n=12){for(let i=0;i<n;i++){const a=Math.random()*7,s=30+Math.random()*120;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.7,c})}}
+function step(dt){t+=dt;const h=H();
+  if(queue>0){spawnT-=dt;if(spawnT<=0){spawnT=Math.max(.35,1.6-wave*.08)*(.6+Math.random()*.8);queue--;spawn(Math.random()*W(),-4)}}
+  for(const m of inter){m.x+=m.vx*dt;m.y+=m.vy*dt;if((m.tx-m.sx)*(m.tx-m.x)+(m.ty-m.sy)*(m.ty-m.y)<=0){m.done=true;blast(m.tx,m.ty,0)}}
+  inter=inter.filter(m=>!m.done);
+  for(const b of blasts){if(b.grow){b.r+=70*dt;if(b.r>=b.max)b.grow=0}else{b.r-=40*dt;if(b.r<=0)b.done=true}
+    for(const e of enemy){if(!e.dead&&Math.hypot(e.x-b.x,e.y-b.y)<b.r){e.dead=true;const pts=25*(1+b.chain);score+=pts;chainMax=Math.max(chainMax,b.chain+1);
+      blasts.push({x:e.x,y:e.y,r:2,max:24,grow:1,chain:b.chain+1});burst(e.x,e.y,'#ff9f0a',8);if(b.chain>=2)Kit.toast('連鎖 ×'+(b.chain+1));Kit.tone(300+b.chain*80,.08,'sine',.05)}}}
+  blasts=blasts.filter(b=>!b.done);
+  for(const e of enemy){if(e.dead)continue;e.x+=e.vx*dt;e.y+=e.vy*dt;
+    if(e.split&&e.y>e.splitY){e.split=false;for(let k=0;k<2;k++)spawn(e.x,e.y,false)}
+    if(e.y>=GY()){e.dead=true;burst(e.x,GY(),'#ff453a',16);Kit.tone(90,.3,'sawtooth',.07);Kit.buzz(25);
+      for(const c of cities)if(c.alive&&Math.abs(c.x-e.x)<16){c.alive=false;burst(c.x,GY(),'#ffd60a',24)}
+      for(const b of bats)if(b.alive&&Math.abs(b.x-e.x)<16){b.alive=false;b.ammo=0}}}
+  enemy=enemy.filter(e=>!e.dead);
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=80*dt;p.life-=dt}parts=parts.filter(p=>p.life>0);
+  if(score>=bonusAt){bonusAt+=10000;const dead=cities.find(c=>!c.alive);if(dead){dead.alive=true;Kit.toast('街がひとつ再建された')}}
+  if(!cities.some(c=>c.alive)){over();return}
+  if(queue<=0&&!enemy.length&&!blasts.length&&!inter.length){const ammo=bats.reduce((a,b)=>a+b.ammo,0),alive=cities.filter(c=>c.alive).length;
+    const bonus=ammo*5*Math.min(wave,6)+alive*100*Math.min(wave,6);score+=bonus;Kit.toast('面 '+wave+' クリア  +'+bonus);nextWave()}}
+function over(){state='over';const isNew=Kit.best(ID,score);Kit.buzz([60,40,60]);hud();
+  setTimeout(()=>Kit.sheet({title:isNew&&score?'ベスト更新':'街の灯が消えました',text:'面 '+wave+' で、すべての街が失われました。',
+    body:Kit.list([['得点',score.toLocaleString(),isNew],['到達した面',wave+''],['最大連鎖',chainMax+''],['ベスト',Kit.best(ID).toLocaleString()]]),
+    primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}}),900)}
+
+function draw(){const w=view.w,h=view.h;if(!w||!h)return;layoutGround();ctx.clearRect(0,0,w,h);
+  const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,'#05081c');g.addColorStop(.75,'#1a2560');g.addColorStop(1,'#3a2a6b');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  for(let i=0;i<50;i++){ctx.fillStyle='rgba(255,255,255,'+(.2+.4*((i*37)%10)/10)+')';ctx.fillRect((i*97)%w,(i*53)%(h*.6),1.3,1.3)}
+  const gy=GY();ctx.fillStyle='#1b1636';ctx.beginPath();ctx.moveTo(0,gy);for(let x=0;x<=w;x+=w/12)ctx.lineTo(x,gy+Math.sin(x*.05)*3);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.fill();
+  for(const c of cities||[]){if(c.alive){ctx.fillStyle='#5e5ce6';[[-11,8,9],[-3,14,7],[4,10,8]].forEach(([dx,hh,ww])=>{ctx.fillRect(c.x+dx,gy-hh,ww,hh)});
+      ctx.fillStyle='#ffd60a';for(let k=0;k<5;k++)ctx.fillRect(c.x-9+k*4,gy-6-(k%2)*5,1.6,1.6)}
+    else{ctx.fillStyle='#3a3355';ctx.fillRect(c.x-10,gy-3,20,3)}}
+  for(const b of bats||[]){ctx.fillStyle=b.alive?'#8e8ef0':'#3a3355';ctx.beginPath();ctx.moveTo(b.x-16,gy+2);ctx.lineTo(b.x-8,gy-12);ctx.lineTo(b.x+8,gy-12);ctx.lineTo(b.x+16,gy+2);ctx.fill();
+    if(b.alive){ctx.fillStyle='#fff';ctx.font='700 11px -apple-system,system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(b.ammo,b.x,gy+14)}}
+  ctx.lineCap='round';
+  for(const e of enemy||[]){const gr=ctx.createLinearGradient(e.sx,e.sy,e.x,e.y);gr.addColorStop(0,'rgba(255,69,58,0)');gr.addColorStop(1,'rgba(255,69,58,.9)');ctx.strokeStyle=gr;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(e.sx,e.sy);ctx.lineTo(e.x,e.y);ctx.stroke();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(e.x,e.y,2.2,0,7);ctx.fill()}
+  for(const m of inter||[]){ctx.strokeStyle='rgba(100,210,255,.6)';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(m.sx,m.sy);ctx.lineTo(m.x,m.y);ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.moveTo(m.tx-4,m.ty-4);ctx.lineTo(m.tx+4,m.ty+4);ctx.moveTo(m.tx+4,m.ty-4);ctx.lineTo(m.tx-4,m.ty+4);ctx.stroke()}
+  for(const b of blasts||[]){const gr=ctx.createRadialGradient(b.x,b.y,0,b.x,b.y,Math.max(1,b.r));gr.addColorStop(0,'rgba(255,255,255,.95)');gr.addColorStop(.6,b.chain?'rgba(255,159,10,.7)':'rgba(100,210,255,.7)');gr.addColorStop(1,'rgba(100,210,255,0)');
+    ctx.fillStyle=gr;ctx.beginPath();ctx.arc(b.x,b.y,Math.max(1,b.r),0,7);ctx.fill()}
+  for(const p of parts||[]){ctx.globalAlpha=Math.max(0,p.life/.7);ctx.fillStyle=p.c;ctx.fillRect(p.x-1.5,p.y-1.5,3,3)}ctx.globalAlpha=1}
+
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){setT('sScore',(score||0).toLocaleString());setT('sCity',String(cities?cities.filter(c=>c.alive).length:6));setT('sBest',Kit.best(ID).toLocaleString());
+  setT('chipL','面 '+(wave||1));setT('chipR','弾 '+(bats?bats.reduce((a,b)=>a+b.ammo,0):30));$('hint').style.opacity=state==='play'&&wave===1&&t<8?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Aegis',text:'夜空から街へ光の弾が降ってきます。タップした地点へ迎撃弾が飛び、そこで炸裂して輪の中の弾を消します。弾は進むので、少し先を狙うのがこつです。',
+  body:Kit.list([['撃つ砲台','タップした場所にいちばん近い砲台'],['中央の砲台','弾が速い'],['連鎖','消えた弾も炸裂し、得点が上がる'],['面のクリア','残った弾と街がボーナスに'],['1 万点ごと','失った街がひとつ戻る'],['ベスト',Kit.best(ID).toLocaleString()+' 点']])+Kit.soundRow(),
+  primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['得点',score.toLocaleString()],['面',wave+'']])+Kit.soundRow(),
+  primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+const board=$('board');
+board.addEventListener('pointerdown',e=>{e.preventDefault();const r=board.getBoundingClientRect();fire(e.clientX-r.left,e.clientY-r.top)});
+board.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==='Escape')pause()});
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state==='play')step(dt);draw();hud();requestAnimationFrame(frame)}
+cities=Array.from({length:6},()=>({x:0,alive:true}));bats=Array.from({length:3},()=>({x:0,ammo:10,alive:true}));enemy=[];inter=[];blasts=[];parts=[];score=0;wave=0;
+requestAnimationFrame(frame);menu();
+window.__aegis={start,fire,end(){if(state==='play'||state==='paused'){state='play';cities.forEach(c=>c.alive=false);over()}},
+  auto(i){if(i%25===0&&enemy.length){const e=enemy[0];fire(e.x+e.vx*.8,e.y+e.vy*.8)}},get s(){return{state,score,wave,enemy:enemy.length,cities:cities.filter(c=>c.alive).length}}};
+}
+</script>
+</body>
+</html>

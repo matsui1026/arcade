@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Five</title>
+<meta name="claude:search" content="Five はスマートフォン向けの五目並べ。13 路の木の盤でコンピューターと対局し、縦・横・斜めのどれかに自分の石を 5 つ先に並べた方が勝ち。強さは 3 段階、先手と後手を選べ、待ったもできる。小さな盤でも置き間違えないよう、1 回目のタップで位置を示し 2 回目で置く。勝ち数と連勝を記録する。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 縁側の一局。静かな盤に、石を置く澄んだ音。
+IDEA: 縦横斜め、先に五つ並べた方が勝ち。攻めながら、相手の三と四を止める。
+PICTURE: 木目の盤と黒白の石。最後の一手に小さな印、勝ち筋には光の線。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。盤は榧のような明るい木の色。
+LAYOUT: 戻る → 大見出し → 成績行（勝ち/負け/連勝）→ 盤（手番・強さのチップ）→ 待った・新しい対局。
+*/
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">五目並べ</div><h1>Five</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sWin">0</b><span>勝ち</span></div>
+    <div class="stat"><b id="sLose">0</b><span>負け</span></div>
+    <div class="stat"><b id="sStreak">0</b><span>連勝</span></div>
+  </div>
+  <div class="board" id="board" aria-label="五目並べの盤。交点をタップして石を置く">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">あなたの番</div><div class="chip" id="chipR">ふつう</div></div>
+    <div class="hint" id="hint">交点をタップで位置を決め、もう一度タップで置く</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="undo" aria-label="待った（一手戻す）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>待った</button>
+    <button class="ctl" id="newg" aria-label="新しい対局"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>新しい対局</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='five',N=13;
+const $=id=>document.getElementById(id);
+let C=Kit.colors();
+const rgb=s=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(s||'');return m?[+m[1],+m[2],+m[3]]:[128,128,128]};
+const rgba=(c,a)=>'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+a+')';
+const isDark=()=>{const c=rgb(C.card);return c[0]+c[1]+c[2]<300};
+let dark=isDark();Kit.onTheme(c=>{C=c;dark=isDark()});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const store=Kit.store;
+const LEVELS={easy:'やさしい',normal:'ふつう',hard:'つよい'};
+let level=store.get('arcade-five-level','normal');if(!LEVELS[level])level='normal';
+let first=store.get('arcade-five-first','me');
+let wins=+store.get('arcade-five-wins',0)||0,losses=+store.get('arcade-five-losses',0)||0,streak=+store.get('arcade-five-streak',0)||0;
+const DIR=[[1,0],[0,1],[1,1],[1,-1]];
+
+/* 盤：0 空き、1 あなた、2 コンピューター */
+let B=new Uint8Array(N*N),hist=[],turn=1,state='play',me=1,ghost=-1,winLine=null,t=0,drops=[],thinking=null;
+/* オンライン：席 0 が黒（1）、席 1 が白（2）。黒が先手 */
+let online=false,myC=1,netInfo=null;
+const at=(x,y)=>x<0||y<0||x>=N||y>=N?3:B[y*N+x];
+function newGame(){if(online){if(Net.info&&Net.info.host)Net.rematch();else Kit.toast('ホストが次の対局を始めます');return}clearTimeout(thinking);B=new Uint8Array(N*N);hist=[];ghost=-1;winLine=null;drops=[];state='play';turn=first==='me'?1:2;Kit.hideSheet();hud();if(turn===2)cpuSoon()}
+
+/* ---- 五つ並んだか ---- */
+function five(k){const x=k%N,y=(k/N)|0,c=B[k];for(const [dx,dy] of DIR){let a=0,b=0;while(at(x+dx*(a+1),y+dy*(a+1))===c)a++;while(at(x-dx*(b+1),y-dy*(b+1))===c)b++;
+  if(a+b+1>=5)return[[x-dx*b,y-dy*b],[x+dx*a,y+dy*a]]}return null}
+
+/* ---- コンピューター：5 マスの窓ごとに石の数を数えて点をつける ---- */
+const WT=[0,1,10,80,900,200000];
+function score(x,y,who){const opp=who===1?2:1;let s=0;
+  for(const [dx,dy] of DIR)for(let o=-4;o<=0;o++){let cnt=0,ok=true;for(let i=o;i<o+5;i++){const v=i===0?who:at(x+dx*i,y+dy*i);if(v===opp||v===3){ok=false;break}if(v===who)cnt++}if(ok)s+=WT[cnt]}
+  return s}
+function cpuMove(){const cand=[];let any=false;
+  for(let k=0;k<N*N;k++){if(B[k])continue;const x=k%N,y=(k/N)|0;let near=false;
+    for(let dy=-2;dy<=2&&!near;dy++)for(let dx=-2;dx<=2;dx++){const v=at(x+dx,y+dy);if(v===1||v===2){near=true;break}}
+    if(!near)continue;any=true;const a=score(x,y,2),d=score(x,y,1);
+    const cfg=level==='hard'?[1.15,1,.02]:level==='normal'?[1,.85,.12]:[.7,.45,.6];
+    let v=a*cfg[0]+d*cfg[1];if(a>=WT[5])v+=1e7;else if(d>=WT[5])v+=level==='easy'&&Math.random()<.25?0:5e6;
+    v*=1+(Math.random()-.5)*cfg[2];cand.push([v,k])}
+  if(!any)return Math.floor(N/2)*N+Math.floor(N/2)+(Math.random()<.5?1:N);
+  cand.sort((p,q)=>q[0]-p[0]);const top=level==='easy'?cand.slice(0,Math.min(4,cand.length)):cand.slice(0,1);
+  if(cand[0][0]>=5e6)return cand[0][1];return top[Math.floor(Math.random()*top.length)][1]}
+function cpuSoon(){state='cpu';hud();thinking=setTimeout(()=>{if(state!=='cpu')return;place(cpuMove(),2)},reduce?120:420+Math.random()*300)}
+
+function place(k,who){B[k]=who;hist.push(k);ghost=-1;drops.push({k,life:1});Kit.tone(who===1?520:440,.07,'triangle',.08);Kit.buzz(8);
+  const line=five(k);if(line){winLine=line;end(who);return}
+  if(hist.length>=N*N){end(0);return}
+  turn=who===1?2:1;if(online){state='play';hud();return}if(turn===2)cpuSoon();else{state='play';hud()}}
+function end(who){if(online){endOnline(who);return}state='over';if(who===1){wins++;streak++;Kit.best(ID,wins);Kit.chord([523,659,784,1047],.16,'sine',.07,.08)}else if(who===2){losses++;streak=0;Kit.chord([392,330,262],.18,'sine',.06,.1)}
+  store.set('arcade-five-wins',wins);store.set('arcade-five-losses',losses);store.set('arcade-five-streak',streak);hud();
+  setTimeout(()=>{if(state!=='over')return;Kit.sheet({title:who===1?'あなたの勝ち':who===2?'コンピューターの勝ち':'引き分け',
+    text:who===1?'五つ並びました。':who===2?'相手に五つ並べられました。':'盤が埋まりました。',
+    body:Kit.list([['手数',hist.length+' 手'],['強さ',LEVELS[level]],['通算',wins+' 勝 '+losses+' 敗'],['連勝',streak+'',who===1]]),
+    primary:{label:'次の対局',on:newGame},secondary:{label:'盤を見る',on:()=>{}}})},reduce?200:1100)}
+
+/* ---- 盤の座標 ---- */
+let G={x:0,y:0,s:20};
+function geom(){const w=view.w,h=view.h,top=50,bot=14;const side=Math.min(w-20,h-top-bot);const s=side/(N+.4);G={s,x:(w-s*(N-1))/2,y:top+((h-top-bot)-s*(N-1))/2};return G}
+
+function draw(dt){const w=view.w,h=view.h;if(!w||!h)return;ctx.clearRect(0,0,w,h);const g=geom(),s=g.s,pad=s*.7;
+  const wood=ctx.createLinearGradient(g.x-pad,g.y-pad,g.x+s*(N-1)+pad,g.y+s*(N-1)+pad);wood.addColorStop(0,dark?'#b8925a':'#ecc98c');wood.addColorStop(1,dark?'#9a7442':'#d9ad6a');
+  ctx.fillStyle=wood;ctx.beginPath();ctx.roundRect(g.x-pad,g.y-pad,s*(N-1)+pad*2,s*(N-1)+pad*2,12);ctx.fill();
+  ctx.strokeStyle='rgba(120,80,30,.12)';ctx.lineWidth=1;for(let i=0;i<9;i++){const yy=g.y-pad+(i+.5)*(s*(N-1)+pad*2)/9;ctx.beginPath();ctx.moveTo(g.x-pad,yy);ctx.bezierCurveTo(g.x+s*3,yy+6,g.x+s*8,yy-6,g.x+s*(N-1)+pad,yy+2);ctx.stroke()}
+  ctx.strokeStyle='rgba(40,25,10,.7)';ctx.lineWidth=1;ctx.beginPath();for(let i=0;i<N;i++){ctx.moveTo(g.x,g.y+i*s);ctx.lineTo(g.x+(N-1)*s,g.y+i*s);ctx.moveTo(g.x+i*s,g.y);ctx.lineTo(g.x+i*s,g.y+(N-1)*s)}ctx.stroke();
+  ctx.lineWidth=2;ctx.strokeRect(g.x,g.y,(N-1)*s,(N-1)*s);
+  ctx.fillStyle='rgba(40,25,10,.85)';for(const [a,b] of [[3,3],[3,9],[9,3],[9,9],[6,6]]){ctx.beginPath();ctx.arc(g.x+a*s,g.y+b*s,Math.max(2,s*.1),0,7);ctx.fill()}
+  const r=s*.46,lastK=hist[hist.length-1];
+  for(let k=0;k<N*N;k++){const v=B[k];if(!v)continue;const x=g.x+(k%N)*s,y=g.y+((k/N)|0)*s;const d=drops.find(q=>q.k===k),sc=d&&!reduce?1+.25*d.life:1;
+    ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(x+r*.12,y+r*.18,r*sc,0,7);ctx.fill();
+    const gr=ctx.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r*sc);
+    if(v===1){gr.addColorStop(0,'#5a5a5e');gr.addColorStop(1,'#0b0b0c')}else{gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#d1d1d6')}
+    ctx.fillStyle=gr;ctx.beginPath();ctx.arc(x,y,r*sc,0,7);ctx.fill();
+    if(k===lastK&&state!=='over'){ctx.fillStyle=rgba(rgb(C.red),1);ctx.beginPath();ctx.arc(x,y,r*.22,0,7);ctx.fill()}}
+  if(ghost>=0&&!B[ghost]){const x=g.x+(ghost%N)*s,y=g.y+((ghost/N)|0)*s;ctx.globalAlpha=.45+.2*Math.sin(t*6);ctx.fillStyle=online&&myC===2?'#f2f2f7':'#1c1c1e';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.globalAlpha=1;
+    ctx.strokeStyle=rgba(rgb(C.blue),1);ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,r+3,0,7);ctx.stroke()}
+  if(winLine){const [[ax,ay],[bx,by]]=winLine;ctx.strokeStyle=rgba(rgb(C.red),.85);ctx.lineWidth=Math.max(3,s*.16);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(g.x+ax*s,g.y+ay*s);ctx.lineTo(g.x+bx*s,g.y+by*s);ctx.stroke()}
+  for(const d of drops)d.life-=dt*5;drops=drops.filter(d=>d.life>0)}
+
+/* ---- HUD とメニュー ---- */
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){setT('sWin',String(wins));setT('sLose',String(losses));setT('sStreak',String(streak));
+  if(online){const nm=c=>{const s=netInfo&&netInfo.seats[c-1];return s?s.n+(s.on?'':'（退出）'):'?'};
+    setT('chipL',state==='over'?'対局終了':myC===0?(turn===1?'黒':'白')+'・'+nm(turn)+' の番':turn===myC?'あなたの番（'+(myC===1?'黒':'白')+'）':nm(turn)+' の番');setT('chipR','オンライン・'+(myC===0?'観戦':myC===1?'あなたは黒':'あなたは白'));
+    $('undo').disabled=true;$('hint').style.opacity=state==='play'&&hist.length<2&&G.s<40&&turn===myC?1:0;return}
+  setT('chipL',state==='over'?'対局終了':state==='cpu'?'考え中…':'あなたの番（黒）');setT('chipR',LEVELS[level]+'・'+(first==='me'?'先手':'後手'));
+  $('undo').disabled=state!=='play'||hist.length<(first==='me'?2:3);$('hint').style.opacity=state==='play'&&hist.length<2&&G.s<40?1:0}
+function menu(){Kit.sheet({title:'Five',text:'交互に石を置き、縦・横・斜めのどれかに自分の石を先に 5 つ並べた方が勝ちです。あなたは黒です。相手が 3 つや 4 つ並べたら、早めに止めましょう。',
+  body:'<div class="cap">強さ</div>'+Kit.seg('lvSeg',[['easy','やさしい'],['normal','ふつう'],['hard','つよい']],level,v=>{level=v;store.set('arcade-five-level',v);hud()})+
+    '<div class="cap">先手</div>'+Kit.seg('fSeg',[['me','あなた'],['cpu','コンピューター']],first,v=>{first=v;store.set('arcade-five-first',v);hud()})+
+    Kit.list([['置き方','1 回目のタップで位置、同じ所をもう一度タップで置く'],['待った','あなたの一手とその後の相手の一手を戻す'],['通算',wins+' 勝 '+losses+' 敗']])+Kit.soundRow(),
+  primary:{label:hist.length&&state!=='over'?'対局に戻る':'新しい対局',on:()=>{if(!hist.length||state==='over')newGame()}},secondary:hist.length&&state!=='over'?{label:'新しい対局をはじめる',on:newGame}:null})}
+$('menuBtn').addEventListener('click',menu);
+$('newg').addEventListener('click',()=>{if(hist.length&&state!=='over'){Kit.sheet({title:'新しい対局',text:'今の対局をやめて、新しく始めますか。負けには数えません。',primary:{label:'新しく始める',on:newGame},secondary:{label:'続ける',on:()=>{}}})}else newGame()});
+$('undo').addEventListener('click',()=>{if(state!=='play'||online)return;let n=0;while(hist.length&&n<2){B[hist.pop()]=0;n++}if(first==='cpu'&&!hist.length){turn=2;cpuSoon()}ghost=-1;Kit.tone(380,.06,'triangle',.05);hud()});
+
+const board=$('board');
+board.addEventListener('pointerdown',e=>{if(state!=='play'||turn!==(online?myC:1))return;e.preventDefault();const r=board.getBoundingClientRect(),g=G;
+  const x=Math.round((e.clientX-r.left-g.x)/g.s),y=Math.round((e.clientY-r.top-g.y)/g.s);if(x<0||y<0||x>=N||y>=N)return;const k=y*N+x;if(B[k])return;
+  if(g.s>=40||ghost===k){if(online){ghost=-1;Net.move(k)}else place(k,1)}else{ghost=k;Kit.tone(700,.03,'sine',.04)}});
+board.addEventListener('contextmenu',e=>e.preventDefault());
+
+let last=performance.now();
+function frame(now){const dt=Math.min(.1,(now-last)/1000||0);last=now;t+=dt;draw(dt);requestAnimationFrame(frame)}
+/* ---- オンライン（別々の端末で対局） ---- */
+function resetOnline(){clearTimeout(thinking);B=new Uint8Array(N*N);hist=[];ghost=-1;winLine=null;drops=[];state='play';turn=1;Kit.hideSheet();hud()}
+function endOnline(who){state='over';hud();const mine=who&&who===myC;
+  if(who&&myC){Kit.chord(mine?[523,659,784,1047]:[392,330,262],.16,'sine',.07,.08)}
+  const nm=c=>{const s=netInfo&&netInfo.seats[c-1];return s?s.n:'?'};
+  setTimeout(()=>{if(state!=='over'||!online)return;const host=Net.info&&Net.info.host;
+    Kit.sheet({title:who?(mine?'あなたの勝ち':(who===1?'黒':'白')+'・'+nm(who)+' の勝ち'):'引き分け',text:who?'五つ並びました。':'盤が埋まりました。',
+      body:Kit.list([['黒',nm(1)],['白',nm(2)],['手数',hist.length+' 手']]),
+      primary:host?{label:'もう一度（先手を交代）',on:()=>Net.rematch()}:{label:'盤を見る',on:()=>{}},secondary:host?{label:'盤を見る',on:()=>{}}:null})},reduce?200:1100)}
+Net.init({game:ID,title:'Five',min:2,max:2,mode:'turn',
+  onStart(info){online=true;netInfo=info;/* 2 局目以降は先手を交代 */const sw=info.g%2===0;myC=info.me<0?0:((info.me===0)!==sw?1:2);
+    if(sw){info.seats=info.seats.slice().reverse();netInfo=info}resetOnline();Kit.toast(myC===1?'あなたは黒（先手）':myC===2?'あなたは白（後手）':'観戦しています')},
+  onMove(k,i){if(!online||state!=='play'||!Number.isInteger(k)||k<0||k>=N*N||B[k])return;place(k,turn)},
+  onPeers(info){const sw=info.g%2===0;netInfo=sw?Object.assign({},info,{seats:info.seats.slice().reverse()}):info;hud()},
+  onLobby(){state='over';hud()},
+  onLeave(){online=false;netInfo=null;state='over';newGame()}});
+newGame();requestAnimationFrame(frame);if(!wins&&!losses)menu();
+window.__five={score,cpuMove,place,newGame,five,get s(){return{state,turn,moves:hist.length,wins,losses}},B:()=>B};
+}
+</script>
+</body>
+</html>

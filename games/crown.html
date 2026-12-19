@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Crown</title>
+<meta name="claude:search" content="Crown はスマートフォン向けのリアルタイム対戦ストラテジー。川をはさんで上が相手、下が自分の陣地で、左右の塔と中央の王の塔がある。時間でたまるエリクサーを使ってカードからユニットを出すと、ユニットは橋を渡って相手の塔へ進み、出会った敵と戦う。騎士、弓兵、巨人、ゴブリン、魔法使い、突進兵、大砲、火の玉の 8 種類。3 分で王の塔を壊すか、壊した塔の数が多い方の勝ち。最後の 1 分はエリクサーが 2 倍でたまる。勝つほど相手が強くなり、連勝数を競う。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 攻めと守りのやりとり。ぎりぎりで塔を守り切る。
+IDEA: 少ないエリクサーで相手の攻めを止め、余った分で反撃する。
+PICTURE: 緑の芝、青い川と木の橋、青と赤の塔。
+COLOUR and TYPE: apple.css のシステムカラー。自分は青、相手は赤、エリクサーは紫。
+LAYOUT: 戻る → 大見出し → 成績行（王冠/連勝/ベスト）→ 戦場 → エリクサー → カード 4 枚。
+*/
+.hand{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 0}.card{position:relative;border:0;border-radius:12px;padding:8px 4px 6px;background:var(--bg2,rgba(120,120,128,.12));color:inherit;font:600 12px -apple-system,system-ui;display:flex;flex-direction:column;align-items:center;gap:2px;touch-action:manipulation}.card b{font-size:22px;line-height:1.1}.card i{position:absolute;top:4px;left:6px;font-style:normal;font-weight:800;color:#af52de;font-size:13px}.card.sel{outline:3px solid #0a84ff}.card.dim{opacity:.45}.elix{height:14px;border-radius:7px;background:rgba(120,120,128,.18);margin-top:10px;overflow:hidden;position:relative}.elix div{height:100%;background:linear-gradient(90deg,#bf5af2,#af52de);width:0}.elix span{position:absolute;inset:0;text-align:center;font:700 11px -apple-system,system-ui;line-height:14px;color:#fff;mix-blend-mode:difference}.nextc{font:500 12px -apple-system,system-ui;opacity:.6;margin-top:6px;text-align:center}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">対戦ストラテジー</div><h1>Crown</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sCr">0 - 0</b><span>王冠</span></div><div class="stat"><b id="sSt">0</b><span>連勝</span></div><div class="stat"><b id="sBest">0</b><span>ベスト 連勝</span></div></div>
+  <div class="board" id="board" aria-label="上下に分かれた戦場。下のカードを選び、自分の陣地を押すとユニットを出す">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint">下のカードを選び、自分の側（川より下）を押すと出せます。エリクサーがたまると出せるカードが増えます</div>
+  </div>
+  <div class="elix"><div id="elx"></div><span id="elxT">0</span></div><div class="hand" id="hand"></div><div class="nextc" id="nextc"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='crown';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const last$={};const setT=(id,v)=>{v=String(v);if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+const rr=(x,y,w,h,r)=>{ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h)};
+const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
+let state='menu',ents=[],shots=[],fx=[],el=[0,0],hand=[],deck=[],nxt=null,sel=-1,tl=180,crowns=[0,0],aiCd=2,streak=0,bestAt=0,lvl=1,result='',banner='',bannerT=0;
+const WX=18,WY=32,RIV=16,BR=[3.5,14.5];
+const CARDS={
+ knight:{n:'騎士',ic:'⚔',c:3,hp:620,d:75,rg:1,rt:1.1,sp:1.1,r:.5},
+ archer:{n:'弓兵',ic:'🏹',c:3,cnt:2,hp:160,d:42,rg:5,rt:1.1,sp:1.1,r:.38},
+ giant:{n:'巨人',ic:'⛰',c:5,hp:1900,d:120,rg:1.1,rt:1.5,sp:.75,r:.75,bOnly:1},
+ goblin:{n:'ゴブリン',ic:'👺',c:2,cnt:3,hp:95,d:48,rg:.8,rt:1,sp:1.7,r:.33},
+ wizard:{n:'魔法使い',ic:'✨',c:5,hp:340,d:95,rg:5,rt:1.4,sp:1.1,r:.42,spl:1.3},
+ hog:{n:'突進兵',ic:'🐗',c:4,hp:760,d:150,rg:.9,rt:1.6,sp:1.9,r:.5,bOnly:1,jump:1},
+ cannon:{n:'大砲',ic:'💣',c:3,hp:620,d:85,rg:5.5,rt:.9,sp:0,r:.7,bld:1,life:30},
+ fire:{n:'火の玉',ic:'🔥',c:4,spell:1,d:330,rad:2.4}};
+const KEYS=Object.keys(CARDS);
+function tower(side,kind,x,y){const k=kind==='king';return{side,x,y:side?WY-y:y,hp:k?2600:1500,max:k?2600:1500,d:k?80:55,rg:k?7:7.5,rt:k?1:.8,cd:0,sp:0,r:k?1.6:1.2,bld:1,tower:kind,active:!k}}
+function start(){Kit.hideSheet();ents=[];shots=[];fx=[];el=[5,5];tl=180;crowns=[0,0];aiCd=2.5;sel=-1;result='';streak=parseInt(localStorage.getItem('arcade-crown-streak')||'0',10)||0;lvl=1+Math.min(6,streak);bestAt=Kit.best(ID);
+  for(const s of [0,1]){ents.push(tower(s,'left',3.5,26.5),tower(s,'right',14.5,26.5),tower(s,'king',9,29.6))}
+  deck=KEYS.slice().sort(()=>Math.random()-.5);hand=deck.splice(0,4);nxt=deck.shift();renderHand();state='play';banner='バトル開始';bannerT=1.4;Kit.chord([392,523,659],.1,'triangle',.06);hud()}
+function spawn(side,key,x,y){const c=CARDS[key];if(c.spell){fx.push({x,y,t:0,k:'boom',r:c.rad});Kit.tone(90,.3,'sawtooth',.08);Kit.buzz(20);for(const e of ents)if(e.side!==side&&Math.hypot(e.x-x,e.y-y)<c.rad+e.r*.5)hit(e,e.tower?c.d*.4:c.d,side);return}
+  const n=c.cnt||1;for(let i=0;i<n;i++){const a=i/n*6.28;const off=n>1?.55:0;ents.push({side,key,x:clamp(x+Math.cos(a)*off,.5,WX-.5),y:clamp(y+Math.sin(a)*off,.5,WY-.5),hp:c.hp,max:c.hp,d:c.d,rg:c.rg,rt:c.rt,cd:.5,sp:c.sp,r:c.r,bOnly:c.bOnly,spl:c.spl,bld:c.bld,life:c.life,jump:c.jump,dep:.8})}
+  Kit.tone(side?300:420,.06,'triangle',.04)}
+function hit(e,d,from){e.hp-=d;e.flash=.08;if(e.tower==='king')e.active=true;if(e.hp<=0&&!e.dead){e.dead=true;if(e.tower){crowns[1-e.side]+=e.tower==='king'?3:1;crowns[1-e.side]=Math.min(3,crowns[1-e.side]);
+    for(const k of ents)if(k.tower==='king'&&k.side===e.side)k.active=true;Kit.chord(e.side?[523,659,784]:[330,262],.1,'square',.07);Kit.buzz([20,20,40]);banner=e.side?'塔を壊した':'塔を壊された';bannerT=1.2;
+    for(let i=0;i<24;i++){const a=rnd(0,6.28);fx.push({x:e.x,y:e.y,vx:Math.cos(a)*rnd(2,6),vy:Math.sin(a)*rnd(2,6),t:0,k:'deb'})}if(e.tower==='king')finish()}}}
+function sideOf(y){return y>RIV?0:1}
+function findT(u){let best=null,bd=1e9;for(const e of ents){if(e.dead||e.side===u.side||e.dep>0)continue;if(u.bOnly&&!e.bld)continue;const d=Math.hypot(e.x-u.x,e.y-u.y)-e.r;
+    if(!e.bld&&!u.bld&&d>6.5)continue;if(u.bld&&d>u.rg+.3)continue;if(e.tower==='king'&&!u.bld&&!u.bOnly&&d>6.5){const pr=ents.some(t=>!t.dead&&t.side===e.side&&t.tower&&t.tower!=='king'&&Math.abs(t.x-u.x)<5);if(pr)continue}
+    if(d<bd){bd=d;best=e}}
+  if(!best&&!u.bld){for(const e of ents){if(e.dead||e.side===u.side||!e.tower)continue;let d=Math.hypot(e.x-u.x,e.y-u.y);if(e.tower!=='king'&&Math.abs(e.x-u.x)>6)d+=6;if(e.tower==='king')d+=ents.some(t=>!t.dead&&t.side===e.side&&t.tower&&t.tower!=='king'&&(t.x<9)===(u.x<9))?100:0;if(d<bd){bd=d;best=e}}}return best}
+function step(dt){if(bannerT>0)bannerT-=dt;tl-=dt;const mult=tl<60?2:1;el[0]=Math.min(10,el[0]+dt/2.8*mult);el[1]=Math.min(10,el[1]+dt/2.8*mult*(1+.06*(lvl-1)));
+  if(tl<=60&&tl+dt>60){banner='エリクサー 2 倍';bannerT=1.4}
+  if(tl<=0){finish();return}
+  aiCd-=dt;if(aiCd<=0)ai();
+  for(const u of ents){if(u.dead)continue;if(u.flash>0)u.flash-=dt;if(u.dep>0){u.dep-=dt;continue}if(u.life){u.life-=dt;u.hp-=u.max/CARDS.cannon.life*dt;if(u.hp<=0){u.dead=true;continue}}
+    if(u.tower&&!u.active)continue;u.cd-=dt;const t=findT(u);u.tg=t;if(!t)continue;const d=Math.hypot(t.x-u.x,t.y-u.y)-t.r-u.r*.5;
+    if(d<=u.rg){if(u.cd<=0){u.cd=u.rt;if(u.rg>2)shots.push({x:u.x,y:u.y,t:t,sp:14,d:u.d,spl:u.spl,side:u.side,c:u.side?'#ff453a':'#0a84ff'});else{hit(t,u.d,u.side);fx.push({x:t.x,y:t.y,t:.0,k:'slash'})}}}
+    else if(u.sp>0){let tx=t.x,ty=t.y;const mySide=sideOf(u.y),tSide=sideOf(t.y);if(mySide!==tSide&&!u.jump&&Math.abs(u.y-RIV)>.4){const bx=Math.abs(u.x-BR[0])<Math.abs(u.x-BR[1])?BR[0]:BR[1];tx=bx;ty=RIV}
+      if(!u.jump&&Math.abs(u.y-RIV)<1.2&&Math.min(Math.abs(u.x-BR[0]),Math.abs(u.x-BR[1]))>.9){const bx=Math.abs(u.x-BR[0])<Math.abs(u.x-BR[1])?BR[0]:BR[1];tx=bx;ty=u.y}
+      const l=Math.hypot(tx-u.x,ty-u.y)||1;u.x+=(tx-u.x)/l*u.sp*dt;u.y+=(ty-u.y)/l*u.sp*dt}}
+  for(let i=0;i<ents.length;i++){const a=ents[i];if(a.dead||a.bld)continue;for(let j=i+1;j<ents.length;j++){const b=ents[j];if(b.dead)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),m=(a.r+b.r)*.8;if(d<m&&d>0){const p=(m-d)/2;if(!b.bld){b.x+=dx/d*p;b.y+=dy/d*p}a.x-=dx/d*p*(b.bld?2:1);a.y-=dy/d*p*(b.bld?2:1)}}a.x=clamp(a.x,.4,WX-.4);a.y=clamp(a.y,.4,WY-.4)}
+  for(const s of shots){const dx=s.t.x-s.x,dy=s.t.y-s.y,d=Math.hypot(dx,dy);if(d<.4||s.t.dead){if(!s.t.dead){if(s.spl){for(const e of ents)if(!e.dead&&e.side!==s.side&&Math.hypot(e.x-s.t.x,e.y-s.t.y)<s.spl)hit(e,s.d,s.side);fx.push({x:s.t.x,y:s.t.y,t:0,k:'ring',r:s.spl})}else hit(s.t,s.d,s.side)}s.done=1}else{s.x+=dx/d*s.sp*dt;s.y+=dy/d*s.sp*dt}}
+  shots=shots.filter(s=>!s.done);for(const f of fx){f.t+=dt;if(f.vx){f.x+=f.vx*dt;f.y+=f.vy*dt}}fx=fx.filter(f=>f.t<.6);ents=ents.filter(e=>!e.dead||e.tower);renderEl()}
+function ai(){aiCd=rnd(.6,1.4);const threats=ents.filter(e=>!e.dead&&e.side===0&&!e.tower&&e.y<RIV+3);const aff=KEYS.filter(k=>CARDS[k].c<=el[1]);if(!aff.length)return;
+  let key,x,y;if(threats.length){const th=threats.reduce((a,b)=>a.hp>b.hp?a:b);const opts=aff.filter(k=>k!=='giant'&&k!=='hog');if(!opts.length)return;
+    if(threats.length>=3&&opts.includes('fire')&&Math.random()<.6){key='fire';x=th.x;y=th.y}else if(th.key==='giant'||th.key==='hog'){key=opts.includes('cannon')?'cannon':opts.includes('knight')?'knight':opts[0];x=clamp(th.x,2,16);y=key==='cannon'?7:Math.max(3,th.y-3)}
+    else{key=opts.includes('wizard')&&threats.length>1?'wizard':opts[Math.floor(Math.random()*opts.length)];if(key==='fire'&&threats.length<2)key=opts.find(k=>k!=='fire')||key;x=clamp(th.x+rnd(-1,1),1,17);y=key==='fire'?th.y:clamp(th.y-3,2,RIV-1)}}
+  else{if(el[1]<7+Math.random()*2.5-lvl*.3)return;const att=aff.filter(k=>k!=='fire'&&k!=='cannon');if(!att.length)return;key=att[Math.floor(Math.random()*att.length)];const lane=Math.random()<.5?0:1;x=BR[lane]+rnd(-1,1);y=key==='giant'?RIV-3:RIV-1.5}
+  if(!key)return;el[1]-=CARDS[key].c;spawn(1,key,x,y)}
+function finish(){if(state!=='play')return;state='over';const [a,b]=crowns;let won=a>b;
+  if(a===b){const lo=s=>Math.min(...ents.filter(e=>e.tower&&e.side===s).map(e=>Math.max(0,e.hp)/e.max));const la=lo(0),lb=lo(1);won=la>lb+.0001?true:la<lb-.0001?false:null}
+  if(won)streak++;else if(won===false)streak=0;try{localStorage.setItem('arcade-crown-streak',String(streak))}catch(e){}Kit.best(ID,streak);const isNew=streak>bestAt;hud();
+  Kit.chord(won?[523,659,784,1046]:won===false?[392,330,262]:[440,440],.14,'sine',.07);
+  Kit.sheet({title:won?'勝利':won===false?'敗北':'引き分け',text:'王冠 '+a+' 対 '+b+(a===b&&won!==null?'（残った塔の体力で判定）':''),body:Kit.list([['連勝',streak+' 連勝',isNew&&streak>0],['ベスト',Kit.best(ID)+' 連勝'],['相手の強さ','レベル '+lvl]]),primary:{label:'次の対戦',on:start},secondary:{label:'遊び方',on:menu}})}
+function draw(){const w=view.w,h=view.h;ctx.clearRect(0,0,w,h);const s=Math.min(w/WX,h/WY),ox=(w-WX*s)/2,oy=(h-WY*s)/2;const X=x=>ox+x*s,Y=y=>oy+y*s;
+  for(let y=0;y<WY;y++){ctx.fillStyle=y%2?'#5cae55':'#64b85c';ctx.fillRect(ox,Y(y),WX*s,s+.5)}
+  ctx.fillStyle=sel>=0?'rgba(10,132,255,.10)':'rgba(0,0,0,0)';if(sel>=0&&!CARDS[hand[sel]].spell)ctx.fillRect(ox,Y(RIV+1),WX*s,(WY-RIV-1)*s);
+  ctx.fillStyle='#3a9ad9';ctx.fillRect(ox,Y(RIV-.8),WX*s,1.6*s);ctx.fillStyle='#a2845e';for(const b of BR){ctx.fillRect(X(b-1),Y(RIV-1.1),2*s,2.2*s)}ctx.strokeStyle='rgba(0,0,0,.15)';ctx.lineWidth=1;for(const b of BR)for(let i=0;i<4;i++){ctx.beginPath();ctx.moveTo(X(b-1),Y(RIV-1.1+i*.55+.55));ctx.lineTo(X(b+1),Y(RIV-1.1+i*.55+.55));ctx.stroke()}
+  const list=ents.slice().sort((a,b)=>a.y-b.y);
+  for(const e of list){const x=X(e.x),y=Y(e.y),r=e.r*s;const col=e.side?'#ff3b30':'#0a84ff',dk=e.side?'#b0201a':'#0058b8';
+    if(e.tower){if(e.dead){ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(x,y,r,0,6.3);ctx.fill();continue}ctx.fillStyle='#8e8e93';rr(x-r,y-r,2*r,2*r,r*.3);ctx.fill();ctx.fillStyle=e.flash>0?'#fff':col;rr(x-r*.75,y-r*.85,1.5*r,1.5*r,r*.3);ctx.fill();
+      ctx.fillStyle='#fff';ctx.font='700 '+Math.round(r*.9)+'px -apple-system,system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(e.tower==='king'?'♔':'♜',x,y-r*.1);ctx.textBaseline='alphabetic'}
+    else{ctx.globalAlpha=e.dep>0?.5:1;ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.ellipse(x,y+r*.6,r,r*.4,0,0,6.3);ctx.fill();ctx.fillStyle=e.flash>0?'#fff':col;ctx.beginPath();ctx.arc(x,y,r,0,6.3);ctx.fill();ctx.strokeStyle=dk;ctx.lineWidth=2;ctx.stroke();
+      ctx.font=Math.round(r*1.2)+'px -apple-system,system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(CARDS[e.key].ic,x,y+1);ctx.textBaseline='alphabetic';ctx.globalAlpha=1}
+    if(e.hp<e.max||e.tower){const bw=Math.max(18,r*2.2);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(x-bw/2,y-r-8,bw,4);ctx.fillStyle=e.side?'#ff453a':'#64d2ff';ctx.fillRect(x-bw/2,y-r-8,bw*Math.max(0,e.hp/e.max),4)}}
+  for(const sh of shots){ctx.fillStyle=sh.c;ctx.beginPath();ctx.arc(X(sh.x),Y(sh.y),Math.max(2,s*.15),0,6.3);ctx.fill()}
+  for(const f of fx){const a=1-f.t/.6;ctx.globalAlpha=Math.max(0,a);if(f.k==='boom'){ctx.fillStyle='#ff9f0a';ctx.beginPath();ctx.arc(X(f.x),Y(f.y),f.r*s*(.4+f.t),0,6.3);ctx.fill()}else if(f.k==='ring'){ctx.strokeStyle='#bf5af2';ctx.lineWidth=3;ctx.beginPath();ctx.arc(X(f.x),Y(f.y),f.r*s*(.5+f.t),0,6.3);ctx.stroke()}else if(f.k==='deb'){ctx.fillStyle='#8e8e93';ctx.fillRect(X(f.x)-2,Y(f.y)-2,4,4)}else{ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(X(f.x),Y(f.y),s*.5,0,1.5);ctx.stroke()}}ctx.globalAlpha=1;
+  if(bannerT>0){ctx.globalAlpha=Math.min(1,bannerT*2);ctx.fillStyle='rgba(0,0,0,.45)';rr(w/2-110,h/2-24,220,48,14);ctx.fill();ctx.fillStyle='#fff';ctx.font='800 20px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(banner,w/2,h/2+7);ctx.globalAlpha=1}}
+function renderHand(){const H=$('hand');H.innerHTML=hand.map((k,i)=>{const c=CARDS[k];return'<button class="card'+(i===sel?' sel':'')+(c.c>el[0]?' dim':'')+'" data-i="'+i+'"><i>'+c.c+'</i><b>'+c.ic+'</b>'+c.n+'</button>'}).join('');$('nextc').textContent=nxt?'次のカード：'+CARDS[nxt].n:''}
+let lastE=-1;function renderEl(){const v=Math.floor(el[0]);$('elx').style.width=el[0]*10+'%';if(v!==lastE){lastE=v;$('elxT').textContent=v+' / 10';const bs=$('hand').children;for(let i=0;i<bs.length;i++)bs[i].classList.toggle('dim',CARDS[hand[i]].c>el[0])}}
+$('hand').addEventListener('click',e=>{const b=e.target.closest('.card');if(!b||state!=='play')return;const i=+b.dataset.i;sel=sel===i?-1:i;renderHand();Kit.tone(600,.03,'sine',.03)});
+function play(i,x,y){const k=hand[i],c=CARDS[k];if(c.c>el[0]){Kit.toast('エリクサーが足りません');return false}if(!c.spell&&y<RIV+1){Kit.toast('川より下に出せます');return false}
+  el[0]-=c.c;spawn(0,k,clamp(x,.6,WX-.6),clamp(y,.6,WY-.6));deck.push(k);hand[i]=nxt;nxt=deck.shift();sel=-1;lastE=-1;renderHand();return true}
+$('board').addEventListener('pointerdown',e=>{if(state!=='play'||sel<0)return;const b=$('board').getBoundingClientRect();const w=b.width,h=b.height;const s=Math.min(w/WX,h/WY),ox=(w-WX*s)/2,oy=(h-WY*s)/2;play(sel,(e.clientX-b.left-ox)/s,(e.clientY-b.top-oy)/s)});
+function hud(){setT('sCr',crowns[0]+' - '+crowns[1]);setT('sSt',String(streak));setT('sBest',String(Math.max(Kit.best(ID),streak)));const m=Math.max(0,Math.ceil(tl));setT('chipL',Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+(tl<60?'（2 倍）':''));setT('chipR','相手 レベル '+lvl);$('hint').style.opacity=state==='play'&&tl>170?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Crown',text:'ユニットを出して相手の塔を壊します。王の塔を壊せばその場で勝ち。',
+  body:Kit.list([['出し方','カードを選び、川より下を押す（火の玉はどこでも）'],['エリクサー','時間でたまる。カード左上の数字を使う'],['勝ち負け','3 分で王冠（壊した塔）が多い方。王の塔は 3 個分'],['巨人・突進兵','建物だけをねらう。突進兵は川を飛び越える'],['大砲','置いた建物。30 秒で消える'],['ベスト',Kit.best(ID)+' 連勝']])+Kit.soundRow(),primary:{label:'対戦する',on:start}})}
+function pause(){if(state!=='play')return;state='paused';sel=-1;renderHand();Kit.sheet({title:'一時停止中',text:'王冠 '+crowns[0]+' 対 '+crowns[1]+' です。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'降参する',on:()=>{state='play';crowns=[0,Math.max(crowns[1],crowns[0]+1)];finish()}}})}
+const T={start,end(){if(state!=='over'){state='play';finish()}},tick(n=1){for(let i=0;i<n;i++)if(state==='play')step(1/60);if(view.w)draw();hud()},
+  auto(f){if(state!=='play'||f%20)return;const th=ents.filter(e=>!e.dead&&e.side===1&&!e.tower&&e.y>RIV-2);for(let i=0;i<4;i++){const c=CARDS[hand[i]];if(c.c>el[0])continue;if(th.length){if(c.bOnly)continue;play(i,th[0].x,c.spell?th[0].y:Math.max(RIV+1.5,th[0].y+3));return}if(el[0]>8&&!c.spell){play(i,BR[f%2]+rnd(-1,1),RIV+2);return}}},
+  get s(){return{state,crowns:crowns.join('-'),tl:Math.round(tl),streak,n:ents.length}}};
+
+let lastT=performance.now();
+function frame(now){const dt=Math.min(.033,(now-lastT)/1000||0);lastT=now;if(state==='play')step(dt);if(view.w&&view.h)draw();hud();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);menu();
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+addEventListener('keydown',e=>{if((e.key==='p'||e.key==='Escape')&&!Kit.sheetOpen())pause()});
+window.__crown=T;
+}
+</script>
+</body>
+</html>

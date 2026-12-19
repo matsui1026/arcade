@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Chain</title>
+<meta name="claude:search" content="Chain はスマートフォン向けの連鎖反応パズル。画面を飛び回る光の玉に向けて、1 回だけタップして小さな爆発を起こす。爆発に触れた玉も次々に広がり、連鎖が続くほど得点が増える。決められた数を巻き込めばステージクリア。目標に届かないとライフが減り、3 回で終わり。合計得点を記録する。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 夜空の花火。ポン、ポン、と広がる音。
+IDEA: 1 回のタップで、どこまでつなげられるか。
+PICTURE: 暗い背景に色とりどりの光の玉。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（ステージ/得点/ライフ）→ 盤。
+*/
+
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">連鎖反応パズル</div><h1>Chain</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLv">1</b><span>ステージ</span></div>
+    <div class="stat"><b id="sScore">0</b><span>得点</span></div>
+    <div class="stat"><b id="sLife">3</b><span>ライフ</span></div>
+  </div>
+  <div class="board" id="board" aria-label="連鎖反応。玉の多いところをタップして爆発を広げる">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">0 / 0</div><div class="chip" id="chipR">目標 -</div></div>
+    <div class="hint" id="hint">玉が集まった瞬間をねらってタップ</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='chain';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const LV=[[5,1],[10,2],[15,4],[20,6],[25,10],[30,15],[35,18],[40,22],[45,28],[50,33],[55,40],[60,48]];
+const HUE=['#ff3b30','#ff9f0a','#ffcc00','#34c759','#5ac8fa','#0a84ff','#af52de','#ff2d55'];
+let state='menu',lv=0,score=0,lives=3,balls=[],booms=[],tapped=false,got=0,lvPts=0,msg=null,last,endT=0,maxGen=0;
+function R(){return Math.min(view.w,view.h)*.012+4}
+function BR(){return Math.min(view.w,view.h)*.095+12}
+function setup(){const [n]=LV[Math.min(lv,LV.length-1)];const extra=Math.max(0,lv-11)*5;balls=[];booms=[];tapped=false;got=0;lvPts=0;maxGen=0;endT=0;
+  const w=view.w,h=view.h,sp=Math.min(w,h)*.11+30;for(let i=0;i<n+extra;i++){const a=Math.random()*Math.PI*2;balls.push({x:20+Math.random()*(w-40),y:20+Math.random()*(h-40),vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,c:HUE[i%HUE.length]})}
+  state='play';msg={t:'ステージ '+(lv+1)+'：'+need()+' 個',until:performance.now()+1200};hud()}
+function need(){const [n,k]=LV[Math.min(lv,LV.length-1)];return k+Math.max(0,lv-11)*5}
+function start(){Kit.hideSheet();lv=0;score=0;lives=3;setup()}
+function boom(x,y,c,gen){booms.push({x,y,c,gen,t:0,r:0});if(gen>maxGen)maxGen=gen;Kit.tone(300+Math.min(gen,14)*60,.12,'triangle',.04)}
+function tap(x,y){if(state!=='play'||tapped)return;tapped=true;boom(x,y,'#ffffff',0);Kit.buzz(10)}
+function update(dt){const w=view.w,h=view.h,r=R(),br=BR();
+  for(const b of balls){b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.x<r){b.x=r;b.vx=Math.abs(b.vx)}if(b.x>w-r){b.x=w-r;b.vx=-Math.abs(b.vx)}if(b.y<r){b.y=r;b.vy=Math.abs(b.vy)}if(b.y>h-r){b.y=h-r;b.vy=-Math.abs(b.vy)}}
+  for(const e of booms){e.t+=dt;e.r=e.t<.35?br*(e.t/.35):e.t<1.6?br:br*Math.max(0,1-(e.t-1.6)/.35)}
+  for(const e of booms){if(e.r<=0)continue;for(let i=balls.length-1;i>=0;i--){const b=balls[i];if((b.x-e.x)**2+(b.y-e.y)**2<(e.r+r)**2){balls.splice(i,1);got++;const g=e.gen+1;const p=10*g;lvPts+=p;boom(b.x,b.y,b.c,g)}}}
+  booms=booms.filter(e=>e.t<1.95);
+  if(tapped&&!booms.length){endT+=dt;if(endT>.3)finishLv()}hud()}
+function finishLv(){state='between';const ok=got>=need();
+  if(ok){const bonus=balls.length===0?500:0;score+=lvPts+bonus;Kit.chord([523,659,784,1047],.1,'triangle',.07);Kit.buzz(20);
+    Kit.sheet({title:balls.length===0?'すべて巻き込んだ':'ステージ '+(lv+1)+' クリア',text:got+' 個を巻き込みました。',body:Kit.list([['得点','+'+(lvPts+bonus)+' 点',true],['いちばん長い連鎖',maxGen+' 段'],bonus?['全部巻き込み','+500 点']:['残った玉',balls.length+' 個'],['合計',score+' 点']]),primary:{label:'次のステージ',on:()=>{lv++;setup()}}})}
+  else{lives--;Kit.tone(196,.3,'sawtooth',.06);Kit.buzz([30,40,30]);
+    if(lives<=0)over();else Kit.sheet({title:'あと '+(need()-got)+' 個',text:'目標に届きませんでした。ライフが 1 つ減ります。',body:Kit.list([['巻き込んだ数',got+' / '+need()],['ライフ',lives+'']]),primary:{label:'もう一度',on:setup},secondary:{label:'最初から',on:start}})}
+  hud()}
+function over(){state='over';const nb=Kit.best(ID,score);Kit.sheet({title:nb?'ベスト更新':'おしまい',text:'ステージ '+(lv+1)+' まで進みました。',body:Kit.list([['得点',score+' 点',nb],['到達',(lv+1)+' ステージ'],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}
+const board=$('board');board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();const r=board.getBoundingClientRect();tap(e.clientX-r.left,e.clientY-r.top)});
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==='Escape')pause()});
+function draw(){const w=view.w,h=view.h,dk=isDark();ctx.clearRect(0,0,w,h);const g=ctx.createRadialGradient(w/2,h/2,10,w/2,h/2,Math.max(w,h)*.7);g.addColorStop(0,dk?'#141a33':'#1d2550');g.addColorStop(1,dk?'#05060d':'#0b0f24');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  ctx.globalCompositeOperation='lighter';for(const e of booms){if(e.r<=0)continue;const a=e.t<1.6?.55:.55*(e.r/BR());ctx.fillStyle=e.c;ctx.globalAlpha=a*.55;ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.fill();ctx.globalAlpha=a;ctx.lineWidth=2;ctx.strokeStyle=e.c;ctx.stroke()}
+  ctx.globalAlpha=1;const r=R();for(const b of balls){ctx.fillStyle=b.c;ctx.globalAlpha=.25;ctx.beginPath();ctx.arc(b.x,b.y,r*2.2,0,7);ctx.fill();ctx.globalAlpha=1;ctx.beginPath();ctx.arc(b.x,b.y,r,0,7);ctx.fill()}
+  ctx.globalCompositeOperation='source-over';
+  if(state==='play'&&!tapped){ctx.fillStyle='rgba(255,255,255,.55)';ctx.font=FONT(600,13);ctx.textAlign='center';ctx.fillText('タップは 1 回だけ',w/2,h-18)}
+  if(state==='play'&&tapped){ctx.fillStyle='#fff';ctx.font=FONT(800,30);ctx.textAlign='center';ctx.fillText(got+' / '+need(),w/2,48);if(got>=need()){ctx.fillStyle='#34c759';ctx.font=FONT(700,14);ctx.fillText('目標達成',w/2,70)}}
+  if(msg&&performance.now()<msg.until){ctx.fillStyle='#fff';ctx.font=FONT(800,24);ctx.textAlign='center';ctx.fillText(msg.t,w/2,h*.45)}}
+function hud(){setT('sLv',lv+1);setT('sScore',score+(state==='play'?lvPts:0));setT('sLife',lives);setT('chipL',got+' 個 巻き込み');setT('chipR','目標 '+need()+' / '+(balls.length+got)+' 個');$('hint').style.opacity=state==='play'&&lv===0&&!tapped?1:0}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play')update(dt);draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Chain',text:'1 回だけのタップで爆発を起こし、飛び回る玉を連鎖で巻き込みます。',
+  body:Kit.list([['タップ','その場で爆発（1 ステージ 1 回）'],['玉が爆発に触れる','その玉も爆発する'],['得点','連鎖が深いほど高い'],['目標に届かない','ライフが 1 つ減る'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'スタート',on:start}})}
+function pause(){if(state!=='play')return;state='paused';Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__chain={start,end(){if(state!=='over'){Kit.hideSheet();over()}},
+  auto(i){if(Kit.sheetOpen()){if(state==='between'&&i%40===0)document.getElementById('kit-sh-go').click();return}if(state!=='play'||tapped||i%30)return;
+    /* いちばん玉が集まった点をさがす */const br=BR();let best=null,bc=-1;for(const a of balls){let c=0;for(const b of balls)if((a.x-b.x)**2+(a.y-b.y)**2<br*br)c++;if(c>bc){bc=c;best=a}}if(best&&(bc>=3||i>600))tap(best.x,best.y)},
+  get s(){return{state,lv,score,lives,got,left:balls.length,need:need()}}};
+}
+</script>
+</body>
+</html>

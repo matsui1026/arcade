@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Beam</title>
+<meta name="claude:search" content="Beam はスマートフォン向けの光の反射パズル。盤の端の発光器から出るレーザーを、タップで向きが変わる鏡で反射させ、盤上のすべての結晶に光を当てるとクリア。壁が光をさえぎり、関係のない鏡も混ざる。全 60 レベルで盤は 5×5 から 8×8 へ広がり、目安の手数に対して星 3 つで評価する。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かな実験室。考えて、ひとつ鏡を回すと、光がすっと走る。
+IDEA: 発光器から出た一本の光を、鏡の向きだけで結晶へ届ける。正しく並べたときに全部が同時に灯る快感。
+PICTURE: 白いカードに淡いマス目、銀の鏡、赤い光線と、灯ると金色に輝くひし形の結晶。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。光は赤、結晶は灯ると黄色。
+LAYOUT: 戻る → 大見出し → 成績行（レベル/手数/クリア）→ 盤（目安手数・結晶数のチップ）→ 前へ・やり直す・次へ。
+*/
+.board{cursor:pointer}
+.lv{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.lv button{height:50px;border:0;border-radius:12px;background:var(--card);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.1;font-variant-numeric:tabular-nums}
+.lv button small{font-size:10px;color:var(--orange);letter-spacing:1px;min-height:11px}
+.lv button:disabled{opacity:.35;cursor:default}
+.lv button[aria-current=true]{box-shadow:inset 0 0 0 2px var(--blue)}
+.legend{width:30px;height:30px;flex:none;display:grid;place-items:center}.legend svg{width:30px;height:30px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">光の反射パズル</div><h1>Beam</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニューとレベル選択"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLevel">1</b><span>レベル</span></div>
+    <div class="stat"><b id="sMoves">0</b><span>手数</span></div>
+    <div class="stat"><b id="sBest">0</b><span>クリア</span></div>
+  </div>
+  <div class="board" id="board" aria-label="パズル盤。鏡をタップすると向きが変わる">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">目安 0 手</div><div class="chip" id="chipR">結晶 0 / 0</div></div>
+    <div class="hint" id="hint">鏡をタップすると向きが変わります</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="prev" aria-label="前のレベル"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>前へ</button>
+    <button class="ctl" id="retry" aria-label="このレベルをやり直す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg>やり直す</button>
+    <button class="ctl" id="next" aria-label="次のレベル">次へ<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='beam',MAXL=60;
+const $=id=>document.getElementById(id);
+let C=Kit.colors();
+const rgb=s=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(s||'');return m?[+m[1],+m[2],+m[3]]:[128,128,128]};
+const rgba=(c,a)=>'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+a+')';
+const isDark=()=>{const c=rgb(C.card);return c[0]+c[1]+c[2]<300};
+let dark=isDark();Kit.onTheme(c=>{C=c;dark=isDark()});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const DX=[1,0,-1,0],DY=[0,1,0,-1];
+/* 鏡 m=0 は「/」、m=1 は「\」。進む向き d（0右 1下 2左 3上）を反射させる */
+const refl=(d,m)=>m===0?[3,2,1,0][d]:[1,0,3,2][d];
+
+/* ---- 光の追跡 ---- */
+function trace(L){const n=L.n;let x=L.ex,y=L.ey,d=L.ed;const pts=[[x+.5,y+.5]],lit=new Set(),seen=new Set();let end='edge';
+  for(let i=0;i<n*n*8;i++){const nx=x+DX[d],ny=y+DY[d];
+    if(nx<0||ny<0||nx>=n||ny>=n){pts.push([x+.5+DX[d]*.5,y+.5+DY[d]*.5]);break}
+    const c=L.g[ny*n+nx];x=nx;y=ny;
+    if(c.t==='#'||c.t==='E'){pts.push([x+.5-DX[d]*.5,y+.5-DY[d]*.5]);end='wall';break}
+    if(c.t==='M'){const k=(y*n+x)*4+d;if(seen.has(k)){pts.push([x+.5,y+.5]);break}seen.add(k);d=refl(d,c.m);pts.push([x+.5,y+.5])}
+    else if(c.t==='T')lit.add(y*n+x)}
+  return{pts,lit,end}}
+const solved=L=>trace(L).lit.size===L.targets;
+
+/* 正解の配置から最も近い（反転が最少の）手数を全探索で求める */
+function minMoves(L){const ms=L.g.map((c,i)=>c.t==='M'?i:-1).filter(i=>i>=0),cur=ms.map(i=>L.g[i].m);let best=99;
+  for(let mask=0;mask<1<<ms.length;mask++){let pc=0;for(let b=mask;b;b&=b-1)pc++;if(pc>=best)continue;
+    ms.forEach((i,j)=>L.g[i].m=cur[j]^((mask>>j)&1));if(solved(L))best=pc}
+  ms.forEach((i,j)=>L.g[i].m=cur[j]);return best}
+
+/* ---- レベル生成：光の道を先に作り、鏡を散らしてから向きを崩す（必ず解ける） ---- */
+function gen(lv){
+  const n=Math.min(8,5+Math.floor(lv/6)),nt=Math.min(5,2+Math.floor(lv/5)),nm=Math.min(n+1,3+Math.floor(lv/3)),nd=Math.min(4,Math.floor(lv/4));
+  for(let tries=0;tries<800;tries++){
+    const rng=Kit.rng('beam-'+lv+'-'+tries),R=k=>Math.floor(rng()*k);
+    const g=Array.from({length:n*n},()=>({t:'.',m:0,a:0})),out=(x,y)=>x<0||y<0||x>=n||y>=n,at=(x,y)=>g[y*n+x];
+    const side=R(4),k=1+R(n-2);let ex,ey,d;
+    if(side===0){ex=0;ey=k;d=0}else if(side===1){ex=k;ey=0;d=1}else if(side===2){ex=n-1;ey=k;d=2}else{ex=k;ey=n-1;d=3}
+    const ed=d;at(ex,ey).t='E';
+    const vis=new Set([ey*n+ex]),path=[],mir=[];let x=ex,y=ey,run=0,want=1+R(2),ok=true;
+    for(let gd=0;gd<200;gd++){const nx=x+DX[d],ny=y+DY[d];if(out(nx,ny))break;
+      const c=at(nx,ny);if(c.t!=='.'){ok=false;break}x=nx;y=ny;run++;const idx=y*n+x,fresh=!vis.has(idx);
+      if(mir.length<nm&&run>=want&&fresh){const opts=[(d+1)%4,(d+3)%4].filter(d2=>!out(x+DX[d2],y+DY[d2])&&at(x+DX[d2],y+DY[d2]).t==='.');
+        if(opts.length){const d2=opts[R(opts.length)];c.t='M';c.sol=refl(d,0)===d2?0:1;mir.push(idx);vis.add(idx);d=d2;run=0;want=1+R(3);continue}}
+      path.push({i:idx,seg:mir.length});vis.add(idx)}
+    if(!ok||mir.length<nm)continue;
+    /* 結晶：最後の区間に 1 つ、残りは別々の区間へ */
+    const bySeg={};for(const p of path)if(p.seg>=1&&g[p.i].t==='.')(bySeg[p.seg]=bySeg[p.seg]||[]).push(p.i);
+    const segs=Object.keys(bySeg).map(Number);if(!bySeg[mir.length]||segs.length<Math.min(nt,2))continue;
+    const pick=arr=>arr[R(arr.length)],tg=new Set([pick(bySeg[mir.length])]);
+    const others=segs.filter(s=>s!==mir.length);for(let i=others.length-1;i>0;i--){const j=R(i+1);[others[i],others[j]]=[others[j],others[i]]}
+    for(const s of others){if(tg.size>=nt)break;tg.add(pick(bySeg[s]))}
+    for(let guard=0;tg.size<nt&&guard<40;guard++)tg.add(pick(bySeg[pick(segs)]));
+    if(tg.size<nt)continue;tg.forEach(i=>g[i].t='T');
+    /* 壁とおとりの鏡は光の道の外に置く */
+    const free=[];for(let i=0;i<n*n;i++)if(g[i].t==='.'&&!vis.has(i))free.push(i);
+    for(let i=free.length-1;i>0;i--){const j=R(i+1);[free[i],free[j]]=[free[j],free[i]]}
+    const nw=Math.min(free.length,1+R(Math.floor(n/2)+1));for(let i=0;i<nw;i++)g[free.pop()].t='#';
+    for(let i=0;i<nd&&free.length;i++){const c=g[free.pop()];c.t='M';c.sol=R(2);c.decoy=true}
+    const L={lv,n,g,ex,ey,ed,targets:nt,mirrors:mir.length};
+    for(const c of g)if(c.t==='M')c.m=c.sol;
+    if(!solved(L))continue;
+    const need=Math.max(1,Math.ceil(mir.length*.6));let flips=0;
+    for(const i of mir)if(rng()<.75){g[i].m^=1;flips++}
+    for(const i of mir){if(flips>=need)break;if(g[i].m===g[i].sol){g[i].m^=1;flips++}}
+    for(const c of g)if(c.decoy)c.m=R(2);
+    if(solved(L))continue;
+    L.par=minMoves(L);if(L.par<(lv<2?1:Math.max(2,Math.ceil(mir.length*.45)))||L.par>=99)continue;
+    for(const c of g)c.a=c.m===0?-45:45;
+    return L}
+  return null}
+
+/* ---- 状態 ---- */
+const store=Kit.store;
+let stars={};try{stars=JSON.parse(store.get('arcade-beam-stars','{}'))||{}}catch(e){stars={}}
+let unlocked=Math.max(1,Math.min(MAXL,+store.get('arcade-beam-unlocked',1)||1));
+let lv=Math.min(unlocked-1,Math.max(0,+store.get('arcade-beam-level',0)||0));
+let L=null,T=null,moves=0,state='play',winT=0,t=0,focus=null,parts=[];
+const cleared=()=>Object.keys(stars).filter(k=>stars[k]>0).length;
+
+function load(i){lv=Math.max(0,Math.min(MAXL-1,i));store.set('arcade-beam-level',lv);L=gen(lv);moves=0;state='play';winT=0;parts=[];
+  T=trace(L);focus=null;hud();Kit.hideSheet()}
+
+/* ---- 盤の座標 ---- */
+function geom(){const w=view.w,h=view.h,top=54,bot=40,pad=14;const W=w-pad*2,H=h-top-bot;const cs=Math.max(10,Math.floor(Math.min(W/L.n,H/L.n)));
+  return{cs,ox:Math.round((w-cs*L.n)/2),oy:Math.round(top+(H-cs*L.n)/2)}}
+
+function tap(i){if(state!=='play')return;const c=L.g[i];if(!c||c.t!=='M')return;
+  c.m^=1;c.at=(c.at==null?c.a:c.at)+90;moves++;const before=T.lit.size;T=trace(L);
+  Kit.tone(T.lit.size>before?880:520+(i%5)*30,.06,'triangle',.06);Kit.buzz(8);
+  if(T.lit.size===L.targets)win();hud()}
+
+function win(){state='won';winT=0;const s=moves<=L.par?3:moves<=L.par+2?2:1;const prevS=stars[lv]||0;
+  stars[lv]=Math.max(prevS,s);store.set('arcade-beam-stars',JSON.stringify(stars));
+  if(lv+2>unlocked){unlocked=Math.min(MAXL,lv+2);store.set('arcade-beam-unlocked',unlocked)}
+  const isNew=Kit.best(ID,cleared());
+  Kit.chord([659,784,988,1319],.16,'sine',.07,.08);Kit.buzz([15,40,25]);
+  const g=geom();for(const i of T.lit){const x=i%L.n,y=Math.floor(i/L.n);burst(g.ox+(x+.5)*g.cs,g.oy+(y+.5)*g.cs,18)}
+  setTimeout(()=>{if(state!=='won')return;const last=lv>=MAXL-1;
+    Kit.sheet({title:last?'全レベルクリア':'レベル '+(lv+1)+' クリア',text:'★'.repeat(s)+'☆'.repeat(3-s)+(s===3?'  目安どおりの手数です。':'  目安の手数を目指してみましょう。'),
+      body:Kit.list([['手数',moves+' 手',s===3],['目安',L.par+' 手'],['クリアしたレベル',cleared()+' / '+MAXL,isNew]]),
+      primary:last?{label:'レベルを選ぶ',on:menu}:{label:'次のレベル',on:()=>load(lv+1)},secondary:{label:'もう一度',on:()=>load(lv)}})},reduce?200:900)}
+
+function burst(x,y,n){if(reduce)n=Math.ceil(n/3);for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=60+Math.random()*180;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,sz:1.5+Math.random()*3,c:Math.random()<.5?'yellow':'orange'})}}
+
+/* ---- 描画 ---- */
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function draw(dt){const w=view.w,h=view.h;if(!w||!h||!L)return;ctx.clearRect(0,0,w,h);
+  const {cs,ox,oy}=geom(),n=L.n,ink=rgb(C.ink),fill=rgb(C.fill),beam=rgb(C.red),gold=rgb(C.yellow),cyan=rgb(C.cyan),card=rgb(C.card);
+  /* マス */
+  rr(ox-6,oy-6,cs*n+12,cs*n+12,Math.min(22,cs*.4));ctx.fillStyle=rgba(fill,dark?.35:.5);ctx.fill();
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const c=L.g[y*n+x],px=ox+x*cs,py=oy+y*cs;
+    rr(px+2,py+2,cs-4,cs-4,cs*.2);ctx.fillStyle=rgba(card,dark?.75:.9);ctx.fill();
+    if(c.t==='#'){rr(px+4,py+4,cs-8,cs-8,cs*.18);const wg=ctx.createLinearGradient(px,py,px,py+cs);wg.addColorStop(0,rgba(ink,dark?.42:.62));wg.addColorStop(1,rgba(ink,dark?.28:.78));ctx.fillStyle=wg;ctx.fill();
+      rr(px+cs*.22,py+cs*.16,cs*.56,cs*.08,cs*.04);ctx.fillStyle='rgba(255,255,255,.22)';ctx.fill()}}
+  /* 光線 */
+  const P=T.pts.map(p=>[ox+p[0]*cs,oy+p[1]*cs]);const won=state==='won';
+  const pulse=won?1+Math.sin(winT*10)*.25:1;
+  ctx.lineCap='round';ctx.lineJoin='round';
+  for(const [wd,a] of[[cs*.34*pulse,dark?.16:.12],[cs*.16,dark?.35:.28],[Math.max(2.5,cs*.07),1]]){ctx.beginPath();P.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.strokeStyle=rgba(won?gold:beam,a);ctx.lineWidth=wd;ctx.stroke()}
+  ctx.beginPath();P.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=Math.max(1,cs*.022);ctx.stroke();
+  /* 光の粒が流れる */
+  if(!reduce){let total=0;const segL=[];for(let i=1;i<P.length;i++){const l=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);segL.push(l);total+=l}
+    const gap=Math.max(18,cs*.55),off=(t*cs*2.2)%gap;ctx.fillStyle='rgba(255,255,255,.95)';
+    for(let s=off;s<total;s+=gap){let acc=0;for(let i=0;i<segL.length;i++){if(s<=acc+segL[i]){const k=(s-acc)/(segL[i]||1),px=P[i][0]+(P[i+1][0]-P[i][0])*k,py=P[i][1]+(P[i+1][1]-P[i][1])*k;ctx.beginPath();ctx.arc(px,py,Math.max(1.4,cs*.035),0,7);ctx.fill();break}acc+=segL[i]}}}
+  /* 終点：壁に当たると火花、盤外へは抜けていく */
+  const E=P[P.length-1];if(T.end==='wall'){const r=cs*(.12+.04*Math.sin(t*20));const sg=ctx.createRadialGradient(E[0],E[1],0,E[0],E[1],r*2.4);sg.addColorStop(0,rgba(beam,.9));sg.addColorStop(1,rgba(beam,0));ctx.fillStyle=sg;ctx.fillRect(E[0]-r*3,E[1]-r*3,r*6,r*6)}
+  /* 発光器・結晶・鏡 */
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const c=L.g[y*n+x],cx=ox+(x+.5)*cs,cy=oy+(y+.5)*cs;
+    if(c.t==='E'){const r=cs*.3;const gl=ctx.createRadialGradient(cx,cy,0,cx,cy,r*2.2);gl.addColorStop(0,rgba(beam,.35+.1*Math.sin(t*4)));gl.addColorStop(1,rgba(beam,0));ctx.fillStyle=gl;ctx.fillRect(cx-r*2.4,cy-r*2.4,r*4.8,r*4.8);
+      ctx.save();ctx.translate(cx,cy);ctx.rotate(L.ed*Math.PI/2);rr(0,-r*.42,r*1.35,r*.84,r*.3);ctx.fillStyle=rgba(ink,dark?.55:.7);ctx.fill();ctx.restore();
+      const eg=ctx.createRadialGradient(cx-r*.3,cy-r*.3,r*.1,cx,cy,r);eg.addColorStop(0,'#fff');eg.addColorStop(.5,rgba(beam.map(v=>v+(255-v)*.3),1));eg.addColorStop(1,rgba(beam,1));
+      ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fillStyle=eg;ctx.fill();ctx.beginPath();ctx.arc(cx,cy,r+3,0,7);ctx.strokeStyle=rgba(beam,.35);ctx.lineWidth=2;ctx.stroke()}
+    else if(c.t==='T'){const on=T.lit.has(y*n+x),r=cs*.27*(on&&won?1+.12*Math.sin(winT*12+x):1);
+      if(on){const gl=ctx.createRadialGradient(cx,cy,0,cx,cy,r*2.6);gl.addColorStop(0,rgba(gold,.6));gl.addColorStop(1,rgba(gold,0));ctx.fillStyle=gl;ctx.fillRect(cx-r*3,cy-r*3,r*6,r*6)}
+      ctx.beginPath();ctx.moveTo(cx,cy-r*1.15);ctx.lineTo(cx+r*.85,cy);ctx.lineTo(cx,cy+r*1.15);ctx.lineTo(cx-r*.85,cy);ctx.closePath();
+      if(on){const dg=ctx.createLinearGradient(cx,cy-r,cx,cy+r);dg.addColorStop(0,'#fff');dg.addColorStop(.35,rgba(gold,1));dg.addColorStop(1,rgba(rgb(C.orange),1));ctx.fillStyle=dg;ctx.fill()}
+      else{ctx.fillStyle=rgba(fill,1);ctx.fill();ctx.strokeStyle=rgba(ink,dark?.45:.35);ctx.lineWidth=2;ctx.stroke()}
+      ctx.beginPath();ctx.moveTo(cx-r*.85,cy);ctx.lineTo(cx+r*.85,cy);ctx.moveTo(cx,cy-r*1.15);ctx.lineTo(cx-r*.3,cy);ctx.lineTo(cx,cy+r*1.15);ctx.strokeStyle=on?'rgba(255,255,255,.6)':rgba(ink,.12);ctx.lineWidth=1;ctx.stroke()}
+    else if(c.t==='M'){if(c.at!=null){const k=Math.min(1,dt*(reduce?60:14));c.a+=(c.at-c.a)*k;if(Math.abs(c.at-c.a)<.3){c.a=c.at;c.at=null}}
+      ctx.save();ctx.translate(cx,cy);ctx.rotate(c.a*Math.PI/180);const ln=cs*.46,th=Math.max(3,cs*.075);
+      ctx.shadowColor='rgba(0,0,0,'+(dark?.5:.18)+')';ctx.shadowBlur=cs*.12;ctx.shadowOffsetY=cs*.04;
+      rr(-ln,-th,ln*2,th*2,th);const mg=ctx.createLinearGradient(0,-th,0,th);mg.addColorStop(0,dark?'#f2f2f7':'#ffffff');mg.addColorStop(.5,dark?'#aeaeb2':'#d1d1d6');mg.addColorStop(1,dark?'#8e8e93':'#aeaeb2');ctx.fillStyle=mg;ctx.fill();
+      ctx.shadowColor='transparent';rr(-ln+th*.6,-th*.95,ln*2-th*1.2,th*.5,th*.25);ctx.fillStyle=rgba(cyan,.8);ctx.fill();
+      ctx.beginPath();ctx.arc(0,0,th*.62,0,7);ctx.fillStyle=rgba(ink,dark?.5:.45);ctx.fill();ctx.restore()}}
+  /* キーボード用のカーソル */
+  if(focus!=null){const x=focus%n,y=Math.floor(focus/n);rr(ox+x*cs+1,oy+y*cs+1,cs-2,cs-2,cs*.22);ctx.strokeStyle=rgba(rgb(C.blue),1);ctx.lineWidth=3;ctx.stroke()}
+  for(const p of parts){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=rgba(rgb(C[p.c]),1);ctx.beginPath();ctx.arc(p.x,p.y,p.sz*p.life+.5,0,7);ctx.fill()}ctx.globalAlpha=1}
+
+/* ---- HUD ---- */
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){if(!L)return;setT('sLevel',String(lv+1));setT('sMoves',String(moves));setT('sBest',cleared()+'/'+MAXL);
+  setT('chipL','目安 '+L.par+' 手'+(stars[lv]?'  '+'★'.repeat(stars[lv]):''));setT('chipR','結晶 '+T.lit.size+' / '+L.targets);
+  $('prev').disabled=lv<=0;$('next').disabled=lv>=unlocked-1||lv>=MAXL-1;
+  $('hint').style.opacity=state==='play'&&moves===0&&lv<3?1:0}
+
+/* ---- メニューとレベル選択 ---- */
+function menu(){const btns=Array.from({length:MAXL},(_,i)=>{const s=stars[i]||0;return '<button data-lv="'+i+'"'+(i>=unlocked?' disabled':'')+(i===lv?' aria-current="true"':'')+' aria-label="レベル '+(i+1)+(s?'、星 '+s:'')+'">'+(i+1)+'<small>'+'★'.repeat(s)+'</small></button>'}).join('');
+  const leg=(svg,a,b)=>'<div class="row"><span class="legend">'+svg+'</span><span class="k">'+a+'<small>'+b+'</small></span></div>';
+  Kit.sheet({title:'Beam',text:'端の発光器から光が出ています。鏡をタップして向きを変え、盤上のすべての結晶に光を当てるとクリアです。手数が目安以内なら星 3 つ。',
+    body:'<div class="cap">登場するもの</div><div class="list">'+
+      leg('<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="9" fill="var(--red)"/><circle cx="12" cy="12" r="3" fill="#fff" opacity=".7"/></svg>','発光器','ここから光が出る')+
+      leg('<svg viewBox="0 0 30 30"><rect x="4" y="12" width="22" height="6" rx="3" fill="var(--grey)" transform="rotate(-45 15 15)"/></svg>','鏡','タップで「/」と「\\」が切り替わる。関係のない鏡も混ざっている')+
+      leg('<svg viewBox="0 0 30 30"><path d="M15 4l8 11-8 11-8-11z" fill="var(--yellow)"/></svg>','結晶','光が通ると灯る。光は結晶を通り抜ける')+
+      leg('<svg viewBox="0 0 30 30"><rect x="6" y="6" width="18" height="18" rx="4" fill="var(--ink2)"/></svg>','壁','光をさえぎる')+'</div>'+
+      '<div class="cap">レベル選択</div><div class="lv" id="lvGrid">'+btns+'</div>'+Kit.soundRow(),
+    primary:{label:'レベル '+(lv+1)+' をプレイ',on:()=>{if(state==='menu')state='play'}}})
+  state=state==='won'?'won':'play'}
+document.addEventListener('click',e=>{const b=e.target.closest('#lvGrid button[data-lv]');if(!b||b.disabled)return;Kit.tone(620,.05,'triangle',.05);load(+b.dataset.lv)});
+
+/* ---- 入力 ---- */
+const board=$('board');
+board.addEventListener('pointerdown',e=>{if(!L)return;e.preventDefault();const r=board.getBoundingClientRect(),{cs,ox,oy}=geom();
+  const x=Math.floor((e.clientX-r.left-ox)/cs),y=Math.floor((e.clientY-r.top-oy)/cs);focus=null;if(x<0||y<0||x>=L.n||y>=L.n)return;tap(y*L.n+x)});
+board.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(Kit.sheetOpen()||!L)return;const n=L.n;
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();if(focus==null)focus=L.g.findIndex(c=>c.t==='M');else{let x=focus%n,y=Math.floor(focus/n);
+    if(e.key==='ArrowLeft')x=Math.max(0,x-1);if(e.key==='ArrowRight')x=Math.min(n-1,x+1);if(e.key==='ArrowUp')y=Math.max(0,y-1);if(e.key==='ArrowDown')y=Math.min(n-1,y+1);focus=y*n+x}}
+  else if((e.key===' '||e.key==='Enter')&&focus!=null){e.preventDefault();tap(focus)}
+  else if(e.key==='r')load(lv)});
+$('prev').addEventListener('click',()=>{if(lv>0){Kit.tone(500,.05,'triangle',.05);load(lv-1)}});
+$('next').addEventListener('click',()=>{if(lv<unlocked-1){Kit.tone(700,.05,'triangle',.05);load(lv+1)}});
+$('retry').addEventListener('click',()=>{Kit.tone(440,.06,'triangle',.05);load(lv)});
+$('menuBtn').addEventListener('click',menu);
+
+/* ---- ループ ---- */
+let last=performance.now();
+function frame(now){const dt=Math.min(.1,(now-last)/1000||0);last=now;t+=dt;if(state==='won')winT+=dt;
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=1-2*dt;p.vy=p.vy*(1-2*dt)+120*dt;p.life-=dt*1.2}parts=parts.filter(p=>p.life>0);
+  draw(dt);requestAnimationFrame(frame)}
+load(lv);requestAnimationFrame(frame);menu();
+
+/* 自動テスト用の窓口 */
+window.__beam={gen,trace,solved,minMoves,load,tap,MAXL,get s(){return{lv,moves,state,unlocked,par:L&&L.par,lit:T&&T.lit.size,targets:L&&L.targets,L}}};
+}
+</script>
+</body>
+</html>

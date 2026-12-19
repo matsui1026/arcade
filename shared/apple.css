@@ -1,0 +1,76 @@
+/* Arcade 共通デザイン（iOS 純正アプリ風）。全ゲームがこのファイルを読み込む。 */
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#f2f2f7,#2c2c2e);--ink:light-dark(#000,#fff);
+--ink2:light-dark(rgba(60,60,67,.6),rgba(235,235,245,.6));--ink3:light-dark(rgba(60,60,67,.3),rgba(235,235,245,.3));
+--sep:light-dark(rgba(60,60,67,.18),rgba(84,84,88,.6));--fill:light-dark(rgba(120,120,128,.12),rgba(120,120,128,.28));
+--grey:light-dark(#aeaeb2,#636366);
+--red:light-dark(#ff3b30,#ff453a);--orange:light-dark(#ff9500,#ff9f0a);--yellow:light-dark(#ffcc00,#ffd60a);--green:light-dark(#34c759,#30d158);
+--mint:light-dark(#00c7be,#63e6e2);--teal:light-dark(#30b0c7,#40c8e0);--cyan:light-dark(#32ade6,#64d2ff);--blue:light-dark(#007aff,#0a84ff);
+--indigo:light-dark(#5856d6,#5e5ce6);--purple:light-dark(#af52de,#bf5af2);--pink:light-dark(#ff2d55,#ff375f);
+--glass:light-dark(rgba(242,242,247,.94),rgba(28,28,30,.94));
+--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Hiragino Kaku Gothic ProN","Helvetica Neue",system-ui,sans-serif;
+--display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Hiragino Sans",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 var(--font);overflow:hidden;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+button{font-family:inherit}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+/* 画面の骨格：.app > .nav? > header > .stats? > .board > .controls? */
+.app{height:100%;max-width:560px;margin:0 auto;display:flex;flex-direction:column;
+padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));gap:12px}
+.back{display:none;align-self:flex-start;height:32px;margin:-4px 0 -8px -8px;padding:0 8px;border:0;background:none;color:var(--blue);font-size:17px;align-items:center;gap:2px;cursor:pointer}
+.back svg{width:12px;height:20px}
+.in-frame .back{display:inline-flex;position:relative;z-index:60}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.eyebrow{font-size:13px;color:var(--ink2);font-weight:600}
+h1{margin:0;font:700 34px/1.05 var(--display);letter-spacing:-.02em}
+.actions{display:flex;gap:8px}
+.icon{width:44px;height:44px;border-radius:50%;border:0;background:var(--fill);color:var(--blue);display:grid;place-items:center;cursor:pointer;flex:none}
+.icon svg{width:20px;height:20px}
+.stats{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--card);border-radius:14px}
+.stat{padding:9px 14px}.stat+.stat{border-left:.5px solid var(--sep)}
+.stat b{display:block;font:600 22px/1.15 var(--display);font-variant-numeric:tabular-nums;transition:color .2s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat span{font-size:13px;color:var(--ink2);white-space:nowrap}
+.board{position:relative;flex:1;min-height:300px;background:var(--card);border-radius:28px;overflow:hidden;box-shadow:0 1px 0 var(--sep),0 18px 40px -24px rgba(0,0,0,.25);touch-action:none}
+.board>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.chips{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.chip{height:30px;padding:0 12px;border-radius:15px;background:var(--fill);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hint{position:absolute;bottom:16px;left:12px;right:12px;text-align:center;font-size:13px;color:var(--ink2);pointer-events:none;transition:opacity .4s}
+.controls{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}
+.ctl{height:60px;border:0;border-radius:20px;background:var(--card);color:var(--ink);font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:transform .12s}
+.ctl:active{transform:scale(.96)}.ctl svg{width:24px;height:24px;color:var(--blue)}
+.ctl:disabled{opacity:.4;cursor:default}
+
+/* ボトムシート（Kit.sheet が中身を入れる） */
+.sheet-wrap{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .3s;z-index:50}
+.sheet-wrap.on{opacity:1;pointer-events:auto}
+.sheet{width:100%;max-width:560px;max-height:94%;overflow-y:auto;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(30px);backdrop-filter:saturate(180%) blur(30px);
+border-radius:28px 28px 0 0;padding:10px 20px max(20px,env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .45s cubic-bezier(.32,.72,0,1)}
+.on .sheet{transform:none}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--sep);margin:0 auto 14px}
+.sheet h2{margin:0 0 4px;font:700 28px/1.1 var(--display);letter-spacing:-.01em}
+.sheet p{margin:0 0 14px;color:var(--ink2);font-size:15px}
+.cap{font-size:13px;color:var(--ink2);margin:0 0 6px 16px}
+.list{background:var(--card);border-radius:12px;margin-bottom:16px}
+.row{display:flex;align-items:center;gap:12px;padding:11px 16px;font-size:15px;min-height:44px}.row+.row{border-top:.5px solid var(--sep)}
+.row .k{flex:1}.row:has(>b) .k{flex:1 0 auto;max-width:62%}.row b{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;margin-left:auto}.row .new{color:var(--blue)}
+.row small{display:block;font-size:13px;color:var(--ink2)}
+.dot{width:22px;height:22px;border-radius:50%;flex:none}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--fill);border-radius:9px;padding:2px;margin-bottom:16px}
+.seg button{height:34px;border:0;border-radius:7px;background:transparent;color:var(--ink);font-size:14px;font-weight:500;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card);font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+.pill{width:100%;height:52px;border:0;border-radius:14px;background:var(--blue);color:#fff;font-weight:600;font-size:17px;cursor:pointer;transition:transform .12s,opacity .12s}
+.pill:active{transform:scale(.98);opacity:.85}
+.pill.sub{background:transparent;color:var(--blue);margin-top:4px}
+.sheet-acts{position:sticky;bottom:calc(-1*max(20px,env(safe-area-inset-bottom)));margin:0 -20px calc(-1*max(20px,env(safe-area-inset-bottom)));padding:12px 20px max(20px,env(safe-area-inset-bottom));background:linear-gradient(to bottom,light-dark(rgba(242,242,247,0),rgba(28,28,30,0)),light-dark(#f2f2f7,#1c1c1e) 16px);z-index:2}
+.sheet-acts .pill.sub[hidden]{display:none}
+.sw{margin-left:auto;position:relative;width:51px;height:31px;border-radius:16px;background:var(--fill);border:0;cursor:pointer;transition:background .25s;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15);transition:transform .25s}
+.sw[aria-checked=true]{background:var(--green)}.sw[aria-checked=true]::after{transform:translateX(20px)}
+.toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));transform:translate(-50%,-140%);background:var(--glass);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+padding:10px 18px;border-radius:22px;font-size:15px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.15);transition:transform .4s cubic-bezier(.32,.72,0,1);z-index:60;white-space:nowrap}
+.toast.on{transform:translate(-50%,0)}
+@media(max-height:680px){h1{font-size:28px}.eyebrow{display:none}.stat b{font-size:18px}.ctl{height:50px}}
+@media(prefers-reduced-motion:reduce){.sheet,.sheet-wrap,.ctl,.toast{transition:none}}

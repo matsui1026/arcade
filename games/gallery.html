@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Gallery</title>
+<meta name="claude:search" content="Gallery はスマートフォン向けの射的ゲーム。夜店の射的小屋で、横に流れるアヒルや皿、跳ねる星をタップして撃ち落とす。弾は 6 発で、空になったら装填。爆弾の的を撃つと減点。続けて当てると倍率が上がる。60 秒で何点取れるかを競うシューティング。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 夜店の射的。ぱん、ぱん、と小気味よく。
+IDEA: 流れる的をタップで撃つ。弾数と装填の間合い、爆弾を避ける判断、連続命中の倍率。
+PICTURE: 赤い幕、木の棚が三段、黄色いアヒルと白い皿が流れる。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。幕は赤、棚は木の色。
+LAYOUT: 戻る → 大見出し → 成績行（得点/残り時間/ベスト）→ 小屋 → 装填ボタン。
+*/
+.ammo{display:flex;gap:6px;align-items:center}
+.ammo i{width:8px;height:20px;border-radius:4px;background:var(--orange);display:block}
+.ammo i.e{background:var(--fill)}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">射的</div><h1>Gallery</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sScore">0</b><span>得点</span></div>
+    <div class="stat"><b id="sTime">60</b><span>残り秒</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+  </div>
+  <div class="board" id="board" aria-label="射的小屋。的をタップして撃つ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">×1</div><div class="chip" id="chipR">命中 0</div></div>
+    <div class="hint" id="hint">的をタップして撃つ。赤い爆弾は撃たない</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="reload"><span class="ammo" id="ammo"></span>装填</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='gallery';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const MAXA=6,DUR=60;
+let state='menu',t=0,score=0,ammo=MAXA,reloadT=0,combo=0,mult=1,targets=[],fx=[],spawnT=[0,0,0],holes=[],stats,shake=0;
+const KINDS={duck:{pts:10,r:.05},plate:{pts:20,r:.04},star:{pts:50,r:.035},bomb:{pts:-30,r:.045}};
+function rows(){const h=view.h;return[h*.24,h*.47,h*.70]}
+function spawn(row){const w=view.w,dir=row===1?-1:1;const lvl=t/DUR;const sp=(.12+lvl*.12+Math.random()*.05)*(row===1?1.25:1);
+  let k='duck';const r=Math.random();if(r<.12+lvl*.08)k='bomb';else if(r<.30)k='plate';else if(r<.36)k='star';
+  targets.push({k,row,x:dir>0?-.08:1.08,vx:sp*dir,y:0,ph:Math.random()*6,hit:0,dead:false})}
+function start(){Kit.hideSheet();t=0;score=0;ammo=MAXA;reloadT=0;combo=0;mult=1;targets=[];fx=[];holes=[];spawnT=[0,.6,1.2];shake=0;stats={shots:0,hits:0,bombs:0,stars:0,maxc:0};state='play';hud()}
+function reload(){if(state!=='play'||reloadT>0||ammo===MAXA)return;reloadT=.9;Kit.tone(240,.06,'square',.04);setTimeout(()=>Kit.tone(320,.06,'square',.04),300)}
+function shoot(px,py){if(state!=='play')return;if(reloadT>0)return;if(ammo<=0){Kit.tone(120,.05,'square',.04);reload();return}
+  ammo--;stats.shots++;shake=.12;Kit.tone(900,.05,'square',.06);Kit.buzz(8);
+  const w=view.w;let best=null,bd=1e9;
+  for(const g of targets){if(g.dead||g.hit)continue;const R=KINDS[g.k].r*w*1.25+6;const gx=g.x*w,gy=rows()[g.row]+g.y;const d=Math.hypot(px-gx,py-gy);if(d<R&&d<bd){bd=d;best=g}}
+  if(best){best.hit=.001;const K=KINDS[best.k];
+    if(best.k==='bomb'){score=Math.max(0,score+K.pts);combo=0;mult=1;stats.bombs++;Kit.tone(110,.3,'sawtooth',.08);Kit.buzz([30,30,30]);fx.push({x:px,y:py,t:0,txt:String(K.pts),bad:1})}
+    else{combo++;stats.maxc=Math.max(stats.maxc,combo);mult=1+Math.min(4,Math.floor(combo/4));const p=K.pts*mult;score+=p;stats.hits++;if(best.k==='star'){stats.stars++;Kit.chord([880,1175,1568],.08,'triangle',.05)}else Kit.tone(1200,.08,'triangle',.06);fx.push({x:px,y:py,t:0,txt:'+'+p})}}
+  else{combo=0;mult=1;holes.push({x:px,y:py,t:0});if(holes.length>20)holes.shift()}
+  if(ammo===0)reload();hud()}
+function step(dt){t+=dt;if(shake>0)shake-=dt;
+  if(reloadT>0){reloadT-=dt;if(reloadT<=0){ammo=MAXA;Kit.tone(520,.06,'triangle',.05)}}
+  for(let r=0;r<3;r++){spawnT[r]-=dt;if(spawnT[r]<=0){spawn(r);spawnT[r]=Math.max(.55,1.5-t/DUR*.7)+Math.random()*.6}}
+  const w=view.w;for(const g of targets){g.x+=g.vx*dt;g.ph+=dt*6;if(g.k==='star')g.y=-Math.abs(Math.sin(g.ph*.6))*view.h*.07;if(g.hit){g.hit+=dt;if(g.hit>.45)g.dead=true}if(g.x<-.15||g.x>1.15)g.dead=true}
+  targets=targets.filter(g=>!g.dead);for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.8);for(const h of holes)h.t+=dt;holes=holes.filter(h=>h.t<3);
+  if(t>=DUR)over()}
+function over(){state='over';const isNew=Kit.best(ID,score);hud();Kit.chord(isNew?[523,659,784,1046]:[523,440,392],.14,'sine',.07);
+  const acc=stats.shots?Math.round(stats.hits/stats.shots*100):0;
+  if(window.Net&&Net.on&&Net.info&&Net.info.me>=0){Net.score(score,true);Net.waitRank();return}Kit.sheet({title:isNew&&score?'新記録':'閉店です',text:score+' 点でした',body:Kit.list([['得点',score+' 点',isNew&&score>0],['ベスト',Kit.best(ID)+' 点'],['命中率',acc+' %'],['最大連続',stats.maxc+' 発'],['星',stats.stars+' 個'],['爆弾',stats.bombs+' 回']]),
+    primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})}
+
+function duck(x,y,r,a){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillStyle='#ffd60a';ctx.beginPath();ctx.ellipse(0,r*.25,r,r*.62,0,0,7);ctx.fill();
+  ctx.beginPath();ctx.arc(r*.55,-r*.35,r*.45,0,7);ctx.fill();ctx.fillStyle='#ff9f0a';ctx.beginPath();ctx.moveTo(r*.95,-r*.35);ctx.lineTo(r*1.35,-r*.25);ctx.lineTo(r*.95,-r*.15);ctx.fill();
+  ctx.fillStyle='#1c1c1e';ctx.beginPath();ctx.arc(r*.68,-r*.45,r*.08,0,7);ctx.fill();ctx.fillStyle='rgba(0,0,0,.12)';ctx.beginPath();ctx.ellipse(-r*.1,r*.3,r*.5,r*.25,0,0,7);ctx.fill();ctx.restore()}
+function target(g){const w=view.w,K=KINDS[g.k],r=K.r*w,x=g.x*w,y=rows()[g.row]+g.y;const k=g.hit?Math.min(1,g.hit/.45):0;
+  ctx.save();if(g.hit){ctx.translate(x,y+r);ctx.scale(1,Math.max(.05,Math.cos(k*Math.PI/2)));ctx.translate(-x,-y-r)}
+  if(g.k==='duck')duck(x,y,r,Math.sin(g.ph)*.08*(g.vx>0?1:-1));
+  else if(g.k==='plate'){ctx.fillStyle='#f2f2f7';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.strokeStyle='#ff453a';ctx.lineWidth=r*.22;ctx.beginPath();ctx.arc(x,y,r*.62,0,7);ctx.stroke();ctx.fillStyle='#ff453a';ctx.beginPath();ctx.arc(x,y,r*.22,0,7);ctx.fill()}
+  else if(g.k==='star'){ctx.fillStyle='#ffd60a';ctx.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2+g.ph*.3,rr=i%2?r*.45:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke()}
+  else{ctx.fillStyle='#ff3b30';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#1c1c1e';ctx.font='700 '+Math.round(r*1.1)+'px -apple-system,system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('×',x,y+1);ctx.strokeStyle='#ffd60a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+r*.5,y-r*.8);ctx.quadraticCurveTo(x+r*.9,y-r*1.4,x+r*.4,y-r*1.6);ctx.stroke()}
+  ctx.restore();{ctx.fillStyle='#6b4423';ctx.fillRect(x-2,y+r*.7,4,rows()[g.row]+r*1.4-(y+r*.7)+4)}}
+function draw(){const w=view.w,h=view.h;if(!w||!h)return;ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*4,(Math.random()-.5)*4);
+  const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#3a1c1c');bg.addColorStop(1,'#150a0a');ctx.fillStyle=bg;ctx.fillRect(-5,-5,w+10,h+10);
+  for(let i=0;i<w;i+=24){ctx.fillStyle=i/24%2?'rgba(255,69,58,.10)':'rgba(255,255,255,.03)';ctx.fillRect(i,0,24,h)}
+  const R=rows();for(let r=0;r<3;r++){const y=R[r]+KINDS.duck.r*w*1.4;ctx.fillStyle='#8d5a2b';ctx.fillRect(0,y,w,10);ctx.fillStyle='#5c3a1b';ctx.fillRect(0,y+10,w,5)}
+  for(const hl of holes){ctx.fillStyle='rgba(0,0,0,'+(.6*(1-hl.t/3))+')';ctx.beginPath();ctx.arc(hl.x,hl.y,3,0,7);ctx.fill()}
+  for(const g of targets)target(g);
+  ctx.fillStyle='#c62828';ctx.beginPath();ctx.moveTo(0,0);for(let i=0;i<=w;i+=w/8){ctx.quadraticCurveTo(i+w/16,34,i+w/8,0)}ctx.fill();
+  ctx.fillStyle='#ffd60a';for(let i=w/16;i<w;i+=w/8){ctx.beginPath();ctx.arc(i,26,3,0,7);ctx.fill()}
+  ctx.fillStyle='#5c3a1b';ctx.fillRect(0,h-26,w,26);ctx.fillStyle='#8d5a2b';ctx.fillRect(0,h-26,w,5);
+  for(const f of fx){const k=f.t/.8;ctx.globalAlpha=1-k;ctx.fillStyle=f.bad?'#ff453a':'#fff';ctx.font='700 20px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(f.txt,f.x,f.y-20-k*30);
+    ctx.strokeStyle=f.bad?'#ff453a':'#ffd60a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(f.x,f.y,6+k*24,0,7);ctx.stroke();ctx.globalAlpha=1}
+  if(state==='play'&&t>DUR-10){ctx.fillStyle='rgba(255,69,58,.85)';ctx.font='700 44px -apple-system,system-ui';ctx.textAlign='center';ctx.globalAlpha=.25+.2*Math.sin(t*10);ctx.fillText(String(Math.ceil(DUR-t)),w/2,h*.92);ctx.globalAlpha=1}
+  ctx.restore()}
+
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){if(window.Net&&Net.on&&state!=='over')Net.score(score);setT('sScore',String(score));setT('sTime',String(Math.max(0,Math.ceil(DUR-t))));setT('sBest',String(Math.max(Kit.best(ID),score)));
+  setT('chipL','×'+mult+(combo>1?'  '+combo+' 連続':''));setT('chipR','命中 '+(stats?stats.hits:0));
+  const am=reloadT>0?'r':String(ammo);if(last$.am!==am){last$.am=am;$('ammo').innerHTML=Array.from({length:MAXA},(_,i)=>'<i class="'+(reloadT>0||i>=ammo?'e':'')+'"></i>').join('')}
+  $('hint').style.opacity=state==='play'&&t<4?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Gallery',text:'60 秒間の射的です。流れてくる的をタップして撃ち落としましょう。',
+  body:Kit.list([['アヒル','10 点'],['お皿','20 点'],['跳ねる星','50 点'],['赤い爆弾','−30 点、倍率も戻る'],['倍率','4 発続けて当てるごとに上がる（最大 ×5）'],['弾','6 発。装填ボタンか、空でタップ'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['得点',score+' 点'],['残り',Math.ceil(DUR-t)+' 秒']])+Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);$('reload').addEventListener('click',reload);
+const board=$('board');board.addEventListener('pointerdown',e=>{e.preventDefault();const r=board.getBoundingClientRect();shoot(e.clientX-r.left,e.clientY-r.top)});
+board.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='r'||e.key===' ')reload();if(e.key==='p'||e.key==='Escape')pause()});
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state==='play')step(dt);draw();hud();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);menu();
+window.__gallery={start,end(){if(state!=='over')over()},
+  auto(i){if(state!=='play'||i%14)return;const w=view.w;const g=targets.find(g=>!g.hit&&g.k!=='bomb'&&g.x>.05&&g.x<.95);if(g)shoot(g.x*w,rows()[g.row]+g.y);},
+  get s(){return{state,score,t:+t.toFixed(1),ammo}}};
+if(window.Net)Net.init({game:ID,title:'Gallery',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Snip</title>
+<meta name="claude:search" content="Snip はスマートフォン向けのロープ切り物理パズル。ロープでつるされた木の実を、画面をなぞってロープを切り、下のかごへ落とす。揺れている途中で切れば横へ飛び、輪に近づけば新しいロープがつながり、泡に入れば浮き上がる。とげに触れると失敗。各面の星を 3 つ集められるかを競い、合計の星の数が記録になる。全 12 面。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 小さなはさみの音と、揺れる実。
+IDEA: いつ切るかで、どこへ飛ぶかが決まる。振り子の一番いい瞬間を探す。
+PICTURE: 空色の背景に、ピンで留めたロープと赤い木の実、星、編みかご、とげの帯、泡。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。実は赤、星は黄、かごは茶。
+LAYOUT: 戻る → 大見出し → 成績行（面/星/合計）→ パズル → ヒント。
+*/
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ロープ切りパズル</div><h1>Snip</h1></div>
+    <div class="actions"><button class="icon" id="retry" aria-label="この面をやり直す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg></button><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLv">1</b><span>面</span></div>
+    <div class="stat"><b id="sStar">0</b><span>この面の星</span></div>
+    <div class="stat"><b id="sTot">0</b><span>星の合計</span></div>
+  </div>
+  <div class="board" id="board" aria-label="ロープ切りパズル。なぞるとロープが切れる">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">第 1 面</div><div class="chip" id="chipR">ベスト 0 星</div></div>
+    <div class="hint" id="hint">指でロープを横切るようになぞると切れる</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='snip',W=10,H=14,G=22;
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+/* 面の定義（幅 10 × 高さ 14、y は下向き）
+   ropes:[x,y,長さ]  hooks:[x,y,届く半径]  bubbles:[x,y]  spikes:[x1,y1,x2,y2] */
+const LV=[
+ {ropes:[[5,1.5,4]],candy:[5,5.5],goal:[5,12.2],stars:[[5,7.6],[5,9.1],[5,10.6]]},
+ {ropes:[[2,1.5,5]],candy:[7,1.5],goal:[7.5,12.2],stars:[[2,6.5],[4.8,5.7],[7,9.4]]},
+ {ropes:[[2,2,4],[8,2,4]],candy:[5,4.6],goal:[2,12.3],stars:[[3.6,6.4],[2.2,8.6],[1.9,10.4]]},
+ {ropes:[[5,1.5,3.5],[1.2,3.5,5.5]],candy:[5,5],goal:[8.5,12.3],spikes:[[2.5,9.4,6.8,9.9]],stars:[[4,7],[6.8,8.3],[8.3,10.3]]},
+ {ropes:[[2,8.5,3]],candy:[5,8.5],bubbles:[[2,11.3]],goal:[2.4,1.6],stars:[[2,7],[2.2,4.8],[2.4,3.2]]},
+ {ropes:[[1.5,1.5,3.5]],candy:[5,1.5],hooks:[[5.5,6.5,2.3]],goal:[8.6,12.5],stars:[[3,5.2],[5.5,8.6],[7.6,10.6]]},
+ {ropes:[[5,1.5,3]],candy:[8,1.5],hooks:[[3,6.5,2.2]],goal:[1.5,12.5],spikes:[[4.5,9,10,9.5]],stars:[[6,4.3],[3,9],[1.8,11]]},
+ {ropes:[[3,10,2.5],[7,10,2.5]],candy:[5,11.5],bubbles:[[4.2,12.6]],goal:[3,1.8],spikes:[[0,4,1.6,4.5],[4.4,4,10,4.5]],stars:[[4.4,10.4],[3,7],[3,3.2]]},
+ {ropes:[[1.5,2,4.5],[8.5,2,4.5],[5,0.8,4]],candy:[5,4.6],goal:[8.5,12.5],spikes:[[0,9.5,5.5,10]],stars:[[6.5,6],[8,8.2],[4,5.5]]},
+ {ropes:[[1,1,3]],candy:[4,1],hooks:[[4.5,5,2],[7.5,8.5,2]],goal:[5,13],spikes:[[0,10,3.5,10.4]],stars:[[2.5,4],[6,6.5],[6.8,10.8]]},
+ {ropes:[[5,7,3]],candy:[8,7],bubbles:[[5,10.3]],goal:[2,1.8],spikes:[[0,13.6,10,14],[4.5,0,10,.6]],stars:[[5,11.2],[3,6],[2.2,3.6]]},
+ {ropes:[[2,1,4],[8,1,4],[5,6,2.5]],candy:[5,3.6],goal:[1.5,12.5],spikes:[[3,8.6,10,9.1]],stars:[[3,6],[2,8.6],[6,4.8]]},
+];
+const N=LV.length;
+let state='menu',lvi=0,S,saved=loadStars(),cutTrail=[],last;
+function loadStars(){try{const a=JSON.parse(Kit.store.get('arcade-snip-stars','[]'));return Array.isArray(a)?a:[]}catch(e){return[]}}
+function total(){return saved.reduce((a,b)=>a+(+b||0),0)}
+let cleared=(()=>{try{const a=JSON.parse(Kit.store.get('arcade-snip-clear','[]'));return Array.isArray(a)?a:[]}catch(e){return[]}})();
+function nextLv(){for(let i=0;i<N;i++)if(!cleared[i])return i;return 0}
+/* ---- シミュレーション ---- */
+function mkRope(ax,ay,len,cx,cy){const n=Math.max(6,Math.round(len/.38)),seg=len/n,pts=[];
+  for(let i=0;i<n;i++){const k=i/n;pts.push({x:ax+(cx-ax)*k,y:ay+(cy-ay)*k,px:ax+(cx-ax)*k,py:ay+(cy-ay)*k})}return{ax,ay,pts,seg,cut:-1,fade:0}}
+function makeWorld(L){const c={x:L.candy[0],y:L.candy[1],px:L.candy[0],py:L.candy[1],bub:0};
+  return{L,t:0,candy:c,ropes:L.ropes.map(r=>mkRope(r[0],r[1],r[2],c.x,c.y)),hooks:(L.hooks||[]).map(h=>({x:h[0],y:h[1],r:h[2],used:0})),bubbles:(L.bubbles||[]).map(b=>({x:b[0],y:b[1],used:0})),
+    stars:L.stars.map(s=>({x:s[0],y:s[1],got:0,k:0})),spikes:L.spikes||[],res:null,got:0,ev:[]}}
+function attached(r){return r.cut<0||r.cut>=r.pts.length} /* cut=i は pts[i] と次（または実）の間を切った */
+function simStep(w,dt){if(w.res)return;w.t+=dt;const c=w.candy;
+  const g=c.bub?-G*.28:G,damp=c.bub?.985:.999;
+  {const vx=(c.x-c.px)*damp,vy=(c.y-c.py)*damp;c.px=c.x;c.py=c.y;c.x+=vx;c.y+=vy+g*dt*dt}
+  for(const r of w.ropes){for(let i=1;i<r.pts.length;i++){const p=r.pts[i];const vx=(p.x-p.px)*.99,vy=(p.y-p.py)*.99;p.px=p.x;p.py=p.y;p.x+=vx;p.y+=vy+G*dt*dt}
+    if(r.cut>=0)r.fade+=dt}
+  for(let it=0;it<24;it++){for(const r of w.ropes){const P=r.pts;P[0].x=r.ax;P[0].y=r.ay;
+    for(let i=0;i<P.length;i++){if(i===r.cut)continue;const a=P[i];const last=i===P.length-1;const b=last?c:P[i+1];
+      const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1e-6,df=(d-r.seg)/d;
+      if(last){if(d<=r.seg)continue;const wa=i===0?0:.75,wb=i===0?1:.25;a.x+=dx*df*wa;a.y+=dy*df*wa;b.x-=dx*df*wb;b.y-=dy*df*wb}
+      else{const wa=i===0?0:.5,wb=i===0?1:.5;a.x+=dx*df*wa;a.y+=dy*df*wa;b.x-=dx*df*wb;b.y-=dy*df*wb}}
+    P[0].x=r.ax;P[0].y=r.ay}}
+  w.ropes=w.ropes.filter(r=>r.fade<2.5);
+  for(const h of w.hooks){if(!h.used&&Math.hypot(c.x-h.x,c.y-h.y)<h.r){h.used=1;w.ropes.push(mkRope(h.x,h.y,Math.max(.5,Math.hypot(c.x-h.x,c.y-h.y)),c.x,c.y));w.ev.push('hook')}}
+  for(const b of w.bubbles){if(!b.used&&Math.hypot(c.x-b.x,c.y-b.y)<.85){b.used=1;c.bub=1;c.py=c.y-(c.y-c.py)*.3;c.px=c.x-(c.x-c.px)*.5;w.ev.push('bub')}}
+  for(const s of w.stars){if(!s.got&&Math.hypot(c.x-s.x,c.y-s.y)<.75){s.got=1;w.got++;w.ev.push('star')}}
+  for(const[x1,y1,x2,y2]of w.spikes){const qx=Math.max(x1,Math.min(c.x,x2)),qy=Math.max(y1,Math.min(c.y,y2));if(Math.hypot(c.x-qx,c.y-qy)<.42){w.res='spike';w.ev.push('spike');return}}
+  if(Math.hypot(c.x-w.L.goal[0],c.y-w.L.goal[1])<.75){w.res='win';w.ev.push('win');return}
+  if(c.y>H+1.5||c.y<-2||c.x<-2.5||c.x>W+2.5){if(!w.ropes.some(attached)){w.res='out';w.ev.push('out')}}}
+function cutRope(w,ri,link){const r=w.ropes[ri];if(!r||r.cut>=0)return false;r.cut=link;return true}
+function popBubble(w){if(!w.candy.bub)return false;w.candy.bub=0;return true}
+function segX(ax,ay,bx,by,cx,cy,dx,dy){const d=(bx-ax)*(dy-cy)-(by-ay)*(dx-cx);if(!d)return false;const u=((cx-ax)*(dy-cy)-(cy-ay)*(dx-cx))/d,v=((cx-ax)*(by-ay)-(cy-ay)*(bx-ax))/d;return u>=0&&u<=1&&v>=0&&v<=1}
+/* ---- 進行 ---- */
+function load(i){Kit.hideSheet();lvi=i;S=makeWorld(LV[i]);state='play';cutTrail=[];hud()}
+function start(){load(nextLv())}
+function won(){state='done';const st=S.got;saved[lvi]=Math.max(+saved[lvi]||0,st);cleared[lvi]=1;Kit.store.set('arcade-snip-stars',JSON.stringify(saved));Kit.store.set('arcade-snip-clear',JSON.stringify(cleared));
+  const nb=Kit.best(ID,total());Kit.chord([523,659,784,1047],.12,'triangle',.07);Kit.buzz([10,30,10]);
+  setTimeout(()=>Kit.sheet({title:'第 '+(lvi+1)+' 面クリア',text:'★'.repeat(st)+'☆'.repeat(3-st)+'　星 '+st+' / 3',body:Kit.list([['この面のベスト',saved[lvi]+' / 3 星'],['星の合計',total()+' / '+N*3+' 星',nb],['ベスト',Kit.best(ID)+' 星']]),
+    primary:lvi<N-1?{label:'次の面へ',on:()=>load(lvi+1)}:{label:'第 1 面へ',on:()=>load(0)},secondary:{label:'この面をやり直す',on:()=>load(lvi)}}),600)}
+function failed(why){state='done';Kit.tone(150,.25,'sawtooth',.06);Kit.buzz(30);
+  setTimeout(()=>{Kit.toast(why==='spike'?'とげに当たりました':'かごに届きませんでした');load(lvi)},700)}
+function onEv(e){if(e==='star'){Kit.chord([1175,1568],.06,'triangle',.06);Kit.buzz(8)}else if(e==='hook'){Kit.tone(520,.06,'triangle',.06)}else if(e==='bub'){Kit.chord([660,880],.08,'sine',.05)}}
+/* ---- 入力 ---- */
+const board=$('board');let pd=null;let sc=1,ox=0,oy=0;
+const toW=(px,py)=>[(px-ox)/sc,(py-oy)/sc];
+function local(e){const r=board.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();const p=local(e);pd={p,id:e.pointerId,moved:0};cutTrail=[{x:p[0],y:p[1],t:performance.now()}];try{board.setPointerCapture(e.pointerId)}catch(_){}});
+board.addEventListener('pointermove',e=>{if(!pd||e.pointerId!==pd.id||state!=='play')return;const p=local(e);const[ax,ay]=toW(...pd.p),[bx,by]=toW(...p);pd.moved+=Math.hypot(p[0]-pd.p[0],p[1]-pd.p[1]);
+  S.ropes.forEach((r,ri)=>{if(r.cut>=0)return;const P=r.pts;for(let i=0;i<P.length;i++){const q=i===P.length-1?S.candy:P[i+1];if(segX(ax,ay,bx,by,P[i].x,P[i].y,q.x,q.y)){cutRope(S,ri,i);Kit.tone(900+Math.random()*200,.05,'square',.04);Kit.buzz(6);break}}});
+  cutTrail.push({x:p[0],y:p[1],t:performance.now()});pd.p=p});
+const up=e=>{if(!pd)return;if(pd.moved<10&&state==='play'){const[x,y]=toW(...pd.p);if(S.candy.bub&&Math.hypot(x-S.candy.x,y-S.candy.y)<1.3){popBubble(S);Kit.tone(1200,.05,'sine',.06)}}pd=null};
+board.addEventListener('pointerup',up);board.addEventListener('pointercancel',()=>{pd=null});
+$('retry').addEventListener('click',()=>{if(state==='play'||state==='done')load(lvi)});
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='r')load(lvi);if(e.key==='p'||e.key==='Escape')pause()});
+/* ---- 描画 ---- */
+function draw(){const w=view.w,h=view.h;ctx.clearRect(0,0,w,h);const dk=/\d+/.exec(C.card||'');const dark=dk&&+dk[0]<100;
+  const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,dark?'#0f1d33':'#cfe8ff');g.addColorStop(1,dark?'#1a2a1c':'#eef7e6');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);if(!S)return;
+  sc=Math.min(w/W,h/H);ox=(w-W*sc)/2;oy=(h-H*sc)/2;const X=x=>ox+x*sc,Y=y=>oy+y*sc;const now=performance.now()/1000;
+  /* とげ */
+  for(const[x1,y1,x2,y2]of S.spikes){ctx.fillStyle=dark?'#5a5f69':'#8e8e93';ctx.fillRect(X(x1),Y(y1),(x2-x1)*sc,(y2-y1)*sc);ctx.fillStyle=dark?'#c7cbd3':'#3a3a3c';
+    const n=Math.max(2,Math.round((x2-x1)/.35)),m=Math.max(2,Math.round((y2-y1)/.35));const horiz=(x2-x1)>=(y2-y1);
+    ctx.beginPath();if(horiz){for(let i=0;i<n;i++){const a=X(x1+(x2-x1)*i/n),b=X(x1+(x2-x1)*(i+1)/n);ctx.moveTo(a,Y(y1));ctx.lineTo((a+b)/2,Y(y1)-.28*sc);ctx.lineTo(b,Y(y1));ctx.moveTo(a,Y(y2));ctx.lineTo((a+b)/2,Y(y2)+.28*sc);ctx.lineTo(b,Y(y2))}}
+    else{for(let i=0;i<m;i++){const a=Y(y1+(y2-y1)*i/m),b=Y(y1+(y2-y1)*(i+1)/m);ctx.moveTo(X(x1),a);ctx.lineTo(X(x1)-.28*sc,(a+b)/2);ctx.lineTo(X(x1),b);ctx.moveTo(X(x2),a);ctx.lineTo(X(x2)+.28*sc,(a+b)/2);ctx.lineTo(X(x2),b)}}ctx.fill()}
+  /* かご */
+  {const[gx,gy]=S.L.goal;const x=X(gx),y=Y(gy),r=.85*sc;ctx.fillStyle=dark?'#6b4a26':'#b07a3c';ctx.beginPath();ctx.moveTo(x-r,y-r*.2);ctx.lineTo(x+r,y-r*.2);ctx.lineTo(x+r*.7,y+r*.8);ctx.lineTo(x-r*.7,y+r*.8);ctx.closePath();ctx.fill();
+    ctx.strokeStyle=dark?'#8d6636':'#d49b55';ctx.lineWidth=2;for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(x-r+(r*2)*i/4,y-r*.2);ctx.lineTo(x-r*.7+(r*1.4)*i/4,y+r*.8);ctx.stroke()}
+    ctx.beginPath();ctx.moveTo(x-r*.85,y+r*.3);ctx.lineTo(x+r*.85,y+r*.3);ctx.stroke();ctx.fillStyle=dark?'#4f3419':'#8a5a26';ctx.beginPath();ctx.roundRect(x-r*1.05,y-r*.35,r*2.1,r*.28,r*.12);ctx.fill()}
+  /* 輪（フック） */
+  for(const k of S.hooks){ctx.strokeStyle=k.used?'rgba(0,0,0,0)':(dark?'rgba(255,255,255,.28)':'rgba(0,0,0,.18)');ctx.setLineDash([4,5]);ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(X(k.x),Y(k.y),k.r*sc,0,7);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=C.indigo;ctx.beginPath();ctx.arc(X(k.x),Y(k.y),.22*sc,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(X(k.x),Y(k.y),.09*sc,0,7);ctx.fill()}
+  /* 泡 */
+  for(const b of S.bubbles){if(b.used)continue;const r=.6*sc*(1+Math.sin(now*3)*.04);ctx.fillStyle='rgba(120,200,255,.25)';ctx.strokeStyle='rgba(120,200,255,.9)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(X(b.x),Y(b.y),r,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.arc(X(b.x)-r*.35,Y(b.y)-r*.35,r*.15,0,7);ctx.fill()}
+  /* 星 */
+  for(const s of S.stars){if(s.got){s.k=Math.min(1,s.k+.05);if(s.k>=1)continue}const k=s.got?1+s.k:1;ctx.globalAlpha=s.got?1-s.k:1;ctx.save();ctx.translate(X(s.x),Y(s.y));ctx.rotate(Math.sin(now*2+s.x)*.15);ctx.scale(k,k);
+    ctx.fillStyle=C.yellow;ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=(i%2?.18:.42)*sc;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.fill();ctx.restore();ctx.globalAlpha=1}
+  /* ロープ */
+  for(const r of S.ropes){ctx.globalAlpha=r.cut>=0?Math.max(0,1-r.fade/2.5):1;ctx.strokeStyle=dark?'#d9b98a':'#8b5e34';ctx.lineWidth=Math.max(2,.09*sc);ctx.lineCap='round';
+    const P=r.pts;ctx.beginPath();ctx.moveTo(X(P[0].x),Y(P[0].y));for(let i=0;i<P.length;i++){const q=i===P.length-1?S.candy:P[i+1];if(i===r.cut){ctx.stroke();ctx.beginPath();ctx.moveTo(X(q.x),Y(q.y));continue}if(i===P.length-1&&r.cut>=0&&r.cut<i){}ctx.lineTo(X(q.x),Y(q.y))}ctx.stroke();ctx.globalAlpha=1;
+    ctx.fillStyle=C.grey;ctx.beginPath();ctx.arc(X(r.ax),Y(r.ay),.2*sc,0,7);ctx.fill();ctx.fillStyle=dark?'#fff':'#636366';ctx.beginPath();ctx.arc(X(r.ax),Y(r.ay),.08*sc,0,7);ctx.fill()}
+  /* 実 */
+  {const c=S.candy,x=X(c.x),y=Y(c.y),r=.4*sc;if(S.res!=='win'){ctx.fillStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.arc(x+2,y+3,r,0,7);ctx.fill();
+    const gg=ctx.createRadialGradient(x-r*.35,y-r*.35,r*.1,x,y,r);gg.addColorStop(0,'#ff8a80');gg.addColorStop(1,C.red);ctx.fillStyle=gg;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+    ctx.fillStyle=C.green;ctx.beginPath();ctx.ellipse(x+r*.25,y-r*.95,r*.35,r*.16,-.5,0,7);ctx.fill();
+    if(c.bub){ctx.fillStyle='rgba(120,200,255,.22)';ctx.strokeStyle='rgba(120,200,255,.9)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,r*1.7,0,7);ctx.fill();ctx.stroke()}}}
+  /* なぞった線 */
+  const tn=performance.now();cutTrail=cutTrail.filter(p=>tn-p.t<220);if(cutTrail.length>1){ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=3;ctx.beginPath();cutTrail.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke()}}
+const L$={};const setT=(id,v)=>{if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+function hud(){setT('sLv',String(lvi+1));setT('sStar',S?String(S.got):'0');setT('sTot',String(total()));setT('chipL','第 '+(lvi+1)+' 面 / '+N);setT('chipR','ベスト '+Kit.best(ID)+' 星');$('hint').style.opacity=state==='play'&&lvi<2&&S&&S.t<4?1:0}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play'||state==='done'){let n=2;while(n--){simStep(S,dt/2)}while(S.ev.length){const e=S.ev.shift();onEv(e);if(state==='play'){if(e==='win')won();else if(e==='spike'||e==='out')failed(e)}}}draw();hud();requestAnimationFrame(frame)}
+function menu(){const nx=nextLv();Kit.sheet({title:'Snip',text:'ロープを切って、木の実をかごへ落とすパズルです。全 '+N+' 面。星を集めるほど記録が伸びます。',
+  body:Kit.list([['ロープを横切ってなぞる','ロープが切れる'],['点線の輪','実が近づくと新しいロープがつながる'],['泡','実が浮き上がる。実を軽くたたくと割れる'],['とげ','触れると失敗'],['星の合計',total()+' / '+N*3]])+Kit.soundRow(),
+  primary:{label:'第 '+(nx+1)+' 面から',on:start},secondary:total()?{label:'第 1 面から',on:()=>load(0)}:null})}
+function pause(){if(state!=='play')return;state='paused';pd=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['面',(lvi+1)+' / '+N],['星の合計',total()+'']])+Kit.soundRow(),
+  primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'この面をやり直す',on:()=>load(lvi)}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+/* テスト用：切る時刻を探して解く */
+function trial(L,plan,T=9){const w=makeWorld(L);const dt=1/120;let k=0;for(let s=0;s<T/dt;s++){while(k<plan.length&&plan[k].t<=w.t){const a=plan[k++];if(a.pop)popBubble(w);else{const i=w.ropes.findIndex(r=>r.cut<0);if(i>=0)cutRope(w,a.r===undefined?i:Math.min(a.r,w.ropes.length-1),w.ropes[Math.min(a.r??i,w.ropes.length-1)].pts.length-1)}}simStep(w,dt);if(w.res)break}return{res:w.res,got:w.got}}
+function solve(i,tries=1500){const L=LV[i];const R=Kit.rng('solve'+i);let best=null;
+  for(let n=0;n<tries;n++){const plan=[];let t=0;const m=1+Math.floor(R()*4);for(let j=0;j<m;j++){t+=R()*2.2;plan.push(R()<.2&&(L.bubbles||[]).length?{t,pop:1}:{t,r:Math.floor(R()*3)})}
+    const r=trial(L,plan);if(r.res==='win'&&(!best||r.got>best.got)){best={got:r.got,plan};if(r.got===3)break}}return best}
+window.__snip={start,load,solve,trial,LV,end(){},
+  auto(i){if(state==='done')return;if(state!=='play')return;if(!this._p||this._lv!==lvi){this._lv=lvi;const b=solve(lvi,600);this._p=b?b.plan.slice():[];this._t0=S.t}
+    while(this._p.length&&this._p[0].t<=S.t){const a=this._p.shift();if(a.pop)popBubble(S);else{const k=S.ropes.findIndex(r=>r.cut<0);if(k>=0){const ri=a.r===undefined?k:Math.min(a.r,S.ropes.length-1);cutRope(S,ri,S.ropes[ri].pts.length-1)}}}
+    if(!this._p.length&&S.t>12)load(lvi)},
+  get s(){return{state,lv:lvi+1,got:S?S.got:0,total:total(),t:S?+S.t.toFixed(1):0}}};
+}
+</script>
+</body>
+</html>

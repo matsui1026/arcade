@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tank</title>
+<meta name="claude:search" content="Tank はスマートフォン向けの見下ろし型の戦車戦。ドラッグで自分の戦車を走らせ、タップした方向へ砲弾を撃つ。砲弾は壁で 1 回はね返るので、角を使った跳弾で物陰の敵も狙える。迷路のような面の敵戦車をすべて倒すと次の面へ。ライフは 3。何面まで進めるかを競うシューティング。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 机の上の小さな戦場。こつん、と跳ねる砲弾で読み勝つ。
+IDEA: 移動はドラッグ、射撃はタップした方向。砲弾は壁で 1 回跳ね返る。物陰と跳弾の読み合い。
+PICTURE: 方眼紙のような明るい床、木箱の壁、丸っこい戦車。自分は青、敵は赤・橙・紫。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（面/ライフ/ベスト）→ 戦場。
+*/
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">戦車戦</div><h1>Tank</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sStage">1</b><span>面</span></div>
+    <div class="stat"><b id="sLife">3</b><span>ライフ</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+  </div>
+  <div class="board" id="board" aria-label="戦場。ドラッグで移動、タップした方向へ撃つ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">敵 0</div><div class="chip" id="chipR">弾 3</div></div>
+    <div class="hint" id="hint">ドラッグで走る。タップした方向へ撃つ。砲弾は壁で 1 回はね返る</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='tank';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'),()=>{});const ctx=view.ctx;
+const NC=9,MAXS=3;
+let state='menu',stage=1,cleared=0,lives=3,grid=[],NR=13,me=null,foes=[],shells=[],fx=[],stick=null,stats,bestAt=0,banner='',bT=0,inv=0,elapsed=0;
+function cs(){return view.w/NC}function oy(){return (view.h-NR*cs())/2}
+function solid(cx,cy){if(cx<0||cy<0||cx>=NC||cy>=NR)return true;return grid[cy][cx]===1}
+function solidAt(x,y){return solid(Math.floor(x),Math.floor(y))}
+function build(){NR=Math.max(10,Math.min(16,Math.floor(view.h/cs())));grid=[];const R=Kit.rng(stage*7919+Date.now()%1000);
+  for(let y=0;y<NR;y++){grid.push([]);for(let x=0;x<NC;x++)grid[y].push(0)}
+  const n=6+Math.min(10,stage*2);for(let i=0;i<n;i++){const x=1+Math.floor(R()*(NC-2)),y=2+Math.floor(R()*(NR-5));const hz=R()<.5,len=1+Math.floor(R()*3);for(let k=0;k<len;k++){const xx=hz?x+k:x,yy=hz?y:y+k;if(xx<NC&&yy<NR-2)grid[yy][xx]=1}}
+  for(let x=3;x<6;x++){grid[NR-1][x]=0;grid[NR-2][x]=0}
+  me={x:NC/2,y:NR-1.5,a:-Math.PI/2,ta:-Math.PI/2,r:.34,me:1,cd:0};
+  foes=[];const cnt=Math.min(7,1+Math.ceil(stage*0.8));let tries=0;
+  while(foes.length<cnt&&tries++<500){const x=.5+Math.floor(R()*NC),y=.5+Math.floor(R()*(NR*.55));if(solidAt(x,y)||Math.hypot(x-me.x,y-me.y)<5)continue;if(foes.some(f=>Math.hypot(f.x-x,f.y-y)<1.5))continue;
+    const r=R();const k=stage>=3&&r<.3?'fast':stage>=5&&r<.5?'ace':'basic';foes.push({x,y,a:Math.PI/2,ta:Math.PI/2,r:.34,k,cd:1+R()*1.5,tx:x,ty:y,think:0,hp:k==='ace'?2:1,hit:0})}
+  shells=[];fx=[];inv=1.5;banner='第 '+stage+' 面';bT=1.3}
+function start(){Kit.hideSheet();bestAt=Kit.best(ID);stage=1;cleared=0;lives=3;elapsed=0;stats={kills:0,shots:0,bounceKills:0};build();state='play';hud()}
+function move(t,dx,dy){const r=t.r;let nx=t.x+dx;if(!hits(nx,t.y,r)&&!tankHit(t,nx,t.y))t.x=nx;let ny=t.y+dy;if(!hits(t.x,ny,r)&&!tankHit(t,t.x,ny))t.y=ny}
+function hits(x,y,r){for(const [ox,oy2] of [[-r,-r],[r,-r],[-r,r],[r,r],[0,-r],[0,r],[-r,0],[r,0]])if(solidAt(x+ox*.95,y+oy2*.95))return true;return false}
+function tankHit(t,x,y){for(const o of [me,...foes]){if(o===t||!o)continue;if(Math.hypot(o.x-x,o.y-y)<t.r+o.r)return true}return false}
+function fire(t,ang){if(t.me){if(shells.filter(s=>s.me).length>=MAXS||t.cd>0)return;t.cd=.22;stats.shots++}
+  const sx=t.x+Math.cos(ang)*t.r*1.4,sy=t.y+Math.sin(ang)*t.r*1.4;if(solidAt(sx,sy))return;const sp=t.me?6.5:t.k==='ace'?6:4.6;
+  shells.push({x:sx,y:sy,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp,b:t.me?1:t.k==='ace'?1:0,me:!!t.me,life:4,bounced:false});t.ta=ang;Kit.tone(t.me?520:300,.06,'square',.05);if(t.me)Kit.buzz(6)}
+function los(a,b){const d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.ceil(d*4);for(let i=1;i<n;i++){const x=a.x+(b.x-a.x)*i/n,y=a.y+(b.y-a.y)*i/n;if(solidAt(x,y))return false}return true}
+function boom(x,y,big){fx.push({x,y,t:0,big});Kit.tone(big?90:160,big?.4:.15,'sawtooth',.08);Kit.buzz(big?[40,30,40]:15)}
+function step(dt){elapsed+=dt;if(bT>0)bT-=dt;if(inv>0)inv-=dt;me.cd-=dt;
+  if(stick){const dx=stick.x-stick.x0,dy=stick.y-stick.y0,L=Math.hypot(dx,dy);if(L>10){const k=Math.min(1,L/50)*2.6*dt;move(me,dx/L*k,dy/L*k);me.a=Math.atan2(dy,dx)}}
+  for(const f of foes){f.cd-=dt;f.think-=dt;if(f.hit>0)f.hit-=dt;const sp=(f.k==='fast'?1.9:1.1)*(1+stage*.03)*dt;
+    if(f.think<=0||Math.hypot(f.tx-f.x,f.ty-f.y)<.2){f.think=1+Math.random()*1.5;for(let k=0;k<12;k++){const tx=.5+Math.floor(Math.random()*NC),ty=.5+Math.floor(Math.random()*NR);if(!solidAt(tx,ty)&&Math.hypot(tx-f.x,ty-f.y)<4){f.tx=tx;f.ty=ty;break}}}
+    const dx=f.tx-f.x,dy=f.ty-f.y,L=Math.hypot(dx,dy);if(L>.05){const ox=f.x,oy3=f.y;move(f,dx/L*sp,dy/L*sp);if(Math.hypot(f.x-ox,f.y-oy3)<sp*.3)f.think=0;f.a=Math.atan2(dy,dx)}
+    const see=los(f,me);if(see)f.ta=Math.atan2(me.y-f.y,me.x-f.x);
+    if(f.cd<=0&&see&&inv<=0){const err=(f.k==='ace'?.05:.18)*(Math.random()-.5);fire(f,Math.atan2(me.y-f.y,me.x-f.x)+err);f.cd=(f.k==='ace'?1.1:f.k==='fast'?1.6:2.2)*(1-Math.min(.35,stage*.03))+Math.random()*.6}}
+  for(const s of shells){s.life-=dt;const nx=s.x+s.vx*dt,ny=s.y+s.vy*dt;
+    if(solidAt(nx,ny)){if(s.b<=0){s.life=0;fx.push({x:s.x,y:s.y,t:0,puff:1});continue}s.b--;s.bounced=true;Kit.tone(800,.03,'triangle',.03);const bx=solidAt(nx,s.y),by=solidAt(s.x,ny);if(bx)s.vx=-s.vx;if(by)s.vy=-s.vy;if(!bx&&!by){s.vx=-s.vx;s.vy=-s.vy}}
+    else{s.x=nx;s.y=ny}
+    if(s.me){for(const f of foes){if(f.hp>0&&Math.hypot(f.x-s.x,f.y-s.y)<f.r+.08){s.life=0;f.hp--;f.hit=.2;if(f.hp<=0){stats.kills++;if(s.bounced)stats.bounceKills++;boom(f.x,f.y,true)}else Kit.tone(300,.08,'square',.05);break}}}
+    if(!s.me&&inv<=0&&Math.hypot(me.x-s.x,me.y-s.y)<me.r+.06){s.life=0;lives--;inv=2;boom(me.x,me.y,true);fx.push({flash:1,t:0});if(lives<=0){hud();over();return}}
+    for(const o of shells){if(o!==s&&o.life>0&&s.life>0&&o.me!==s.me&&Math.hypot(o.x-s.x,o.y-s.y)<.18){o.life=0;s.life=0;fx.push({x:s.x,y:s.y,t:0,puff:1})}}}
+  shells=shells.filter(s=>s.life>0);foes=foes.filter(f=>f.hp>0);
+  for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.7);
+  if(!foes.length&&state==='play'){cleared=stage;Kit.best(ID,cleared);Kit.chord([523,659,784,1046],.1,'sine',.06);state='between';banner='第 '+stage+' 面 クリア';bT=1.5;setTimeout(()=>{if(state==='between'){stage++;if(stage%3===1&&lives<3)lives++;build();state='play';hud()}},1500)}}
+function over(){state='over';Kit.best(ID,cleared);const isNew=cleared>bestAt;hud();Kit.chord(isNew?[523,659,784,1046]:[392,330,262],.15,'sine',.07);
+  Kit.sheet({title:isNew&&cleared?'新記録':'撃破されました',text:cleared?cleared+' 面までクリアしました':'壁で跳ね返る弾を使って、物陰から狙ってみましょう',
+    body:Kit.list([['クリアした面',cleared+' 面',isNew&&cleared>0],['ベスト',Kit.best(ID)+' 面'],['倒した戦車',stats.kills+' 台'],['跳弾で撃破',stats.bounceKills+' 台'],['撃った弾',stats.shots+' 発']]),
+    primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})}
+
+function tank(t,col){const S=cs(),x=t.x*S,y=oy()+t.y*S,r=t.r*S;if(t.me&&inv>0&&Math.floor(inv*10)%2)return;
+  ctx.save();ctx.translate(x,y);ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.ellipse(2,3,r*1.15,r*1.05,0,0,7);ctx.fill();
+  ctx.rotate(t.a);ctx.fillStyle='#3a3a3c';ctx.fillRect(-r*1.1,-r*1.05,r*2.2,r*.45);ctx.fillRect(-r*1.1,r*.6,r*2.2,r*.45);
+  ctx.fillStyle=t.hit>0?'#fff':col;ctx.beginPath();ctx.roundRect?ctx.roundRect(-r*.95,-r*.7,r*1.9,r*1.4,r*.3):ctx.rect(-r*.95,-r*.7,r*1.9,r*1.4);ctx.fill();
+  ctx.rotate(t.ta-t.a);ctx.fillStyle='#1c1c1e';ctx.fillRect(0,-r*.15,r*1.45,r*.3);ctx.fillStyle=t.hit>0?'#fff':col;ctx.beginPath();ctx.arc(0,0,r*.48,0,7);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=1.5;ctx.stroke();
+  if(t.k==='ace'){ctx.fillStyle='#ffd60a';ctx.beginPath();ctx.arc(0,0,r*.18,0,7);ctx.fill()}ctx.restore()}
+function draw(){const w=view.w,h=view.h;if(!w||!h)return;const S=cs(),Y=oy();
+  ctx.fillStyle='#e8e3d6';ctx.fillRect(0,0,w,h);ctx.strokeStyle='rgba(10,132,255,.10)';ctx.lineWidth=1;for(let x=0;x<=NC;x++){ctx.beginPath();ctx.moveTo(x*S,Y);ctx.lineTo(x*S,Y+NR*S);ctx.stroke()}for(let y=0;y<=NR;y++){ctx.beginPath();ctx.moveTo(0,Y+y*S);ctx.lineTo(w,Y+y*S);ctx.stroke()}
+  for(let y=0;y<NR;y++)for(let x=0;x<NC;x++)if(grid[y]&&grid[y][x]){const px=x*S,py=Y+y*S;ctx.fillStyle='#b5834a';ctx.fillRect(px,py,S,S);ctx.fillStyle='#d19d5f';ctx.fillRect(px+2,py+2,S-4,S*.45);ctx.strokeStyle='#8a5c2c';ctx.lineWidth=1.5;ctx.strokeRect(px+1,py+1,S-2,S-2);ctx.beginPath();ctx.moveTo(px+2,py+2);ctx.lineTo(px+S-2,py+S-2);ctx.stroke()}
+  if(Y>0){ctx.fillStyle='#8a5c2c';ctx.fillRect(0,0,w,Y);ctx.fillRect(0,Y+NR*S,w,h)}
+  for(const f of foes)tank(f,f.k==='fast'?'#ff9f0a':f.k==='ace'?'#bf5af2':'#ff453a');tank(me,'#0a84ff');
+  for(const s of shells){const x=s.x*S,y=Y+s.y*S;ctx.fillStyle=s.me?'#0a84ff':'#1c1c1e';ctx.beginPath();ctx.arc(x,y,S*.09,0,7);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-s.vx*S*.03,y-s.vy*S*.03);ctx.stroke()}
+  for(const f of fx){if(f.flash){ctx.fillStyle='rgba(255,59,48,'+(.3*(1-f.t/.7))+')';ctx.fillRect(0,0,w,h);continue}const k=f.t/.7,x=f.x*S,y=Y+f.y*S;
+    if(f.puff){ctx.fillStyle='rgba(120,120,120,'+(1-k)+')';ctx.beginPath();ctx.arc(x,y,S*.15*(1+k),0,7);ctx.fill()}else{ctx.fillStyle='rgba(255,159,10,'+(1-k)+')';ctx.beginPath();ctx.arc(x,y,S*(.3+k*.6),0,7);ctx.fill();ctx.fillStyle='rgba(255,214,10,'+(1-k)+')';ctx.beginPath();ctx.arc(x,y,S*(.15+k*.3),0,7);ctx.fill()}}
+  if(stick&&stick.moved&&state==='play'){ctx.strokeStyle='rgba(10,132,255,.45)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(stick.x0,stick.y0,30,0,7);ctx.stroke();const dx=stick.x-stick.x0,dy=stick.y-stick.y0,L=Math.hypot(dx,dy),k=L>30?30/L:1;ctx.fillStyle='rgba(10,132,255,.6)';ctx.beginPath();ctx.arc(stick.x0+dx*k,stick.y0+dy*k,12,0,7);ctx.fill()}
+  if(bT>0&&banner){ctx.globalAlpha=Math.min(1,bT*2);ctx.fillStyle='#1c1c1e';ctx.font='700 28px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(banner,w/2,h*.42);ctx.globalAlpha=1}}
+
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){setT('sStage',String(stage));setT('sLife',String(Math.max(0,lives)));setT('sBest',String(Math.max(Kit.best(ID),cleared)));setT('chipL','敵 '+foes.length);setT('chipR','弾 '+(MAXS-shells.filter(s=>s.me).length));
+  $('hint').style.opacity=state==='play'&&stage===1&&elapsed<6?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Tank',text:'敵の戦車をすべて倒すと次の面へ進みます。',
+  body:Kit.list([['走る','指を置いて、行きたい向きへドラッグ'],['撃つ','撃ちたい場所をタップ（同時に 3 発まで）'],['跳弾','自分の弾は壁で 1 回はね返る'],['敵','赤はふつう、橙は速い、紫は 2 発で倒れて跳弾も使う'],['ライフ','3 つ。3 面ごとに 1 つ戻る'],['ベスト',Kit.best(ID)+' 面']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';stick=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['面','第 '+stage+' 面'],['ライフ',lives]])+Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+const board=$('board');const pos=e=>{const r=board.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+function fireAt(px,py){const S=cs();fire(me,Math.atan2((py-oy())/S-me.y,px/S-me.x))}
+board.addEventListener('pointerdown',e=>{e.preventDefault();if(state!=='play')return;const [x,y]=pos(e);if(stick&&stick.id!==e.pointerId){fireAt(x,y);return}board.setPointerCapture&&board.setPointerCapture(e.pointerId);stick={id:e.pointerId,x0:x,y0:y,x,y,t:performance.now(),moved:false}});
+board.addEventListener('pointermove',e=>{if(!stick||stick.id!==e.pointerId)return;const [x,y]=pos(e);stick.x=x;stick.y=y;if(Math.hypot(x-stick.x0,y-stick.y0)>12)stick.moved=true});
+const up=e=>{if(!stick||stick.id!==e.pointerId)return;if(!stick.moved&&state==='play')fireAt(stick.x0,stick.y0);stick=null};
+board.addEventListener('pointerup',up);board.addEventListener('pointercancel',()=>{stick=null});board.addEventListener('contextmenu',e=>e.preventDefault());
+const keys={};addEventListener('keydown',e=>{if(Kit.sheetOpen())return;keys[e.key]=1;if(e.key===' '&&me)fire(me,me.ta);if(e.key==='p'||e.key==='Escape')pause()});addEventListener('keyup',e=>{keys[e.key]=0});
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state==='play'){const kx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),ky=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);if(kx||ky){move(me,kx*2.6*dt,ky*2.6*dt);me.a=Math.atan2(ky,kx);me.ta=me.a}step(dt)}draw();hud();requestAnimationFrame(frame)}
+build();requestAnimationFrame(frame);menu();
+window.__tank={start,end(){if(state!=='over')over()},
+  auto(i){if(state!=='play')return;const f=foes.find(f=>los(me,f))||foes[0];if(f&&i%25===0)fire(me,Math.atan2(f.y-me.y,f.x-me.x));if(f&&i%25===5){const a=Math.atan2(f.y-me.y,f.x-me.x)+Math.sin(i/90);move(me,Math.cos(a)*.08,Math.sin(a)*.08)}},
+  get s(){return{state:state==='between'?'play':state,stage,cleared,lives,foes:foes.length}}};
+}
+</script>
+</body>
+</html>

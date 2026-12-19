@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Curl</title>
+<meta name="claude:search" content="Curl はスマートフォン向けのカーリング。CPU と 1 エンド 4 投ずつ、4 エンドで対戦する。指で後ろへ引いて向きと強さを決めて投げ、回転の向きで石が左右に曲がる。投げたあと盤を押さえているあいだはスイープになり、石が遠くまで、まっすぐ進む。ハウスの中心にいちばん近い石を持つ側が、相手より内側にある石の数だけ得点する。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 氷の上の静かな駆け引き。最後の一投で全部が変わる。
+IDEA: 引いて離す投げと、押さえ続けるスイープ。曲がりを読んで置くか、弾き出すか。
+PICTURE: 白い氷、青と赤の同心円のハウス、黄色と赤の石、右端に全体の見取り図。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。自分の石は黄色、CPU は赤。
+LAYOUT: 戻る → 大見出し → 成績行（エンド/あなた/CPU）→ 盤（残り石・状況のチップ）→ 回転の切り替え。
+*/
+.ctl[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--blue)}
+.board .chip{background:rgba(0,0,0,.07)}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">カーリング</div><h1>Curl</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sEnd">1 / 4</b><span>エンド</span></div>
+    <div class="stat"><b id="sMe">0</b><span id="lMe">あなた</span></div>
+    <div class="stat"><b id="sCpu">0</b><span id="lCpu">CPU</span></div>
+  </div>
+  <div class="board" id="board" aria-label="カーリングの盤。引いて投げ、押さえてスイープ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">残り 4 投</div><div class="chip" id="chipR">あなたの番</div></div>
+    <div class="hint" id="hint">石から後ろへ引いて離す。投げたあとは押さえてスイープ</div>
+  </div>
+  <div class="controls" id="ctls">
+    <button class="ctl" data-s="-1" aria-pressed="true">左へ曲げる</button>
+    <button class="ctl" data-s="1" aria-pressed="false">右へ曲げる</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='curl';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const SW=4.4,TEE=28,HOG=21.5,BACK=TEE+1.83,RS=.145,ENDS=4,PER=4,FR=.085,DT=1/120;
+let state='menu',stones,end,scoreMe,scoreCpu,order,thrown,spin=-1,aim=null,sweep=false,camY=0,cur=null,cpuT=0,msgT=0,lastEnd='';
+const startPos=()=>({x:SW/2,y:1.2});
+function start(){Kit.hideSheet();end=1;scoreMe=0;scoreCpu=0;order='cpu';newEnd();hud()}
+function newEnd(){stones=[];thrown={me:0,cpu:0};nextTurn()}
+function whoNext(){const a=order,b=order==='cpu'?'me':'cpu';return thrown[a]<=thrown[b]?a:b}
+function nextTurn(){if(thrown.me>=PER&&thrown.cpu>=PER){scoreEnd();return}const who=whoNext();cur={...startPos(),vx:0,vy:0,w:0,team:who,moving:false,delivered:false};stones.push(cur);
+  camY=0;if(NC.on){state=who===NC.team()?'aim':'remote';if(state==='aim')Kit.toast('あなたの番');hud();return}if(who==='me'){state='aim'}else{state='cpu';cpuT=1.1}hud()}
+function release(team,vx,vy,s){cur.vx=vx;cur.vy=vy;cur.w=s;cur.moving=true;cur.delivered=true;thrown[team]++;state='roll';Kit.tone(220,.2,'triangle',.05);Kit.buzz(10)}
+function physics(list,dt,sw){let any=false;
+  for(const s of list){if(!s.moving)continue;const v=Math.hypot(s.vx,s.vy);if(v<.01){s.vx=s.vy=0;s.moving=false;continue}any=true;
+    const a=FR*(sw&&s===cur?.72:1);const nv=Math.max(0,v-a*dt);const ux=s.vx/v,uy=s.vy/v;
+    s.vx=ux*nv;s.vy=uy*nv;
+    /* 回転の向きへ横にずれる（遅くなるほど大きく）。w>0 で右へ */
+    if(s.w)s.x+=s.w*.05*(sw&&s===cur?.55:1)*dt/(v+.5);
+    s.x+=s.vx*dt;s.y+=s.vy*dt}
+  for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){const A=list[i],B=list[j];if(A.out||B.out)continue;const dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy);
+    if(d<RS*2&&d>0){const nx=dx/d,ny=dy/d,rel=(A.vx-B.vx)*nx+(A.vy-B.vy)*ny;const ov=RS*2-d;A.x-=nx*ov/2;A.y-=ny*ov/2;B.x+=nx*ov/2;B.y+=ny*ov/2;
+      if(rel>0){const imp=rel*.93;A.w=B.w=0;A.vx-=imp*nx;A.vy-=imp*ny;B.vx+=imp*nx;B.vy+=imp*ny;A.moving=B.moving=true;if(list===stones){Kit.tone(520+Math.min(400,rel*200),.06,'square',.05);Kit.buzz(8)}}}}
+  for(const s of list){if(s.out)continue;if(s.x<RS||s.x>SW-RS||s.y>BACK+RS){s.out=true;s.moving=false}}
+  return any}
+function step(dt){
+  if(state==='cpu'){cpuT-=dt;if(cpuT<=0)cpuThrow()}
+  if(state==='roll'){let any=false;const n=Math.round(dt*1.8/DT);for(let k=0;k<n;k++)any=physics(stones,DT,sweep&&cur.team==='me')||any;
+    stones=stones.filter(s=>!s.out);
+    if(!stones.some(s=>s.moving)){if(cur&&!cur.out&&cur.y<HOG){stones=stones.filter(s=>s!==cur);Kit.toast('ホッグラインを越えませんでした')}state='wait';msgT=.6;if(NC.on)NC.rolled()}
+    const tgt=stones.includes(cur)?Math.min(cur.y,TEE)-1.2:TEE-3;camY+=(tgt-camY)*Math.min(1,dt*3)}
+  else if(state==='wait'){camY+=(TEE-3-camY)*Math.min(1,dt*3);msgT-=dt;if(msgT<=0)nextTurn()}
+  else if(state==='wait2'){msgT-=dt;if(msgT<=0)newEnd()}
+  else if(state==='netwait'){NC.waitTick(dt)}
+  else if(state==='done'){msgT-=dt;if(msgT<=0)over()}
+  else if(state==='aim'||state==='cpu'){camY+=(0-camY)*Math.min(1,dt*4)}}
+function counting(){const inH=stones.filter(s=>Math.hypot(s.x-SW/2,s.y-TEE)<=1.83+RS).sort((a,b)=>Math.hypot(a.x-SW/2,a.y-TEE)-Math.hypot(b.x-SW/2,b.y-TEE));
+  if(!inH.length)return{team:null,n:0};const t=inH[0].team;let n=0;for(const s of inH){if(s.team!==t)break;n++}return{team:t,n}}
+function scoreEnd(){const c=counting();if(c.team==='me')scoreMe+=c.n;else if(c.team==='cpu')scoreCpu+=c.n;
+  lastEnd=c.team?(NC.tn(c.team)+'が '+c.n+' 点'):'0 点（ブランクエンド）';Kit.toast('第 '+end+' エンド  '+lastEnd);Kit.chord(c.team===(NC.on?NC.team():'me')?[523,659,784]:[392,330],.14,'sine',.06);
+  if(c.team)order=c.team;  /* 得点した側が次のエンドで先に投げる */
+  if(end>=ENDS&&scoreMe!==scoreCpu){state='done';msgT=1.1;hud();return}
+  end++;state='wait2';msgT=1.4;hud()}
+function simLand(x0,vx,vy,w){const s={x:x0,y:startPos().y,vx,vy,w,moving:true};const arr=[s];for(let i=0;i<4000&&s.moving&&!s.out;i++)physics(arr,DT*2,false);return s}
+function cpuThrow(){const c=counting();const lvl=Math.min(6,1+Math.floor((+Kit.store.get('arcade-curl-wins',0)||0)/2));const w=Math.random()<.5?-1:1;
+  let target={x:SW/2,y:TEE},take=null;
+  if(c.team==='me'){const mine=stones.filter(s=>s.team==='me'&&Math.hypot(s.x-SW/2,s.y-TEE)<1.9).sort((a,b)=>Math.hypot(a.x-SW/2,a.y-TEE)-Math.hypot(b.x-SW/2,b.y-TEE));if(mine.length)take=mine[0]}
+  let best=null,bd=Infinity;const sp0=startPos();
+  if(take){const v=2.6;for(let a=-.12;a<=.12;a+=.003){const vx=Math.sin(a)*v,vy=Math.cos(a)*v;const s={x:sp0.x,y:sp0.y,vx,vy,w,moving:true};let md=Infinity;
+      for(let i=0;i<3000&&s.moving&&!s.out&&s.y<take.y+.3;i++){physics([s],DT*2,false);md=Math.min(md,Math.hypot(s.x-take.x,s.y-take.y))}if(md<bd){bd=md;best=[vx,vy]}}}
+  else{for(let v=2.0;v<=2.45;v+=.022)for(let a=-.08;a<=.08;a+=.008){const vx=Math.sin(a)*v,vy=Math.cos(a)*v;const s=simLand(sp0.x,vx,vy,w);if(s.out)continue;const d=Math.hypot(s.x-target.x,s.y-target.y);if(d<bd){bd=d;best=[vx,vy]}}}
+  if(!best)best=[0,2.2];const err=.09/lvl;release('cpu',best[0]+(Math.random()-.5)*err,best[1]*(1+(Math.random()-.5)*err*.6),w)}
+function over(){if(NC.on)return NC.over();state='over';const win=scoreMe>scoreCpu;let wins=+Kit.store.get('arcade-curl-wins',0)||0;if(win){wins++;Kit.store.set('arcade-curl-wins',wins)}const isNew=win&&Kit.best(ID,wins);hud();
+  Kit.chord(win?[523,659,784,1046]:[330,262],.16,'sine',.07);
+  Kit.sheet({title:win?'勝ちました':scoreMe===scoreCpu?'引き分け':'負けました',text:'あなた '+scoreMe+' − '+scoreCpu+' CPU',
+    body:Kit.list([['最後のエンド',lastEnd],['これまでの勝ち数',wins+' 勝',isNew],['CPU の強さ','勝つほど正確になる']]),primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})}
+
+/* ---- 描画 ---- */
+let S=80,OX=0;
+function W2S(x,y){return[OX+x*S,view.h-20-(y-camY)*S]}
+function house(cx,cy,s,mini){const rings=[[1.83,'#0a84ff'],[1.22,'#ffffff'],[.61,'#ff3b30'],[.15,'#ffffff']];for(const [r,c] of rings){ctx.fillStyle=c;ctx.beginPath();ctx.arc(cx,cy,r*s,0,7);ctx.fill()}}
+function stone(x,y,r,team){ctx.fillStyle='#8e8e93';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle=team==='me'?'#ffcc00':'#ff3b30';ctx.beginPath();ctx.arc(x,y,r*.72,0,7);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.55)';ctx.beginPath();ctx.ellipse(x,y-r*.1,r*.3,r*.14,0,0,7);ctx.fill()}
+function draw(){const w=view.w,h=view.h;if(!w||!h)return;ctx.clearRect(0,0,w,h);const mapW=46;S=(w-mapW-24)/SW;OX=10;
+  ctx.fillStyle='#eef4fb';ctx.fillRect(OX,0,SW*S,h);
+  const [hx,hy]=W2S(SW/2,TEE);house(hx,hy,S);
+  ctx.strokeStyle='#3a3a3c';ctx.lineWidth=1.5;for(const yy of [HOG,TEE,BACK]){const [,ly]=W2S(0,yy);ctx.strokeStyle=yy===HOG?'#ff3b30':'#3a3a3c';ctx.beginPath();ctx.moveTo(OX,ly);ctx.lineTo(OX+SW*S,ly);ctx.stroke()}
+  const [cx1,cy1]=W2S(SW/2,0);ctx.strokeStyle='rgba(60,60,67,.3)';ctx.beginPath();ctx.moveTo(cx1,0);ctx.lineTo(cx1,h);ctx.stroke();
+  for(const s of stones||[]){const [x,y]=W2S(s.x,s.y);if(y<-20||y>h+20)continue;stone(x,y,RS*S,s.team)}
+  if(state==='aim'&&aim&&aim.drag&&cur){const [x,y]=W2S(cur.x,cur.y);const len=aim.p*S*6;ctx.strokeStyle='#0a84ff';ctx.lineWidth=2.5;ctx.setLineDash([3,5]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.sin(aim.a)*len,y-Math.cos(aim.a)*len);ctx.stroke();ctx.setLineDash([])}
+  if(state==='roll'&&sweep&&cur&&cur.team===(NC.on?NC.team():'me')){const [x,y]=W2S(cur.x,cur.y);ctx.strokeStyle='rgba(10,132,255,.5)';ctx.lineWidth=3;for(let k=0;k<2;k++){const o=Math.sin(performance.now()/60+k*3)*RS*S*1.4;ctx.beginPath();ctx.moveTo(x-RS*S*1.6+o,y-RS*S*3);ctx.lineTo(x+RS*S*1.6+o,y-RS*S*3)}ctx.stroke()}
+  /* 見取り図 */
+  const mx=w-mapW-6,my=8,mh=h-16,ms=Math.min(mapW/SW,mh/(BACK+1));const mWidth=SW*ms;ctx.fillStyle=C.card2;ctx.beginPath();ctx.roundRect(mx-4,my-4,mWidth+8,mh+8,8);ctx.fill();
+  const M=(x,y)=>[mx+x*ms,my+mh-y*ms*(mh/((BACK+1)*ms))];ctx.fillStyle='#eef4fb';ctx.fillRect(mx,my,mWidth,mh);
+  const [mhx,mhy]=M(SW/2,TEE);const sy=mh/((BACK+1)*ms);ctx.save();ctx.translate(mhx,mhy);ctx.scale(1,sy);house(0,0,ms);ctx.restore();
+  for(const s of stones||[]){const [x,y]=M(s.x,s.y);ctx.fillStyle=s.team==='me'?'#ffcc00':'#ff3b30';ctx.beginPath();ctx.arc(x,y,Math.max(2,RS*ms*1.2),0,7);ctx.fill()}
+  const [,vy1]=M(0,camY),[,vy2]=M(0,camY+(h-20)/S);ctx.strokeStyle='rgba(10,132,255,.7)';ctx.lineWidth=1.5;ctx.strokeRect(mx-1,vy2,mWidth+2,vy1-vy2)}
+
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){setT('sEnd',(end||1)+' / '+ENDS);setT('sMe',String(scoreMe||0));setT('sCpu',String(scoreCpu||0));
+  setT('chipL','残り '+(thrown?PER-thrown.me:PER)+' 投');setT('chipR',state==='aim'?'あなたの番':state==='cpu'?'CPU の番':state==='remote'?NC.tn(whoNext())+' の番':state==='netwait'?NC.tn(cur?cur.team:'cpu')+' の投石':state==='roll'?(cur&&cur.team===(NC.on?NC.team():'me')?(sweep?'スイープ中':'押さえるとスイープ'):NC.tn(cur?cur.team:'cpu')+' の投石'):'');
+  if(NC.on){setT('lMe',NC.tn('me'));setT('lCpu',NC.tn('cpu'))}
+  $('hint').style.opacity=state==='aim'&&end===1&&thrown&&thrown.me===0?1:0}
+let prev='aim';
+function menu(){if(NC.on)return NC.menu();if(['aim','cpu','roll','wait','wait2'].includes(state)){prev=state;state='paused'}Kit.sheet({title:'Curl',text:'CPU と交互に石を投げ合います。1 エンド 4 投ずつで 4 エンド。エンドの終わりに、ハウスの中心にいちばん近い石を持つ側が、相手のいちばん近い石より内側にある自分の石の数だけ得点します。',
+  body:Kit.list([['投げる','石から後ろへ引いて離す'],['曲げる','下のボタンで回転の向きを選ぶ'],['スイープ','投げたあと盤を押さえる。遠くへ、まっすぐ'],['ホッグライン','赤い線を越えずに止まった石は取り除く'],['勝ち数',(+Kit.store.get('arcade-curl-wins',0)||0)+' 勝']])+Kit.soundRow(),
+  primary:{label:'はじめる',on:start}})}
+function pause(){if(NC.on){if(!Kit.sheetOpen())NC.menu();return}if(!['aim','cpu','roll','wait','wait2'].includes(state))return;prev=state;state='paused';sweep=false;aim=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['エンド',end+' / '+ENDS],['あなた',scoreMe+''],['CPU',scoreCpu+'']])+Kit.soundRow(),
+  primary:{label:'再開',on:()=>{state=prev}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+$('ctls').addEventListener('click',e=>{const b=e.target.closest('.ctl');if(!b)return;spin=+b.dataset.s;for(const x of $('ctls').children)x.setAttribute('aria-pressed',x===b);Kit.tone(560,.04,'triangle',.05)});
+const board=$('board');const pos=e=>{const r=board.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+board.addEventListener('pointerdown',e=>{e.preventDefault();board.setPointerCapture&&board.setPointerCapture(e.pointerId);
+  if(state==='aim'){const [x,y]=pos(e);aim={x,y,drag:false,a:0,p:0}}else if(state==='roll'&&cur&&cur.team===(NC.on?NC.team():'me')){sweep=true}});
+board.addEventListener('pointermove',e=>{if(state!=='aim'||!aim)return;const [x,y]=pos(e),dx=aim.x-x,dy=aim.y-y;const d=Math.hypot(dx,dy);if(d>10&&dy<0){aim.drag=true;aim.a=Math.max(-.14,Math.min(.14,Math.atan2(dx,-dy)*.35));aim.p=Math.min(1,d/220)}});
+board.addEventListener('pointerup',()=>{sweep=false;if(state==='aim'&&aim&&aim.drag){const v=1.5+aim.p*1.6;if(NC.on)NC.throw(Math.sin(aim.a)*v,Math.cos(aim.a)*v,spin);else release('me',Math.sin(aim.a)*v,Math.cos(aim.a)*v,spin)}aim=null});
+board.addEventListener('pointercancel',()=>{sweep=false;aim=null});
+board.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==='Escape')pause();else if(e.key===' '&&state==='roll'){sweep=true}});addEventListener('keyup',e=>{if(e.key===' ')sweep=false});
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(!['paused','menu','over'].includes(state))step(dt);draw();hud();requestAnimationFrame(frame)}
+/* ---------- オンライン（別々の端末で対戦）：投げた人が石の速さと回転を送り、止まった位置を送る ---------- */
+const NC={info:null,on:false,sentR:false,wait:0,ti:-1,tm:null,
+  me(){return NC.info?NC.info.me:-1},team(){return NC.me()===0?'me':NC.me()===1?'cpu':''},
+  tn(t){if(!NC.on)return t==='me'?'あなた':'CPU';const i=t==='me'?0:1;if(i===NC.me())return'あなた';const s=NC.info&&NC.info.seats[i];return s&&s.n?s.n:(i?'2P':'1P')},
+  r4:v=>Math.round(v*1e4),
+  snap(){return{s:stones.map(s=>[NC.r4(s.x),NC.r4(s.y),s.team==='me'?0:1,s.delivered?1:0]),th:[thrown.me,thrown.cpu],sc:[scoreMe,scoreCpu],end,order,last:lastEnd}},
+  load(st){st=JSON.parse(JSON.stringify(st));stones=st.s.map(a=>({x:a[0]/1e4,y:a[1]/1e4,vx:0,vy:0,w:0,team:a[2]?'cpu':'me',moving:false,delivered:!!a[3]}));
+    thrown={me:st.th[0],cpu:st.th[1]};scoreMe=st.sc[0];scoreCpu=st.sc[1];end=st.end;order=st.order;lastEnd=st.last||'';const l=stones[stones.length-1];cur=l&&!l.delivered?l:(l||null);sweep=false;aim=null},
+  move(m){if(window.Net&&Net.on)Net.move(m)},
+  throw(vx,vy,w){if(state!=='aim')return;NC.move({t:'t',st:NC.snap(),vx,vy,w})},
+  rolled(){if(NC.ti<0)return;if(cur&&cur.team===NC.team()&&!NC.sentR){NC.sendR()}else if(!NC.sentR){state='netwait';NC.wait=0}},
+  sendR(){NC.sentR=true;NC.move({t:'r',st:NC.snap(),tm:NC.tm})},
+  waitTick(dt){NC.wait+=dt;if(NC.wait>4&&!NC.sentR&&Net.info&&Net.info.host){const i=cur&&cur.team==='me'?0:1,s=Net.info.seats[i];if(!s||!s.on)NC.sendR()}},
+  over(){state='over';const mine=NC.me()===1?scoreCpu:scoreMe,theirs=NC.me()===1?scoreMe:scoreCpu,host=Net.info&&Net.info.host;hud();
+    const title=NC.me()<0?(scoreMe===scoreCpu?'引き分け':NC.tn(scoreMe>scoreCpu?'me':'cpu')+' の勝ち'):mine>theirs?'勝ちました':mine===theirs?'引き分け':'負けました';
+    Kit.chord(mine>theirs?[523,659,784,1046]:[330,262],.16,'sine',.07);
+    Kit.sheet({title,text:NC.tn('me')+' '+scoreMe+' − '+scoreCpu+' '+NC.tn('cpu')+(host?'':'。次の対局はホストが始めます。'),body:Kit.list([['最後のエンド',lastEnd]]),
+      primary:host?{label:'もう一度',on:()=>Net.rematch()}:{label:'閉じる',on:()=>{}},secondary:{label:'部屋',on:()=>Net.open()}})},
+  menu(){Kit.sheet({title:'Curl（みんなで）',text:(NC.me()<0?'観戦しています。':'')+'1 エンド 4 投ずつで 4 エンド。部屋から抜けると、CPU 戦のメニューに戻ります。',primary:{label:'続ける',on:()=>{}},secondary:{label:'部屋',on:()=>Net.open()}})}};
+Net.init({game:ID,title:'Curl',min:2,max:2,mode:'turn',compact:true,
+  onStart(info){NC.info=info;NC.on=true;NC.ti=-1;NC.sentR=false;Kit.hideSheet();end=1;scoreMe=0;scoreCpu=0;order=info.g%2?'me':'cpu';lastEnd='';newEnd();hud();
+    Kit.toast(info.me<0?'観戦しています':state==='aim'?'あなたが先に投げます':NC.tn(whoNext())+' が先に投げます',2400)},
+  onMove(m,i){if(!m||!NC.on)return;
+    if(m.t==='t'){Kit.hideSheet();NC.load(m.st);NC.ti=i;NC.tm=m;NC.sentR=false;NC.wait=0;cur=stones[stones.length-1];release(cur.team,m.vx,m.vy,m.w);camY=0}
+    else if(m.t==='r'){NC.load(m.st);NC.ti=-1;NC.sentR=true;cur=null;state='wait';msgT=.6}},
+  onPeers(info){NC.info=info;hud()},
+  onLobby(){if(NC.on){state='over';hud()}},
+  onLeave(){if(!NC.on)return;NC.on=false;NC.info=null;setT('lMe','あなた');setT('lCpu','CPU');state='menu';stones=[];menu()}});
+stones=[];end=1;scoreMe=0;scoreCpu=0;thrown={me:0,cpu:0};
+requestAnimationFrame(frame);menu();
+window.__curl={start,net:NC,get raw(){return{state,stones,thrown,scoreMe,scoreCpu,end}},end(){if(state!=='over'){end=ENDS;scoreMe=scoreCpu+1;over()}},
+  auto(i){if(state==='aim'&&i%15===0)release('me',(Math.random()-.5)*.1,1.9+Math.random()*.5,spin);sweep=i%120<40},
+  get s(){return{state:['aim','cpu','roll','wait','wait2','done'].includes(state)?'play':state,end,scoreMe,scoreCpu,stones:stones.length,thrown:thrown&&thrown.me+thrown.cpu}}};
+}
+</script>
+</body>
+</html>

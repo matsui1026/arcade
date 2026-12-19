@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Slice</title>
+<meta name="claude:search" content="Slice はスマートフォン向けのフルーツ切りゲーム。下から放り上げられるスイカ、オレンジ、りんご、レモン、キウイ、桃を、指でなぞって切る。ひとなぞりで 3 個以上切るとコンボのボーナス。爆弾を切ると終わり。ざくろは何度も切れる。3 個落とすと終わるクラシックと、60 秒で点を競うタイムアタックの 2 つのモード。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: シュッと切れる気持ちよさ。果汁が散る。
+IDEA: 投げ上げられた頂点の、ゆっくりになった瞬間をまとめてなぞる。
+PICTURE: 木のまな板のような背景に、色とりどりの果物と白い刃の軌跡。
+COLOUR and TYPE: apple.css のシステムカラー。果物だけが鮮やか。
+LAYOUT: 戻る → 大見出し → 成績行（点/コンボ/ベスト）→ 画面。
+*/
+
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">フルーツ切り</div><h1>Slice</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sSc">0</b><span>点</span></div><div class="stat"><b id="sCb">0</b><span>最大コンボ</span></div><div class="stat"><b id="sBest">0</b><span>ベスト</span></div></div>
+  <div class="board" id="board" aria-label="果物が飛んでくる画面。指でなぞって切る">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint">指でなぞって果物を切ります。爆弾は切らないで</div>
+  </div>
+  
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='slice';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const last$={};const setT=(id,v)=>{v=String(v);if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+const rr=(x,y,w,h,r)=>{ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h)};
+const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
+let queue=[],dieT=0,state='menu',mode=Kit.store.get('arcade-slice-mode','c'),score=0,miss=0,tleft=60,items=[],halves=[],fx=[],stains=[],trail=[],wave=0,el=0,maxCb=0,popups=[],flash=0,stroke=null,bestAt=0,slow=0,cuts=0,bombHit=0;
+const FR=[{n:'スイカ',o:'#2f9e44',i:'#ff4d5e',s:1.35,p:1},{n:'オレンジ',o:'#ff9500',i:'#ffc46b',s:1,p:1},{n:'りんご',o:'#e0262f',i:'#fff1d0',s:.95,p:1},{n:'レモン',o:'#ffd60a',i:'#fff6b0',s:.9,p:1},{n:'キウイ',o:'#8a6a3d',i:'#8fd14f',s:.85,p:1},{n:'桃',o:'#ff8fa3',i:'#ffc06b',s:1,p:1}];
+const G=()=>view.h*1.25,R0=()=>Math.min(view.w,view.h)*.07;
+const bkey=()=>mode==='t'?ID+'-t':ID;
+function start(){Kit.hideSheet();queue=[];dieT=0;score=0;miss=0;tleft=60;items=[];halves=[];fx=[];stains=[];trail=[];wave=1.2;el=0;maxCb=0;popups=[];flash=0;slow=0;cuts=0;bombHit=0;bestAt=Kit.best(bkey());state='play';hud()}
+function launch(kind){const w=view.w,h=view.h;const x=rnd(w*.15,w*.85),peak=rnd(h*.45,h*.85),vy=-Math.sqrt(2*G()*peak),tt=-vy/G()*2;const tx=rnd(w*.25,w*.75);
+  const f=kind==='bomb'?{bomb:1,s:1}:kind==='pom'?{pom:1,s:1.25,o:'#b3122e',i:'#ff5a7a'}:FR[Math.floor(Math.random()*FR.length)];
+  items.push({x,y:h+R0(),vx:(tx-x)/tt,vy,r:R0()*f.s,a:rnd(0,6),va:rnd(-3,3),f,up:1,hits:0,life:0});Kit.tone(220,.05,'sine',.03)}
+function spawn(){const d=Math.min(1,el/90);const n=1+Math.floor(Math.random()*(2+d*3));const pb=mode==='t'?.12+d*.1:.06+d*.16;
+  let d0=0;for(let i=0;i<n;i++){const r=Math.random();queue.push({t:d0,k:r<pb?'bomb':r<pb+.03&&el>15?'pom':'fruit'});d0+=rnd(.09,.26)}wave=rnd(1.1,2.1)-d*.5}
+function cutSeg(x1,y1,x2,y2){const dx=x2-x1,dy=y2-y1,L2=dx*dx+dy*dy;if(L2<16)return;
+  for(const it of items){if(it.dead)continue;let t=((it.x-x1)*dx+(it.y-y1)*dy)/L2;t=clamp(t,0,1);const px=x1+dx*t-it.x,py=y1+dy*t-it.y;if(px*px+py*py>it.r*it.r)continue;
+    if(it.f.bomb){it.dead=1;boom(it);return}
+    if(it.f.pom){if(it.lastCut&&el-it.lastCut<.06)continue;it.lastCut=el;it.hits++;score++;cuts++;slow=.5;juice(it,6);Kit.tone(500+it.hits*60,.05,'triangle',.05);popups.push({x:it.x,y:it.y-it.r,t:0,txt:'+1'});if(it.hits>=10){it.dead=1;split(it,Math.atan2(dy,dx));popups.push({x:it.x,y:it.y,t:0,txt:'+5'});score+=5}continue}
+    it.dead=1;split(it,Math.atan2(dy,dx));score++;cuts++;stroke&&stroke.n++;
+    const n=stroke?stroke.n:1;Kit.tone(700+n*80,.06,'triangle',.06);Kit.buzz(6)}}
+function split(it,a){const p=a+Math.PI/2,s=120;for(const k of [1,-1])halves.push({x:it.x+Math.cos(p)*k*4,y:it.y+Math.sin(p)*k*4,vx:it.vx*.6+Math.cos(p)*k*s,vy:Math.min(it.vy,0)*.3+Math.sin(p)*k*s-80,a,va:k*rnd(2,5),r:it.r,f:it.f,k,t:0});juice(it,14);
+  stains.push({x:it.x,y:it.y,r:it.r*rnd(1.2,1.8),c:it.f.i,t:0,a:rnd(0,6)})}
+function juice(it,n){for(let i=0;i<n;i++){const a=rnd(0,6.28),s=rnd(80,380);fx.push({x:it.x,y:it.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-100,t:0,c:it.f.i,r:rnd(2,5)})}}
+function boom(it){flash=1;Kit.tone(90,.6,'sawtooth',.09);Kit.buzz([60,40,120]);for(let i=0;i<30;i++){const a=rnd(0,6.28),s=rnd(100,600);fx.push({x:it.x,y:it.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,t:0,c:i%2?'#ffd60a':'#ff453a',r:rnd(2,6)})}
+  if(mode==='t'){score=Math.max(0,score-10);bombHit++;popups.push({x:it.x,y:it.y,t:0,txt:'−10',bad:1})}else{bombHit++;dieT=.6}}
+function endStroke(){if(stroke&&stroke.n>=3){const b=stroke.n;score+=b;maxCb=Math.max(maxCb,stroke.n);popups.push({x:stroke.x,y:stroke.y,t:0,txt:stroke.n+' コンボ +'+b,big:1});Kit.chord([784,988,1175,1568].slice(0,Math.min(4,stroke.n-1)),.08,'triangle',.06)}else if(stroke)maxCb=Math.max(maxCb,stroke.n);stroke=null}
+function step(dt){const real=dt;if(dieT>0){dieT-=real;for(const f of fx){f.x+=f.vx*real;f.y+=f.vy*real;f.t+=real*.5}if(flash>0)flash-=real;if(dieT<=0)over();return}
+  for(const q of queue)q.t-=dt;for(const q of queue.filter(q=>q.t<=0))launch(q.k);queue=queue.filter(q=>q.t>0);if(slow>0){slow-=real;dt*=.35}el+=dt;if(mode==='t'){tleft-=real;if(tleft<=0){tleft=0;over();return}}
+  wave-=dt;if(wave<=0)spawn();
+  if(stroke&&el-stroke.last>.25)endStroke();
+  for(const it of items){it.vy+=G()*dt;it.x+=it.vx*dt;it.y+=it.vy*dt;it.a+=it.va*dt;if(it.vy>0)it.up=0;
+    if(it.pomStop){}if(it.y>view.h+it.r*2&&!it.up&&!it.dead){it.dead=2;if(!it.f.bomb&&mode==='c'){miss++;Kit.tone(160,.2,'sine',.06);Kit.buzz(20);popups.push({x:clamp(it.x,30,view.w-30),y:view.h-30,t:0,txt:'×',bad:1});if(miss>=3){over();return}}}}
+  items=items.filter(i=>!i.dead);
+  for(const hf of halves){hf.vy+=G()*dt;hf.x+=hf.vx*dt;hf.y+=hf.vy*dt;hf.a+=hf.va*dt;hf.t+=dt}halves=halves.filter(h=>h.y<view.h+80);
+  for(const f of fx){f.vy+=G()*.5*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.t+=dt}fx=fx.filter(f=>f.t<.9);
+  for(const s of stains)s.t+=real;stains=stains.filter(s=>s.t<2.5);for(const p of popups)p.t+=real;popups=popups.filter(p=>p.t<1);if(flash>0)flash-=real*2;
+  const now=performance.now();trail=trail.filter(p=>now-p.t<140)}
+function over(){if(state==='over')return;endStroke();state='over';const k=bkey();Kit.best(k,score);const isNew=score>bestAt;hud();Kit.chord(isNew?[523,659,784,1046]:[392,330,262],.14,'sine',.07);
+  Kit.sheet({title:isNew&&score?'新記録':bombHit&&mode==='c'?'爆弾を切りました':mode==='t'?'タイムアップ':'3 個落としました',text:(mode==='t'?'タイムアタック':'クラシック')+'で '+score+' 点',body:Kit.list([['点',score+' 点',isNew&&score>0],['ベスト',Kit.best(k)+' 点'],['切った果物',cuts+' 個'],['最大コンボ',maxCb+' 個']]),primary:{label:'もう一度',on:start},secondary:{label:'モードを変える',on:menu}})}
+function fruit(x,y,r,a,f){ctx.save();ctx.translate(x,y);ctx.rotate(a);
+  if(f.bomb){ctx.fillStyle='#1c1c1e';ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();ctx.fillStyle='rgba(255,255,255,.25)';ctx.beginPath();ctx.arc(-r*.35,-r*.35,r*.25,0,7);ctx.fill();
+    ctx.strokeStyle='#8e8e93';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,-r);ctx.quadraticCurveTo(r*.3,-r*1.35,r*.5,-r*1.3);ctx.stroke();ctx.fillStyle=Math.random()<.5?'#ff9f0a':'#ffd60a';ctx.beginPath();ctx.arc(r*.52,-r*1.3,4+Math.random()*3,0,7);ctx.fill();
+    ctx.strokeStyle='#ff453a';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(-r*.35,-r*.1);ctx.lineTo(r*.35,r*.3);ctx.moveTo(r*.35,-r*.1);ctx.lineTo(-r*.35,r*.3);ctx.stroke();ctx.restore();return}
+  ctx.fillStyle=f.o;ctx.beginPath();if(f.n==='レモン')ctx.ellipse(0,0,r*1.12,r*.88,0,0,7);else ctx.arc(0,0,r,0,7);ctx.fill();
+  if(f.n==='スイカ'){ctx.strokeStyle='#1b6b2d';ctx.lineWidth=r*.14;for(let i=-2;i<=2;i++){ctx.beginPath();ctx.ellipse(i*r*.38,0,r*.12,r*.95,0,0,7);ctx.stroke()}}
+  if(f.n==='オレンジ'){ctx.fillStyle='rgba(0,0,0,.12)';for(let i=0;i<9;i++)ctx.fillRect(Math.cos(i*2.4)*r*.6,Math.sin(i*2.4)*r*.6,2,2)}
+  if(f.n==='りんご'||f.n==='桃'){ctx.fillStyle='#34c759';ctx.beginPath();ctx.ellipse(r*.25,-r*.95,r*.3,r*.13,-.5,0,7);ctx.fill()}
+  if(f.n==='キウイ'){ctx.fillStyle='rgba(255,255,255,.12)';for(let i=0;i<14;i++)ctx.fillRect(Math.cos(i*1.7)*r*.7,Math.sin(i*2.3)*r*.7,1.5,1.5)}
+  if(f.pom){ctx.fillStyle='#7a0a1e';ctx.beginPath();ctx.moveTo(-r*.25,-r*.9);ctx.lineTo(0,-r*1.25);ctx.lineTo(r*.25,-r*.9);ctx.fill()}
+  ctx.fillStyle='rgba(255,255,255,.28)';ctx.beginPath();ctx.ellipse(-r*.35,-r*.4,r*.28,r*.16,-.6,0,7);ctx.fill();ctx.restore()}
+function half(hf){ctx.save();ctx.translate(hf.x,hf.y);ctx.rotate(hf.a);ctx.globalAlpha=Math.max(0,1-hf.t/1.6);const r=hf.r;
+  ctx.beginPath();ctx.arc(0,0,r,hf.k>0?0:Math.PI,hf.k>0?Math.PI:Math.PI*2);ctx.closePath();ctx.fillStyle=hf.f.o;ctx.fill();
+  ctx.beginPath();ctx.arc(0,0,r*.84,hf.k>0?0:Math.PI,hf.k>0?Math.PI:Math.PI*2);ctx.closePath();ctx.fillStyle=hf.f.i;ctx.fill();
+  if(hf.f.n==='スイカ'||hf.f.n==='キウイ'){ctx.fillStyle='#1c1c1e';for(let i=0;i<5;i++){const a=(hf.k>0?0:Math.PI)+.4+i*.55;ctx.beginPath();ctx.ellipse(Math.cos(a)*r*.5,Math.sin(a)*r*.5,2.4,1.4,a,0,7);ctx.fill()}}
+  if(hf.f.n==='桃'){ctx.fillStyle='#8a4b2a';ctx.beginPath();ctx.arc(0,hf.k*r*.15,r*.28,hf.k>0?0:Math.PI,hf.k>0?Math.PI:Math.PI*2);ctx.fill()}
+  ctx.restore();ctx.globalAlpha=1}
+function draw(){const w=view.w,h=view.h;const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#3b2a20');bg.addColorStop(1,'#20160f');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+  ctx.strokeStyle='rgba(255,255,255,.04)';ctx.lineWidth=2;for(let y=20;y<h;y+=34){ctx.beginPath();ctx.moveTo(0,y);ctx.bezierCurveTo(w*.3,y+6,w*.6,y-6,w,y+3);ctx.stroke()}
+  for(const s of stains){ctx.globalAlpha=.35*Math.max(0,1-s.t/2.5);ctx.fillStyle=s.c;ctx.beginPath();for(let i=0;i<10;i++){const a=s.a+i*.628,rr2=s.r*(i%2?.6:1);ctx.lineTo(s.x+Math.cos(a)*rr2,s.y+Math.sin(a)*rr2)}ctx.fill()}ctx.globalAlpha=1;
+  for(const hf of halves)half(hf);
+  for(const it of items){fruit(it.x,it.y,it.r,it.a,it.f);if(it.f.pom&&it.hits){ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(it.x,it.y,it.r+8,-1.57,-1.57+it.hits/10*6.283);ctx.stroke()}}
+  for(const f of fx){ctx.globalAlpha=Math.max(0,1-f.t/.9);ctx.fillStyle=f.c;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,7);ctx.fill()}ctx.globalAlpha=1;
+  if(trail.length>1){const now=performance.now();for(let i=1;i<trail.length;i++){const a=trail[i-1],b=trail[i];const k=1-(now-b.t)/140;ctx.strokeStyle='rgba(255,255,255,'+(.9*k)+')';ctx.lineWidth=2+7*k;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}}
+  ctx.textAlign='center';for(const p of popups){ctx.globalAlpha=1-p.t;ctx.fillStyle=p.bad?'#ff453a':'#ffd60a';ctx.font=(p.big?'800 22px ':'700 17px ')+'-apple-system,system-ui';ctx.fillText(p.txt,p.x,p.y-p.t*40)}ctx.globalAlpha=1;
+  if(mode==='c'){for(let i=0;i<3;i++){ctx.fillStyle=i<miss?'#ff453a':'rgba(255,255,255,.25)';ctx.font='800 20px -apple-system,system-ui';ctx.fillText('×',w-62+i*22,h-18)}}
+  if(slow>0){ctx.fillStyle='rgba(100,210,255,'+(slow*.25)+')';ctx.fillRect(0,0,w,h)}
+  if(flash>0){ctx.fillStyle='rgba(255,255,255,'+Math.min(1,flash)+')';ctx.fillRect(0,0,w,h)}}
+function hud(){setT('sSc',String(score));setT('sCb',String(maxCb));setT('sBest',String(Math.max(Kit.best(bkey()),score)));setT('chipL',mode==='t'?'タイムアタック':'クラシック');setT('chipR',mode==='t'?'残り '+Math.ceil(tleft)+' 秒':'ミス '+miss+' / 3');$('hint').style.opacity=state==='play'&&el<4?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Slice',text:'飛んでくる果物を、指でなぞって切りましょう。',
+  body:Kit.seg('mode',[['c','クラシック'],['t','タイムアタック 60 秒']],mode,v=>{mode=v;Kit.store.set('arcade-slice-mode',v);hud()})+Kit.list([['切る','指で画面をなぞる'],['コンボ','ひとなぞりで 3 個以上切ると、個数ぶんのボーナス'],['爆弾','クラシックは切ると終わり、タイムアタックは −10 点'],['ざくろ','何度も切れる。10 回で +5'],['クラシック','果物を 3 個落とすと終わり'],['ベスト','クラシック '+Kit.best(ID)+' 点 / タイム '+Kit.best(ID+'-t')+' 点']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';trail=[];stroke=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['点',score+' 点']])+Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+const board=$('board');let lp=null;
+function pt(e){const r=board.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+board.addEventListener('pointerdown',e=>{e.preventDefault();board.setPointerCapture&&board.setPointerCapture(e.pointerId);lp=pt(e);trail=[{...lp,t:performance.now()}];endStroke();stroke={n:0,x:lp.x,y:lp.y,last:el}});
+board.addEventListener('pointermove',e=>{if(!lp||state!=='play')return;const p=pt(e);cutSeg(lp.x,lp.y,p.x,p.y);if(stroke){stroke.x=p.x;stroke.y=p.y;if(Math.hypot(p.x-lp.x,p.y-lp.y)>3)stroke.last=el}lp=p;trail.push({...p,t:performance.now()});if(trail.length>24)trail.shift()});
+const up=()=>{lp=null;endStroke()};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
+const T={start,end(){if(state!=='over')over()},tick(n=1){for(let i=0;i<n;i++)if(state==='play')step(1/60);if(view.w)draw();hud()},
+  auto(f){if(state!=='play')return;for(const it of items){if(!it.f.bomb&&!it.up&&it.y<view.h*.8){cutSeg(it.x-30,it.y-30,it.x+30,it.y+30);break}}},get s(){return{state,score,miss,mode,maxCb}}};
+
+let lastT=performance.now();
+function frame(now){const dt=Math.min(.033,(now-lastT)/1000||0);lastT=now;if(state==='play')step(dt);if(view.w&&view.h)draw();hud();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);menu();
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+addEventListener('keydown',e=>{if((e.key==='p'||e.key==='Escape')&&!Kit.sheetOpen())pause()});
+window.__slice=T;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Lane</title>
+<meta name="claude:search" content="Lane はスマートフォン向けの縦スクロール・ハイウェイゲーム。4 車線の高速道路を上へ走り、左右スワイプやボタンで車線を変えて、乗用車・トラック・バス・ウインカーを出して割り込む車・工事区間をすり抜ける。すれすれの追い越しでニアミスボーナスとニトロが貯まり、満タンで無敵のニトロが発動して車を弾き飛ばす。対向車線モード、コインで車種とボディカラーを解放するガレージ、昼から夕方・夜へ移る時間帯の演出がある。iOS 純正アプリ風の上品なデザインでダークモードにも対応したエンドレス・ドライブ。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 夜の高速を流す爽快さ。短い言葉と軽い効果音で、すれすれの気持ちよさを伝える。
+IDEA: 車線を 1 本ずつ滑らかに移り、車列の隙間を縫って走り続ける。ニアミスでニトロを貯め、無敵の加速で車列を突き抜ける。
+PICTURE: 上から見た 4 車線の道路。陰影のある車体、流れる白線、街路灯と木。夕方は暖色に、夜はヘッドライトの光錐とテールランプが灯る。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。自車は選んだシステムカラー、ニトロは cyan、ニアミスは orange、コインは yellow。
+LAYOUT: 戻る → 大見出し → 成績行（距離／速度／コイン）→ 道路カード（スコア・時間帯のチップ、ニトロゲージ）→ 左へ・ブレーキ・右へのボタン
+*/
+.board{cursor:pointer}
+.chip{background:var(--glass);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.ctl{white-space:nowrap;gap:6px;user-select:none;-webkit-user-select:none;touch-action:none}
+.ctl.on{background:var(--fill)}.ctl.on svg{color:var(--red)}
+@media(max-width:380px){.ctl{font-size:14px;gap:4px}.ctl svg{width:20px;height:20px}}
+.lg{width:40px;height:30px;flex:none}
+.row .tx{flex:1}
+.gr{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:58px}
+.gr .thumb{width:58px;height:29px;flex:none}
+.gr b.dim{color:var(--ink2);font-weight:500}
+.swatches{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;background:var(--card);border-radius:12px;padding:12px 6px 10px;margin-bottom:16px}
+.pt{border:0;background:none;color:var(--ink2);font:500 11px/1.2 var(--font);display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;padding:0;min-height:44px}
+.pt i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)}
+.pt i svg{width:14px;height:14px;fill:#fff}
+.pt.sel i{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--blue)}
+.pt.sel{color:var(--ink);font-weight:600}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ハイウェイ・ラッシュ</div><h1>Lane</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sDist">0</b><span>距離 m</span></div>
+    <div class="stat"><b id="sSpd">0</b><span>速度 km/h</span></div>
+    <div class="stat"><b id="sCoin">0</b><span>コイン</span></div>
+  </div>
+  <div class="board" id="board" aria-label="道路。左右スワイプかタップで車線変更、長押しでブレーキ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">スコア 0</div><div class="chip" id="chipR">昼</div></div>
+    <div class="hint" id="hint">左右スワイプで車線変更・長押しでブレーキ</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="bL" aria-label="左の車線へ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg>左へ</button>
+    <button class="ctl" id="bB" aria-label="ブレーキ（押している間）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><path d="M12 8.5v4"/><circle cx="12" cy="15.6" r=".6" fill="currentColor"/><path d="M4.2 6.5a10 10 0 0 0 0 11M19.8 6.5a10 10 0 0 1 0 11"/></svg>ブレーキ</button>
+    <button class="ctl" id="bR" aria-label="右の車線へ">右へ<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 5 7 7-7 7"/></svg></button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='lane',$=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c;dark=isDark()});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const view=Kit.canvas($('cv')),ctx=view.ctx;
+const isDark=()=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(C.card||'');return m?(+m[1]+ +m[2]+ +m[3])<300:false};
+let dark=isDark();
+const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t);
+const rgb=s=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(s||'');return m?[+m[1],+m[2],+m[3]]:[128,128,128]};
+const rgba=(c,a)=>{const v=typeof c==='string'?rgb(c):c;return 'rgba('+(v[0]|0)+','+(v[1]|0)+','+(v[2]|0)+','+a+')'};
+const mix=(a,b,t)=>{const x=rgb(a),y=rgb(b);return 'rgb('+[0,1,2].map(i=>Math.round(x[i]+(y[i]-x[i])*t)).join(',')+')'};
+const BLACK='rgb(0,0,0)',WHITE='rgb(255,255,255)';
+
+/* ---- 定数（ワールド単位：車線幅 100、1m = 18 単位。交通は流速 VF で一斉に流れる） ---- */
+const ROW=300,LW=100,NL=4,M=18,VF=300,VO=260,STEP=1/120,NEAR=32,TIGHT=14,NEARV=600;
+const CARS=[{id:'sedan',n:'セダン',cost:0,d:'バランスのよい標準車',w:70,l:150,lc:.2,top:1,ni:3},
+  {id:'coupe',n:'クーペ',cost:120,d:'車線変更が少し速い',w:68,l:140,lc:.17,top:1,ni:3},
+  {id:'wagon',n:'ワゴン',cost:300,d:'ニトロが少し長く続く',w:72,l:156,lc:.21,top:1,ni:3.6},
+  {id:'gt',n:'GT',cost:600,d:'最高速度が少し高い',w:74,l:148,lc:.18,top:1.05,ni:3.2}];
+const PAINTS=[['blue','ブルー',0],['red','レッド',0],['green','グリーン',40],['orange','オレンジ',60],['purple','パープル',90],['teal','ティール',120]];
+const TRAFFIC=['red','orange','yellow','green','teal','indigo','purple','pink','grey','white','white','grey'];
+const KINDS={car:{w:70,l:150},truck:{w:82,l:440},bus:{w:82,l:420}};
+const S={get:(k,d)=>Kit.store.get('arcade-lane-'+k,d),set:(k,v)=>Kit.store.set('arcade-lane-'+k,v)};
+let mode=S.get('mode','normal');if(mode!=='normal'&&mode!=='on')mode='normal';
+let wallet=+S.get('coins',0)||0,owned=S.get('owned','sedan').split(','),paints=S.get('paints','blue,red').split(',');
+let carId=S.get('car','sedan'),paint=S.get('paint','blue');
+if(!owned.includes(carId))carId='sedan';if(!paints.includes(paint))paint='blue';
+const CAR=()=>CARS.find(c=>c.id===carId)||CARS[0];
+
+/* ---- 生成：1 行 = ROW 単位。抜け道 path を先に決め、各行で path[i] と path[i+1] を必ず空ける ----
+   これで「行 i で path[i]→path[i+1] へ移れる」ことが保証される。長い車は 2 行を使うので path[i+2] も避ける。 */
+function makeGen(seed,md){
+  const R=Kit.rng(seed),same=md==='on'?[2,3]:[0,1,2,3],start=md==='on'?2:1;
+  const path=[start,start,start],rows=new Map();let next=0,zone=null;
+  const row=i=>{let r=rows.get(i);if(!r){r={i,occ:[0,0,0,0],items:[],coins:null,sign:null,zone:null};rows.set(i,r)}return r};
+  const ok=(i,l)=>same.includes(l)&&!(zone&&i>=zone.from&&i<zone.to&&l===zone.lane);
+  function pathTo(n){while(path.length<=n){const k=path.length,p=path[k-1],c=[p-1,p,p+1].filter(l=>ok(k,l)&&ok(k-1,l)),o=c.filter(l=>l!==p);
+    path.push(c.includes(p)&&(R()>.3||!o.length)?p:o[R()*o.length|0])}}
+  function gen(){const i=next++;pathTo(i+3);const r=row(i),prog=1-Math.exp(-i/240);
+    /* 工事区間：4 行先から 1 車線を閉じる。看板はこの行に立つ */
+    if(i>18&&(!zone||i>zone.to+8)&&R()<.03+.03*prog){const L=md==='on'?same[R()*2|0]:(R()<.5?0:3);
+      zone={lane:L,from:i+4,to:i+7+(R()*4|0)};r.sign=zone;row(zone.from).zone=zone;for(let k=zone.from;k<zone.to;k++)row(k).occ[L]=2}
+    if(i>=4){const forced=[path[i],path[i+1]],d=.14+.42*prog,ls=same.slice();
+      for(let a=ls.length-1;a>0;a--){const b=R()*(a+1)|0;[ls[a],ls[b]]=[ls[b],ls[a]]}
+      for(const l of ls){if(r.occ[l]||forced.includes(l)||R()>=d)continue;const t=R(),n1=row(i+1);
+        if(i>10&&t<.08+.18*prog&&!n1.occ[l]&&l!==path[i+2]){r.occ[l]=n1.occ[l]=1;r.items.push({k:R()<.55?'truck':'bus',lane:l})}
+        else if(i>14&&t>.84-.14*prog){const b=l+(R()<.5?-1:1);
+          if(same.includes(b)&&!r.occ[b]&&!forced.includes(b)){r.occ[l]=r.occ[b]=1;r.items.push({k:'car',lane:l,to:b})}else{r.occ[l]=1;r.items.push({k:'car',lane:l})}}
+        else{r.occ[l]=1;r.items.push({k:'car',lane:l})}}}
+    if(i>=2&&R()<.3)r.coins=path[i];
+    for(const k of rows.keys())if(k<i-24)rows.delete(k);
+    return r}
+  return{gen,row:i=>rows.get(i),same,start,path}}
+
+/* ---- 状態 ---- */
+let state='demo';            /* demo | play | paused | crash | over */
+let gen,cars=[],coins=[],zones=[],signs=[],parts=[],pops=[],rowsDone=0,onT=[0,0];
+let fp,D,v,lane,lc,px,prot,pvr,pvx,braking=false,keyBrake=false,btnBrake=false,boardBrake=false,auto=false,noGen=false;
+let nitro,gauge,inv,score,bonus,distSc,nearN,combo,comboT,coinN,maxV,t,crashT,shake,flash,sinceSteer,engT=0,sc=1,todL='昼',paid=false,newBest=false;
+const lx=l=>l*LW+50;
+function reset(seed){gen=makeGen(seed==null?(Date.now()^(Math.random()*1e9))>>>0:seed,mode);
+  cars=[];coins=[];zones=[];signs=[];parts=[];pops=[];rowsDone=0;onT=[1.2,2.2];
+  lane=gen.start;px=lx(lane);lc=null;prot=0;pvr=0;pvx=0;fp=0;D=0;v=520;nitro=0;gauge=0;inv=0;score=0;bonus=0;distSc=0;nearN=0;combo=0;comboT=0;coinN=0;maxV=v;t=0;crashT=0;shake=0;flash=0;sinceSteer=0;paid=false;
+  spawnRows()}
+const ahead=()=>Math.max(1500,(view.h||600)*.8/(sc||.5))+ROW*2;
+function spawnRows(){if(noGen)return;while(rowsDone*ROW<fp+ahead()){const r=gen.gen();rowsDone++;
+  for(const it of r.items){const K=KINDS[it.k];cars.push({f:r.i*ROW+(it.k==='car'?Math.random()*16:4),lane:it.lane,x:lx(it.lane),w:K.w,l:K.l,k:it.k,dir:1,
+    col:TRAFFIC[Math.random()*TRAFFIC.length|0],shape:['sedan','coupe','wagon','sedan'][Math.random()*4|0],to:it.to==null?null:it.to,ch:0,blink:false,rot:0})}
+  if(r.coins!=null)for(let j=0;j<3;j++)coins.push({f:r.i*ROW+45+j*95,x:lx(r.coins)});
+  if(r.zone)zones.push({lane:r.zone.lane,f0:r.zone.from*ROW,f1:(r.zone.to-1)*ROW+150,hitT:0});
+  if(r.sign)signs.push({f:r.i*ROW+80,lane:r.sign.lane})}}
+function oncoming(dt){if(mode!=='on'||fp<4*ROW)return;const prog=Math.min(1,D/M/3000);
+  for(const l of[0,1]){onT[l]-=dt;if(onT[l]>0)continue;const f=fp+ahead()+200,tr=Math.random()<.2,K=KINDS[tr?'truck':'car'];
+    if(!cars.some(c=>c.lane===l&&Math.abs(c.f-f)<700))cars.push({f,lane:l,x:lx(l),w:K.w,l:K.l,k:tr?'truck':'car',dir:-1,col:TRAFFIC[Math.random()*TRAFFIC.length|0],shape:'sedan',to:null,ch:1,blink:false,rot:0});
+    onT[l]=(1.3+Math.random()*1.9)*(1-.35*prog)}}
+
+/* ---- 操作 ---- */
+function steer(d){if(state!=='play'&&state!=='demo')return;const nl=clamp(lane+d,0,NL-1);sinceSteer=0;
+  if(nl===lane){if(state==='play'){Kit.tone(180,.06,'triangle',.05);pops.push({f:fp+CAR().l+40,x:px,txt:'これ以上は路肩',c:'grey',life:.7})}return}
+  lane=nl;lc={a:px,b:lx(nl),t:0};if(state==='play')Kit.tone(420+nl*40,.05,'triangle',.04)}
+
+/* ---- 自動運転：占有グリッドを先読みして抜け道を探し、実際の車の位置で安全を確かめてから車線を変える ---- */
+function laneClear(l){const P=CAR(),rel=v-VF,f0=fp-30,f1=fp+P.l+rel*(P.lc+.08)+30,x=lx(l);
+  for(const c of cars){if(c.knock||Math.abs(c.x-x)>(c.w+P.w)/2+4)continue;const g1=c.dir<0?f1+(v+VO)*(P.lc+.15):f1;if(c.f<g1&&c.f+c.l>f0)return false}
+  for(const z of zones)if(z.lane===l&&z.f0<f1&&z.f1>f0)return false;return true}
+function aheadGap(l){const P=CAR(),x=lx(l);let g=1e9;for(const c of cars){if(c.knock||Math.abs(c.x-x)>(c.w+P.w)/2)continue;if(c.f+c.l>fp)g=Math.min(g,c.f-(fp+P.l))}
+  for(const z of zones)if(z.lane===l&&z.f1>fp)g=Math.min(g,z.f0-(fp+P.l));return g}
+function aiDrive(){const P=CAR(),r0=Math.floor((fp+P.l)/ROW),N=8;
+  const free=(i,l)=>gen.same.includes(l)&&!(gen.row(i)||{occ:[0,0,0,0]}).occ[l],good=[];
+  for(let k=N;k>=0;k--){good[k]=[];for(let l=0;l<NL;l++)good[k][l]=free(r0+k,l)&&(k===N||[l-1,l,l+1].some(m=>m>=0&&m<NL&&good[k+1][m]&&(m===l||free(r0+k,m))))}
+  let want=lane;
+  if(!good[0][lane]){const c=[lane-1,lane+1].filter(m=>m>=0&&m<NL&&good[0][m]);if(c.length)want=c[0]}
+  else if(!good[1][lane]){const c=[lane-1,lane+1].filter(m=>m>=0&&m<NL&&good[1][m]&&free(r0,m));if(c.length)want=c[0]}
+  let brk=false;
+  if(!lc&&want!==lane){if(laneClear(want))steer(want-lane);else brk=true}
+  if(aheadGap(lane)<(v-VF)*.7+60)brk=true;
+  braking=brk||(state==='play'&&(keyBrake||btnBrake||boardBrake))}
+
+/* ---- 1 ステップ（固定時間） ---- */
+function pop(f,x,txt,c){pops.push({f,x,txt,c,life:1})}
+function burst(f,x,n,cols,sp,kind){if(reduce)n=Math.ceil(n/3);const wy=D+(f-fp);
+  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=sp*(.25+Math.random());
+    parts.push({x,y:wy,vx:Math.cos(a)*s,vy:Math.sin(a)*s+(kind==='debris'?v*.5:0),life:1,c:cols[i%cols.length],sz:kind==='debris'?6+Math.random()*10:2+Math.random()*3,rot:Math.random()*6,vr:(Math.random()-.5)*14,k:kind||'dot'})}}
+function step(dt){
+  const P=CAR(),play=state==='play'||state==='demo';
+  if(play){t+=dt;sinceSteer+=dt;
+    if(state==='demo'||auto)aiDrive();else braking=keyBrake||btnBrake||boardBrake;
+    const vb=(520+Math.min(520,D/M*.17))*P.top,tv=nitro>0?vb*1.32+80:braking?Math.max(VF+140,vb*.55):vb;
+    v+=clamp(tv-v,-(braking?700:400)*dt,(nitro>0?700:240)*dt);if(state==='play')maxV=Math.max(maxV,v);
+    fp+=(v-VF)*dt;D+=v*dt;
+    if(lc){lc.t=Math.min(1,lc.t+dt/P.lc);px=lerp(lc.a,lc.b,ease(lc.t));if(lc.t>=1)lc=null}
+    if(nitro>0){nitro-=dt;if(nitro<=0){nitro=0;inv=.9}}else if(inv>0)inv-=dt;
+    if(comboT>0&&(comboT-=dt)<=0)combo=0;
+    const onL=mode==='on'&&px<200,mult=onL?2:1;
+    if(state==='play'){distSc+=v*dt/M*mult;score=Math.floor(distSc)+bonus}
+  }else if(state==='crash'){crashT+=dt;v=Math.max(0,v-1300*dt);fp+=(v-VF)*dt;D+=v*dt;px+=pvx*dt;pvx*=1-2.2*dt;prot+=pvr*dt;pvr*=1-1.6*dt;
+    if(!reduce&&Math.random()<.5)burst(fp+P.l*.3,px,1,['grey'],40,'smoke')}
+  if(play||state==='crash'){spawnRows();if(play)oncoming(dt);
+    for(const c of cars){
+      if(c.knock){c.x+=c.vx*dt;c.f+=c.vf*dt;c.vx*=1-1.2*dt;c.vf*=1-1.5*dt;c.rot+=c.vr*dt;c.life-=dt;continue}
+      if(c.dir<0)c.f-=(VF+VO)*dt;
+      else if(c.to!=null&&c.ch<1){const dist=c.f-(fp+P.l);c.blink=dist<1100;
+        if(c.ch>0||dist<360+(v-VF)*.45){c.ch=Math.min(1,c.ch+dt/.8);c.x=lerp(lx(c.lane),lx(c.to),ease(c.ch));c.rot=Math.sin(c.ch*Math.PI)*.12*Math.sign(c.to-c.lane);if(c.ch>=1)c.blink=false}}}
+    cars=cars.filter(c=>c.f+c.l>fp-700&&c.f<fp+ahead()+1200&&(!c.knock||c.life>0));
+    coins=coins.filter(c=>!c.got&&c.f>fp-400);zones=zones.filter(z=>z.f1>fp-600);signs=signs.filter(s=>s.f>fp-600)}
+  if(play){collide(P);if(state==='play'){for(const co of coins)if(Math.abs(co.x-px)<52&&co.f>fp-24&&co.f<fp+P.l+24){co.got=1;coinN++;bonus+=10;gauge=Math.min(1,gauge+.02);
+      Kit.tone(1320+(coinN%4)*110,.07,'sine',.05);burst(co.f,co.x,6,['yellow'],140)}
+    if(gauge>=1&&nitro<=0){gauge=0;nitro=P.ni;inv=0;flash=reduce?0:.5;pop(fp+P.l+80,px,'ニトロ','cyan');Kit.chord([392,523,784,1046],.12,'sawtooth',.05,.05);Kit.buzz([20,30,20])}}
+    else for(const co of coins)if(Math.abs(co.x-px)<52&&co.f>fp-24&&co.f<fp+P.l+24)co.got=1}
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=1-2*dt;p.vy*=1-2*dt;p.rot+=p.vr*dt;p.life-=dt*(p.k==='debris'?.55:p.k==='smoke'?.8:1.3);if(p.k==='smoke')p.sz+=dt*30}
+  parts=parts.filter(p=>p.life>0);for(const p of pops){p.f+=(v-VF)*dt+60*dt;p.life-=dt*.8}pops=pops.filter(p=>p.life>0)}
+function collide(P){const pl=fp,ph=fp+P.l,onL=mode==='on'&&px<200,mult=onL?2:1;
+  for(const c of cars){if(c.knock)continue;const ov=c.f<ph-8&&c.f+c.l>pl+8,gap=Math.abs(c.x-px)-(c.w+P.w)/2;
+    if(ov){if(gap<-6){if(nitro>0){knock(c,mult);continue}if(inv>0)continue;if(state==='demo'){reset();return}crash(c.x);return}
+      if(gap<NEAR)c.mg=Math.min(c.mg==null?99:c.mg,gap)}
+    else if(c.mg!=null&&!c.nm&&c.f+c.l<=pl+8){c.nm=1;if(state==='play'&&v>=NEARV&&nitro<=0)near(c,mult)}}
+  for(const z of zones){if(z.f0<ph-8&&z.f1>pl+8&&Math.abs(lx(z.lane)-px)-(72+P.w)/2<-6){
+    if(nitro>0||inv>0){if(nitro>0&&(z.hitT-=STEP)<=0){z.hitT=.12;burst(fp+P.l,px+(Math.random()-.5)*40,4,['orange','white'],420,'debris');Kit.tone(300,.05,'square',.03)}continue}
+    if(state==='demo'){reset();return}crash(lx(z.lane));return}}}
+function near(c,mult){combo=comboT>0?combo+1:1;comboT=2.5;const tight=c.mg<TIGHT,b=(tight?50:25)*Math.min(combo,5)*mult;bonus+=b;nearN++;
+  gauge=Math.min(1,gauge+(tight?2:1)/7);
+  pop(fp+CAR().l+30,(px+c.x)/2,(tight?'ギリギリ +':'ニアミス +')+b+(combo>1?'  ×'+Math.min(combo,5):''),tight?'pink':'orange');
+  burst(fp+CAR().l*.6,(px+c.x)/2,8,['orange','yellow','white'],260);Kit.tone(880+Math.min(combo,5)*120,.07,'sine',.06);if(tight)Kit.buzz(12)}
+function knock(c,mult){c.knock=1;c.vx=(c.x<px?-1:1)*(520+Math.random()*320);c.vf=(v-VF)+260;c.vr=(Math.random()<.5?-1:1)*(5+Math.random()*4);c.life=1.4;
+  const b=40*mult;bonus+=b;pop(c.f+c.l,c.x,'はじき飛ばし +'+b,'cyan');burst(c.f,c.x,14,[c.col,'white','grey'],380,'debris');
+  Kit.tone(160,.12,'square',.06);Kit.buzz(25);shake=reduce?0:.5}
+function crash(ox){const P=CAR();state='crash';crashT=0;pvr=(ox<px?1:-1)*(6+Math.random()*3);pvx=(ox<px?1:-1)*260;braking=false;
+  burst(fp+P.l*.8,px,26,[paint,paint,'grey','white','cyan'],420,'debris');burst(fp+P.l*.8,px,18,['orange','yellow'],520);
+  shake=reduce?0:1;flash=reduce?0:.6;Kit.chord([196,147,110],.22,'sawtooth',.08,.08);Kit.buzz([40,30,90]);
+  score=Math.floor(distSc)+bonus;wallet+=coinN;S.set('coins',wallet);paid=true}
+function over(){state='over';newBest=Kit.best(ID,score);hud();
+  Kit.sheet({title:newBest?'ベスト更新':'クラッシュ',text:'スコア '+score.toLocaleString()+' 点。'+(newBest?'新しい記録です。':'車列の隙間を探して、もっと遠くへ。'),
+    body:Kit.list([['距離',Math.floor(D/M).toLocaleString()+' m'],['ニアミス',nearN+' 回'],['最高速度',Math.round(maxV*.2)+' km/h'],['コイン','+'+coinN+'（所持 '+wallet+'）'],['ベスト',Kit.best(ID).toLocaleString(),newBest]]),
+    primary:{label:'もう一度',on:start},secondary:{label:'メニュー',on:menu}})}
+
+/* ---- 時間帯：距離で 昼→夕方→夜→夜明け と巡る ---- */
+function tod(m){const c=m%3600;let dusk=0,night=0;
+  if(c<1000);else if(c<1300)dusk=(c-1000)/300;else if(c<2000)dusk=1;else if(c<2300){dusk=1-(c-2000)/300;night=(c-2000)/300}else if(c<3300)night=1;else night=1-(c-3300)/300;
+  return{dusk,night,label:night>.5?'夜':dusk>.5?'夕方':c>=3300?'夜明け':'昼'}}
+
+/* ---- 描画 ---- */
+function rr(c,x,y,w,h,r){c.beginPath();c.roundRect(x,y,w,h,Math.max(0,Math.min(r,w/2,h/2)))}
+function veh(c,x,y,w,l,col,k,o){c.save();c.translate(x,y);c.rotate((o.rot||0)+(o.dir<0?Math.PI:0));
+  const hw=w/2,hl=l/2,dk=mix(col,BLACK,.38),lt=mix(col,WHITE,.3);
+  c.fillStyle='rgba(0,0,0,'+(dark?.4:.2)+')';rr(c,-hw+w*.08,-hl+w*.12,w,l,w*.3);c.fill();
+  c.fillStyle='#141418';const wl=Math.min(l*.15,w*.34);
+  for(const yy of k==='car'?[-.3,.3]:k==='truck'?[-.36,.12,.26,.4]:[-.33,.32])for(const s of[-1,1]){rr(c,s>0?hw-w*.1:-hw-w*.03,yy*l-wl/2,w*.13,wl,2);c.fill()}
+  const g=c.createLinearGradient(-hw,0,hw,0);g.addColorStop(0,dk);g.addColorStop(.2,col);g.addColorStop(.5,lt);g.addColorStop(.8,col);g.addColorStop(1,dk);
+  const glass='rgba(26,32,46,.92)';
+  if(k==='truck'){const cl=w*1.3,cg=c.createLinearGradient(-hw,0,hw,0);cg.addColorStop(0,'#9a9aa0');cg.addColorStop(.5,'#f2f2f5');cg.addColorStop(1,'#9a9aa0');
+    c.fillStyle=cg;rr(c,-hw,-hl+cl+w*.06,w,l-cl-w*.06,w*.08);c.fill();c.strokeStyle='rgba(0,0,0,.12)';c.lineWidth=1;
+    for(let yy=-hl+cl+w*.4;yy<hl-w*.2;yy+=w*.42){c.beginPath();c.moveTo(-hw+3,yy);c.lineTo(hw-3,yy);c.stroke()}
+    c.fillStyle=g;rr(c,-hw*.94,-hl,w*.94,cl,w*.22);c.fill();c.fillStyle=glass;rr(c,-hw*.78,-hl+cl*.2,w*.78,cl*.22,w*.08);c.fill();
+    c.fillStyle=lt;rr(c,-hw*.7,-hl+cl*.5,w*.7,cl*.42,w*.1);c.fill()}
+  else if(k==='bus'){c.fillStyle=g;rr(c,-hw,-hl,w,l,w*.2);c.fill();c.fillStyle=glass;rr(c,-hw*.86,-hl+w*.12,w*.86,w*.28,w*.1);c.fill();
+    c.fillStyle=mix(col,WHITE,.7);rr(c,-hw*.74,-hl+w*.55,w*.74,l-w*.8,w*.12);c.fill();c.fillStyle='rgba(0,0,0,.18)';
+    for(let yy=-hl+w*.85;yy<hl-w*.5;yy+=w*.95){rr(c,-hw*.3,yy,w*.3,w*.45,3);c.fill()}
+    c.fillStyle=mix(col,BLACK,.15);rr(c,-hw*.45,hl-w*1.1,w*.45,w*.55,4);c.fill()}
+  else{const sh=o.s||'sedan',Q={sedan:[.3,.43,.68,.8],coupe:[.36,.5,.7,.82],wagon:[.28,.41,.86,.93],gt:[.4,.52,.72,.83]}[sh];
+    c.fillStyle=g;rr(c,-hw,-hl,w,l,w*.34);c.fill();
+    c.strokeStyle=rgba(dk,.5);c.lineWidth=1;c.beginPath();c.moveTo(-hw*.45,-hl+l*.05);c.lineTo(-hw*.4,-hl+Q[0]*l);c.moveTo(hw*.45,-hl+l*.05);c.lineTo(hw*.4,-hl+Q[0]*l);c.stroke();
+    c.fillStyle=glass;rr(c,-hw*.76,-hl+Q[0]*l,w*.76,(Q[3]-Q[0])*l,w*.18);c.fill();
+    const g2=c.createLinearGradient(-hw,0,hw,0);g2.addColorStop(0,col);g2.addColorStop(.5,lt);g2.addColorStop(1,col);
+    c.fillStyle=g2;rr(c,-hw*.64,-hl+Q[1]*l,w*.64,(Q[2]-Q[1])*l,w*.12);c.fill();
+    c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=1.2;c.beginPath();c.moveTo(-hw*.5,-hl+Q[0]*l+l*.06);c.lineTo(-hw*.1,-hl+Q[0]*l+l*.02);c.stroke();
+    c.fillStyle=col;for(const s of[-1,1]){c.beginPath();c.ellipse(s*hw*1.02,-hl+Q[0]*l+l*.03,w*.07,l*.025,0,0,7);c.fill()}
+    if(sh==='gt'){c.fillStyle=dk;rr(c,-hw*.96,hl-l*.1,w*.96,l*.045,2);c.fill();c.fillStyle='rgba(255,255,255,.55)';rr(c,-w*.09,-hl+l*.02,w*.06,Q[0]*l-l*.03,1);c.fill();rr(c,w*.03,-hl+l*.02,w*.06,Q[0]*l-l*.03,1);c.fill()}}
+  c.fillStyle='rgba(255,250,228,.95)';for(const s of[-1,1]){rr(c,s>0?hw*.5:-hw*.86,-hl+l*.012,w*.18,Math.max(2,l*.03),2);c.fill()}
+  c.fillStyle=o.brake?'#ff5a4e':rgba(C.red,.95);for(const s of[-1,1]){rr(c,s>0?hw*.52:-hw*.86,hl-Math.max(2,l*.03)-l*.008,w*.17,Math.max(2,l*.03),2);c.fill()}
+  if(o.blink&&(t*2.6)%1<.55){const s=o.blink;c.fillStyle=rgba(C.orange,.35);for(const yy of[-hl+l*.05,hl-l*.05]){c.beginPath();c.arc(s*hw*.9,yy,w*.22,0,7);c.fill()}
+    c.fillStyle=mix(C.orange,WHITE,.2);for(const yy of[-hl+l*.05,hl-l*.05]){c.beginPath();c.arc(s*hw*.9,yy,w*.08,0,7);c.fill()}}
+  c.restore()}
+function cone(x,y,r){ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.arc(x+r*.25,y+r*.35,r,0,7);ctx.fill();
+  ctx.fillStyle=C.orange;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=r*.28;ctx.beginPath();ctx.arc(x,y,r*.6,0,7);ctx.stroke();
+  ctx.fillStyle=mix(C.orange,WHITE,.35);ctx.beginPath();ctx.arc(x,y,r*.25,0,7);ctx.fill()}
+function draw(rdt){const w=view.w,h=view.h;if(!w||!h)return;const P=CAR(),sf=clamp((v-520)/700,0,1),T=tod(D/M);todL=T.label;
+  sc=Math.min(w/520,h/880)*(1-.1*sf);const cx=w/2,py=h*.76,pc=fp+P.l/2,wc=D+P.l/2;
+  const X=x=>cx+(x-200)*sc,Y=f=>py-(f-pc)*sc,YW=d=>py-(d-wc)*sc;
+  const top=wc+py/sc+200,bot=wc-(h-py)/sc-200;
+  ctx.save();ctx.clearRect(0,0,w,h);
+  if(shake>0)ctx.translate((Math.random()-.5)*12*shake,(Math.random()-.5)*12*shake);
+  const road=dark?mix(C.card2,C.bg,.35):mix(C.grey,BLACK,.42),grass=dark?mix(C.green,C.bg,.8):mix(C.green,C.card,.62);
+  ctx.fillStyle=grass;ctx.fillRect(-20,-20,w+40,h+40);
+  /* 草地の縞（流れる） */
+  ctx.fillStyle=rgba(dark?WHITE:BLACK,.035);for(let k=Math.floor(bot/240);k*240<top;k++)if(k%2===0)ctx.fillRect(-20,YW(k*240+240),w+40,240*sc);
+  ctx.fillStyle=mix(road,grass,.35);ctx.fillRect(X(-24),-20,(448)*sc,h+40);
+  ctx.fillStyle=road;ctx.fillRect(X(0),-20,400*sc,h+40);
+  /* 路面の継ぎ目 */
+  ctx.fillStyle=rgba(BLACK,dark?.18:.07);for(let k=Math.floor(bot/520);k*520<top;k++)ctx.fillRect(X(0),YW(k*520),400*sc,3*sc);
+  /* 白線 */
+  const lineC=dark?'rgba(235,235,245,.7)':'rgba(255,255,255,.92)';ctx.fillStyle=lineC;
+  ctx.fillRect(X(4),-20,3*Math.max(1,sc*1.6),h+40);ctx.fillRect(X(396)-3*Math.max(1,sc*1.6),-20,3*Math.max(1,sc*1.6),h+40);
+  for(const lxx of[100,200,300]){if(mode==='on'&&lxx===200)continue;for(let k=Math.floor(bot/150);k*150<top;k++){ctx.fillRect(X(lxx)-1.5,YW(k*150+75),3,75*sc)}}
+  if(mode==='on'){ctx.fillStyle=C.yellow;ctx.fillRect(X(200)-4,-20,2.5,h+40);ctx.fillRect(X(200)+1.5,-20,2.5,h+40)}
+  /* ガードレールと支柱 */
+  ctx.strokeStyle=dark?'rgba(200,200,210,.5)':'rgba(255,255,255,.95)';ctx.lineWidth=Math.max(2,4*sc);
+  for(const gx of[-34,434]){ctx.beginPath();ctx.moveTo(X(gx),-20);ctx.lineTo(X(gx),h+20);ctx.stroke()}
+  ctx.fillStyle=dark?'rgba(150,150,160,.6)':'rgba(120,120,128,.6)';for(let k=Math.floor(bot/90);k*90<top;k++)for(const gx of[-34,434]){ctx.fillRect(X(gx)-2,YW(k*90),4,4)}
+  /* 木と街路灯（ワールド座標で固定） */
+  const lamps=[];
+  for(let j=Math.floor(bot/170);j*170<top;j++){const y=YW(j*170);for(const s of[0,1]){const hsh=Math.abs(Math.sin(j*12.9898+s*78.233)*43758.5453)%1;
+    if((j+s*3)%6===0){lamps.push([X(s?434:-34),y,s]);continue}
+    if(hsh<.62){const tx=s?X(470+hsh*120):X(-70-hsh*120),r=(22+hsh*20)*sc,tc=mix(C.green,BLACK,dark?.45:.15);
+      ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.arc(tx+r*.25,y+r*.3,r,0,7);ctx.fill();
+      ctx.fillStyle=tc;ctx.beginPath();ctx.arc(tx,y,r,0,7);ctx.arc(tx-r*.55,y+r*.35,r*.7,0,7);ctx.fill();
+      ctx.fillStyle=rgba(mix(C.green,WHITE,.25),.55);ctx.beginPath();ctx.arc(tx-r*.25,y-r*.3,r*.45,0,7);ctx.fill()}}}
+  for(const [lx2,ly,s] of lamps){const arm=(s?-1:1)*30*sc;ctx.strokeStyle=dark?'rgba(170,170,180,.8)':'rgba(110,110,118,.9)';ctx.lineWidth=Math.max(2,3*sc);
+    ctx.beginPath();ctx.moveTo(lx2,ly);ctx.lineTo(lx2+arm,ly);ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(lx2,ly,4*sc+1,0,7);ctx.fill()}
+  /* 工事予告の看板 */
+  for(const s of signs){const y=Y(s.f);if(y<-60||y>h+60)continue;const sx=X(s.lane<2?-58:458),r=22*sc+4;
+    ctx.fillStyle='rgba(0,0,0,.2)';ctx.save();ctx.translate(sx+3,y+4);ctx.rotate(Math.PI/4);ctx.fillRect(-r*.7,-r*.7,r*1.4,r*1.4);ctx.restore();
+    ctx.save();ctx.translate(sx,y);ctx.rotate(Math.PI/4);ctx.fillStyle=C.orange;rr(ctx,-r*.7,-r*.7,r*1.4,r*1.4,3);ctx.fill();ctx.restore();
+    ctx.strokeStyle='#1c1c1e';ctx.lineWidth=Math.max(1.6,r*.12);ctx.lineCap='round';const d=s.lane<2?1:-1;
+    ctx.beginPath();ctx.moveTo(sx-r*.2*d,y+r*.5);ctx.lineTo(sx-r*.2*d,y-r*.05);ctx.lineTo(sx+r*.25*d,y-r*.45);ctx.moveTo(sx+r*.25*d,y+r*.5);ctx.lineTo(sx+r*.25*d,y+r*.05);ctx.stroke();
+    /* 路面の矢印 */
+    ctx.strokeStyle=rgba(WHITE,.8);ctx.lineWidth=Math.max(2,4*sc);const ax=X(lx(s.lane));ctx.beginPath();ctx.moveTo(ax,y+30*sc);ctx.lineTo(ax,y-10*sc);ctx.lineTo(ax+d*26*sc,y-40*sc);ctx.moveTo(ax+d*26*sc,y-40*sc);ctx.lineTo(ax+d*8*sc,y-38*sc);ctx.moveTo(ax+d*26*sc,y-40*sc);ctx.lineTo(ax+d*24*sc,y-22*sc);ctx.stroke()}
+  /* 工事区間：矢印板とコーン */
+  for(const z of zones){const y0=Y(z.f0),y1=Y(z.f1);if(y1>h+40||y0<-40)continue;const zx=lx(z.lane);
+    ctx.fillStyle=rgba(C.orange,.14);ctx.fillRect(X(zx-48),y1,96*sc,y0-y1);
+    for(let f=z.f0+30,i=0;f<z.f1;f+=60,i++){const y=Y(f);if(y<-20||y>h+20)continue;const off=i<3?(z.lane<2?-1:1)*(28-i*12):0;cone(X(zx+off-26),y,7*sc+1.5);cone(X(zx+off+26),y,7*sc+1.5)}
+    const by=Y(z.f0),bw=78*sc;ctx.fillStyle='#1c1c1e';rr(ctx,X(zx)-bw/2,by-8*sc,bw,16*sc,4);ctx.fill();
+    ctx.strokeStyle=(t*2)%1<.5?C.yellow:rgba(C.yellow,.35);ctx.lineWidth=Math.max(1.5,2.5*sc);const dd=z.lane<2?1:-1;
+    for(let i=-1;i<=1;i++){const ax=X(zx)+i*bw*.28;ctx.beginPath();ctx.moveTo(ax-dd*5*sc,by-5*sc);ctx.lineTo(ax+dd*4*sc,by);ctx.lineTo(ax-dd*5*sc,by+5*sc);ctx.stroke()}}
+  /* コイン */
+  for(const co of coins){const y=Y(co.f);if(y<-20||y>h+20)continue;const r=12*sc+3,sx=Math.abs(Math.cos(t*4+co.f*.01))*.7+.3,x=X(co.x);
+    ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.ellipse(x+3,y+4,r*sx,r,0,0,7);ctx.fill();
+    ctx.fillStyle=mix(C.yellow,C.orange,.35);ctx.beginPath();ctx.ellipse(x,y,r*sx,r,0,0,7);ctx.fill();
+    ctx.fillStyle=C.yellow;ctx.beginPath();ctx.ellipse(x,y,r*sx*.72,r*.72,0,0,7);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.7)';ctx.beginPath();ctx.ellipse(x-r*sx*.25,y-r*.3,r*sx*.18,r*.22,0,0,7);ctx.fill()}
+  /* 他車 */
+  const colOf=n=>n==='white'?(dark?'rgb(214,214,220)':'rgb(246,246,248)'):C[n];
+  for(const c of cars){const y=Y(c.f+c.l/2);if(y<-c.l*sc||y>h+c.l*sc)continue;
+    veh(ctx,X(c.x),y,c.w*sc,c.l*sc,colOf(c.col),c.k,{dir:c.dir,rot:c.rot,s:c.shape,blink:c.blink?Math.sign(c.to-c.lane):0})}
+  /* ニトロの炎と自車 */
+  const pcol=C[paint],pX=X(px);
+  if(nitro>0&&state!=='crash'){for(const s of[-1,1]){const fl=(26+Math.random()*22)*sc,fx=pX+s*P.w*.22*sc,fy=py+P.l/2*sc;
+    const fg=ctx.createLinearGradient(0,fy,0,fy+fl);fg.addColorStop(0,rgba(WHITE,.95));fg.addColorStop(.3,rgba(C.cyan,.9));fg.addColorStop(1,rgba(C.blue,0));
+    ctx.fillStyle=fg;ctx.beginPath();ctx.moveTo(fx-6*sc,fy);ctx.lineTo(fx,fy+fl);ctx.lineTo(fx+6*sc,fy);ctx.fill()}}
+  const blinkInv=inv>0&&nitro<=0&&(t*12)%1<.5;
+  if(!blinkInv){if(nitro>0){const gl=ctx.createRadialGradient(pX,py,0,pX,py,P.l*sc*.9);gl.addColorStop(0,rgba(C.cyan,.35));gl.addColorStop(1,rgba(C.cyan,0));ctx.fillStyle=gl;ctx.fillRect(pX-P.l*sc,py-P.l*sc,P.l*sc*2,P.l*sc*2)}
+    veh(ctx,pX,py,P.w*sc,P.l*sc,pcol,'car',{s:P.id,rot:prot+(lc?(lc.b-lc.a>0?1:-1)*Math.sin(lc.t*Math.PI)*.1:0),brake:braking})}
+  /* 粒子 */
+  for(const p of parts){const x=X(p.x),y=YW(p.y);ctx.globalAlpha=clamp(p.life,0,1)*(p.k==='smoke'?.35:1);
+    const pc2=p.c==='white'?'rgb(255,255,255)':C[p.c]||p.c;ctx.fillStyle=pc2;
+    if(p.k==='debris'){ctx.save();ctx.translate(x,y);ctx.rotate(p.rot);ctx.fillRect(-p.sz*sc/2,-p.sz*sc/3,p.sz*sc,p.sz*sc*.66);ctx.restore()}
+    else{ctx.beginPath();ctx.arc(x,y,p.sz*Math.max(.7,sc)*(p.k==='smoke'?1:p.life)+.5,0,7);ctx.fill()}}
+  ctx.globalAlpha=1;
+  /* 夕方：暖色のかぶせ */
+  if(T.dusk>0){const dg=ctx.createLinearGradient(0,0,0,h);dg.addColorStop(0,rgba(C.orange,.26*T.dusk));dg.addColorStop(1,rgba(C.pink,.1*T.dusk));ctx.fillStyle=dg;ctx.fillRect(-20,-20,w+40,h+40)}
+  /* 夜：暗幕の上にライトを加算 */
+  if(T.night>0){const n=T.night;ctx.fillStyle=rgba([6,10,28],.62*n);ctx.fillRect(-20,-20,w+40,h+40);
+    ctx.globalCompositeOperation='lighter';
+    const cone2=(x,y,dirY,len,spread,a,col)=>{const g=ctx.createLinearGradient(0,y,0,y-dirY*len);g.addColorStop(0,rgba(col,a));g.addColorStop(1,rgba(col,0));ctx.fillStyle=g;
+      ctx.beginPath();ctx.moveTo(x-spread*.18,y);ctx.lineTo(x-spread,y-dirY*len);ctx.lineTo(x+spread,y-dirY*len);ctx.lineTo(x+spread*.18,y);ctx.fill()};
+    const glow=(x,y,r,col,a)=>{const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,rgba(col,a));g.addColorStop(1,rgba(col,0));ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2)};
+    const warm=[255,236,190];
+    for(const [lx2,ly,s] of lamps)glow(lx2+(s?-1:1)*40*sc,ly,120*sc,[255,214,150],.22*n);
+    for(const c of cars){const y0=Y(c.f),y1=Y(c.f+c.l);if(y1>h+200||y0<-300)continue;const x=X(c.x);
+      if(c.dir>0){cone2(x,y1,1,260*sc,60*sc,.12*n,warm);for(const s of[-1,1])glow(x+s*c.w*.33*sc,y0,30*sc,C.red,.55*n)}
+      else{cone2(x,y0,-1,380*sc,80*sc,.3*n,warm);for(const s of[-1,1])glow(x+s*c.w*.33*sc,y0,30*sc,[255,250,230],.6*n)}}
+    if(state!=='crash'||crashT<.3){const fy=py-P.l/2*sc;cone2(pX,fy,1,440*sc,95*sc,.42*n,warm);for(const s of[-1,1]){glow(pX+s*P.w*.3*sc,fy,26*sc,[255,250,230],.6*n);glow(pX+s*P.w*.33*sc,py+P.l/2*sc,(braking?42:26)*sc,C.red,(braking?.85:.5)*n)}}
+    ctx.globalCompositeOperation='source-over';
+    for(const [lx2,ly] of lamps){ctx.fillStyle=rgba([255,236,200],.95*n);ctx.beginPath();ctx.arc(lx2,ly,3*sc+1,0,7);ctx.fill()}}
+  /* 速度の線 */
+  if(!reduce&&(sf>.15||nitro>0)){const a=nitro>0?.5:(sf-.15)*.35;ctx.strokeStyle=rgba(WHITE,a);ctx.lineWidth=1.5;
+    for(let j=0;j<16;j++){const hx=Math.abs(Math.sin(j*91.7)*1e4)%1,x=j%2?X(-10-hx*60):X(410+hx*60),len=(40+90*sf)*(nitro>0?1.6:1),yy=((j*97.3+D*sc*1.2)%(h+260))-130;
+      ctx.beginPath();ctx.moveTo(x,yy);ctx.lineTo(x,yy+len);ctx.stroke()}}
+  /* ポップアップ */
+  const card=rgb(C.card);ctx.textAlign='center';ctx.font='600 14px '+getComputedStyle(document.body).fontFamily;
+  for(const p of pops){ctx.globalAlpha=Math.min(1,p.life*1.8);const tw=ctx.measureText(p.txt).width+18,x=clamp(X(p.x),tw/2+6,w-tw/2-6),y=Y(p.f);
+    ctx.fillStyle=rgba(card,.9);rr(ctx,x-tw/2,y-14,tw,26,13);ctx.fill();const c2=rgb(C[p.c]||C.ink);ctx.fillStyle=rgba(c2.map(q=>dark?q:q*.78),1);ctx.fillText(p.txt,x,y+5)}
+  ctx.globalAlpha=1;
+  /* ニトロゲージ */
+  const gx=14,gy=54,gw=Math.min(120,w*.3);ctx.fillStyle=rgba(card,.85);rr(ctx,gx-6,gy-6,gw+60,20,10);ctx.fill();
+  ctx.fillStyle=rgba(C.ink3,1);rr(ctx,gx,gy,gw,8,4);ctx.fill();const gv=nitro>0?nitro/P.ni:gauge;
+  ctx.fillStyle=nitro>0?C.cyan:gauge>.85&&(t*4)%1<.5?C.blue:C.cyan;rr(ctx,gx,gy,Math.max(8,gw*gv),8,4);ctx.fill();
+  ctx.textAlign='left';ctx.font='600 12px '+getComputedStyle(document.body).fontFamily;ctx.fillStyle=C.ink2;ctx.fillText('ニトロ',gx+gw+8,gy+8);
+  if(nitro>0&&!reduce){const vg=ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*.35,w/2,h/2,Math.max(w,h)*.75);vg.addColorStop(0,rgba(C.cyan,0));vg.addColorStop(1,rgba(C.cyan,.22));ctx.fillStyle=vg;ctx.fillRect(0,0,w,h)}
+  if(flash>0){ctx.fillStyle=rgba(state==='crash'?WHITE:C.cyan,flash*.35);ctx.fillRect(0,0,w,h)}
+  ctx.restore()}
+
+/* ---- HUD ---- */
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){const pl=state!=='demo';setT('sDist',(pl?Math.floor(D/M):0).toLocaleString());setT('sSpd',String(pl?Math.round(v*.2):0));setT('sCoin',String(pl?coinN:0));
+  setT('chipL','スコア '+(pl?score:0).toLocaleString());
+  setT('chipR',nitro>0&&pl?'ニトロ':mode==='on'&&px<200&&pl?'対向 ×2':combo>1&&comboT>0&&pl?'ニアミス ×'+Math.min(combo,5):todL);
+  $('hint').style.opacity=state==='play'&&t<6&&sinceSteer>=t-.01?1:0;$('bB').classList.toggle('on',braking&&state==='play')}
+
+/* ---- 進行 ---- */
+function start(){Kit.hideSheet();reset();state='play';keyBrake=btnBrake=boardBrake=false;braking=false;hud()}
+function pause(){if(state!=='play')return;state='paused';keyBrake=btnBrake=boardBrake=false;braking=false;
+  Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['スコア',score.toLocaleString()],['距離',Math.floor(D/M).toLocaleString()+' m'],['ニアミス',nearN+' 回']])+Kit.soundRow(),
+    primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'やり直す',on:start}})}
+const SVG={
+  wheels:'<g fill="#1c1c1e"><rect x="12" y="3" width="9" height="4" rx="1.5"/><rect x="43" y="3" width="9" height="4" rx="1.5"/><rect x="12" y="25" width="9" height="4" rx="1.5"/><rect x="43" y="25" width="9" height="4" rx="1.5"/></g>',
+  car:(f,s)=>{const q={sedan:[19,41],coupe:[17,38],wagon:[8,41],gt:[17,36]}[s||'sedan'];return SVG.wheels+'<rect x="4" y="5" width="56" height="22" rx="8" fill="'+f+'"/><rect x="'+q[0]+'" y="7.5" width="'+(q[1]-q[0])+'" height="17" rx="4" fill="#1d2433"/><rect x="'+(q[0]+5)+'" y="9" width="'+(q[1]-q[0]-12)+'" height="14" rx="3" fill="'+f+'"/><rect x="'+(q[0]+5)+'" y="9" width="'+(q[1]-q[0]-12)+'" height="14" rx="3" fill="#fff" opacity=".18"/>'+(s==='gt'?'<rect x="5" y="7" width="3" height="18" rx="1" fill="#000" opacity=".35"/><rect x="45" y="13.5" width="13" height="2" fill="#fff" opacity=".6"/><rect x="45" y="16.5" width="13" height="2" fill="#fff" opacity=".6"/>':'')+'<rect x="57" y="7.5" width="2" height="5" rx="1" fill="#fff6d6"/><rect x="57" y="19.5" width="2" height="5" rx="1" fill="#fff6d6"/><rect x="4.5" y="7.5" width="2" height="5" rx="1" fill="var(--red)"/><rect x="4.5" y="19.5" width="2" height="5" rx="1" fill="var(--red)"/>'},
+  truck:'<g fill="#1c1c1e"><rect x="6" y="3" width="8" height="4" rx="1.5"/><rect x="16" y="3" width="8" height="4" rx="1.5"/><rect x="48" y="3" width="8" height="4" rx="1.5"/><rect x="6" y="25" width="8" height="4" rx="1.5"/><rect x="16" y="25" width="8" height="4" rx="1.5"/><rect x="48" y="25" width="8" height="4" rx="1.5"/></g><rect x="2" y="4.5" width="42" height="23" rx="2" fill="#d1d1d6"/><path d="M12 5v22M22 5v22M32 5v22" stroke="#000" stroke-opacity=".12"/><rect x="46" y="5" width="15" height="22" rx="4" fill="var(--green)"/><rect x="54" y="7" width="4" height="18" rx="1.5" fill="#1d2433"/>',
+  bus:'<g fill="#1c1c1e"><rect x="10" y="3" width="8" height="4" rx="1.5"/><rect x="46" y="3" width="8" height="4" rx="1.5"/><rect x="10" y="25" width="8" height="4" rx="1.5"/><rect x="46" y="25" width="8" height="4" rx="1.5"/></g><rect x="2" y="4.5" width="60" height="23" rx="4" fill="var(--blue)"/><rect x="8" y="8" width="44" height="16" rx="3" fill="#fff" opacity=".7"/><rect x="55" y="7" width="5" height="18" rx="1.5" fill="#1d2433"/><rect x="14" y="13" width="6" height="6" rx="1" fill="#000" opacity=".2"/><rect x="26" y="13" width="6" height="6" rx="1" fill="#000" opacity=".2"/><rect x="38" y="13" width="6" height="6" rx="1" fill="#000" opacity=".2"/>'};
+const lrow=(ic,tl,sub)=>'<div class="row"><svg class="lg" viewBox="0 0 64 32">'+ic+'</svg><span class="tx">'+Kit.esc(tl)+'<small>'+Kit.esc(sub)+'</small></span></div>';
+const LOCK='<svg viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>';
+function legend(){return '<div class="cap">登場するもの</div><div class="list">'+
+  lrow(SVG.car('var(--red)','sedan'),'乗用車','同じ向きに流れる。車線は変えない')+
+  lrow(SVG.truck,'トラック','長いので追い越しに時間がかかる')+
+  lrow(SVG.bus,'バス','トラックと同じく 2 台分の長さ')+
+  lrow(SVG.car('var(--teal)','wagon')+'<circle cx="57" cy="4" r="3.4" fill="var(--orange)"/><circle cx="6" cy="4" r="3.4" fill="var(--orange)"/>','ウインカーの車','点滅した側へ車線を変えてくる')+
+  lrow('<rect x="2" y="4" width="60" height="24" rx="4" fill="var(--orange)" opacity=".15"/><rect x="4" y="11" width="16" height="10" rx="2" fill="#1c1c1e"/><path d="M9 13l3 3-3 3M14 13l3 3-3 3" stroke="var(--yellow)" stroke-width="1.6" fill="none"/>'+[28,40,52].map(x=>'<circle cx="'+x+'" cy="16" r="5" fill="var(--orange)"/><circle cx="'+x+'" cy="16" r="2.6" fill="none" stroke="#fff" stroke-width="1.3"/>').join(''),'工事区間','手前の看板と矢印で予告。1 車線が閉じる')+
+  lrow('<circle cx="32" cy="16" r="11" fill="var(--orange)"/><circle cx="32" cy="16" r="8" fill="var(--yellow)"/><ellipse cx="29" cy="12" rx="2" ry="2.6" fill="#fff" opacity=".7"/>','コイン','ガレージで車と色の解放に使う')+
+  lrow(SVG.car('var(--blue)','sedan')+'<path d="M2 16l6-4v8z" fill="var(--orange)"/><path d="M62 9l-4 4M62 16h-5M62 23l-4-4" stroke="var(--orange)" stroke-width="2" stroke-linecap="round"/>','ニアミス','時速 120km 以上ですれすれに追い越すとボーナス')+
+  lrow('<path d="M36 3 18 18h11l-4 11 21-16H35z" fill="var(--cyan)"/>','ニトロ','ニアミスでゲージが貯まり、満タンで発動。少しの間無敵で車を弾き飛ばす')+'</div>'}
+const MODES={normal:'通常：4 車線すべてが同じ向き。',on:'対向車線：左の 2 車線を対向車が走る。そこを走るとスコアとボーナスが 2 倍。'};
+function menu(){Kit.hideSheet();state='demo';reset();hud();
+  Kit.sheet({title:'Lane',text:'高速道路を上へ走り、車列の隙間を縫ってどこまで行けるか挑戦します。左右スワイプか画面の左右タップ、下のボタンで 1 車線ずつ移動、長押しでブレーキ。速度は少しずつ上がり、距離で昼から夕方、夜へ移ります。',
+    body:'<div class="cap">モード</div>'+Kit.seg('lane-mode',[['normal','通常'],['on','対向車線']],mode,v=>{mode=v;S.set('mode',v);reset();$('lane-md').textContent=MODES[v]})+
+      '<div class="cap" id="lane-md" style="margin-top:-8px;margin-bottom:14px">'+MODES[mode]+'</div>'+
+      Kit.list([['ベスト',Kit.best(ID).toLocaleString()],['所持コイン',wallet+' 枚'],['使う車',CAR().n+'・'+PAINTS.find(p=>p[0]===paint)[1]]])+legend()+
+      '<div class="cap">操作</div>'+Kit.list([['車線変更','スワイプ／タップ／← →'],['ブレーキ','長押し／↓ キー']])+Kit.soundRow(),
+    primary:{label:'はじめる',on:start},secondary:{label:'ガレージ',on:garage}})}
+function garageBody(){let h='<div class="cap">車種（性能の差はわずかです）</div><div class="list">';
+  for(const c of CARS){const own=owned.includes(c.id),sel=c.id===carId;
+    h+='<button class="row gr" data-car="'+c.id+'" aria-pressed="'+sel+'" aria-label="'+Kit.esc(c.n+'、'+(sel?'使用中':own?'選ぶ':c.cost+' コインで解放'))+'"><svg class="thumb" viewBox="0 0 64 32">'+SVG.car('var(--'+paint+')',c.id)+'</svg><span class="k">'+Kit.esc(c.n)+'<small>'+Kit.esc(c.d)+'</small></span><b class="'+(sel?'new':own?'':'dim')+'">'+(sel?'使用中':own?'選ぶ':c.cost+' コイン')+'</b></button>'}
+  h+='</div><div class="cap">ボディカラー</div><div class="swatches">';
+  for(const [k,n,cost] of PAINTS){const own=paints.includes(k),sel=k===paint;
+    h+='<button class="pt'+(sel?' sel':'')+'" data-paint="'+k+'" aria-pressed="'+sel+'" aria-label="'+n+(own?'':'、'+cost+' コインで解放')+'"><i style="background:var(--'+k+')">'+(own?'':LOCK)+'</i><span>'+(own?n:cost+' 枚')+'</span></button>'}
+  return h+'</div>'}
+const gText=()=>'所持コイン '+wallet+' 枚。走って集めたコインで、車種とボディカラーを解放できます。';
+function garage(){Kit.sheet({title:'ガレージ',text:gText(),body:garageBody(),primary:{label:'この車ではじめる',on:start},secondary:{label:'メニューに戻る',on:menu}})}
+function buy(cost,ok){if(wallet<cost){Kit.toast('コインがあと '+(cost-wallet)+' 枚必要です');Kit.buzz([20,40,20]);Kit.tone(220,.12,'triangle',.06);return}
+  wallet-=cost;S.set('coins',wallet);ok();Kit.chord([660,880,1320],.12,'sine',.07,.06);Kit.buzz(15)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-car],[data-paint]');if(!b)return;
+  if(b.dataset.car){const c=CARS.find(x=>x.id===b.dataset.car);if(!c)return;
+    if(!owned.includes(c.id))buy(c.cost,()=>{owned.push(c.id);S.set('owned',owned.join(','))});if(owned.includes(c.id)){carId=c.id;S.set('car',carId)}}
+  else{const p=PAINTS.find(x=>x[0]===b.dataset.paint);if(!p)return;
+    if(!paints.includes(p[0]))buy(p[2],()=>{paints.push(p[0]);S.set('paints',paints.join(','))});if(paints.includes(p[0])){paint=p[0];S.set('paint',paint)}}
+  Kit.tone(560,.04,'triangle',.05);$('kit-sh-b').innerHTML=garageBody();$('kit-sh-p').textContent=gText()});
+
+/* ---- 入力：スワイプ・タップ・長押し、ボタン、キーボード ---- */
+const board=$('board');let ptr=null;
+board.addEventListener('pointerdown',e=>{if(state!=='play'||ptr)return;e.preventDefault();try{board.setPointerCapture(e.pointerId)}catch(_){}
+  ptr={id:e.pointerId,x:e.clientX,y:e.clientY,ax:e.clientX,t0:performance.now(),sw:false,tm:setTimeout(()=>{if(ptr&&!ptr.sw&&state==='play'){boardBrake=true;ptr.br=true}},230)}});
+board.addEventListener('pointermove',e=>{if(!ptr||e.pointerId!==ptr.id)return;const dx=e.clientX-ptr.ax;
+  if(Math.abs(dx)>40&&!ptr.br){ptr.sw=true;ptr.ax=e.clientX;steer(dx>0?1:-1)}});
+const endPtr=e=>{if(!ptr||e.pointerId!==ptr.id)return;clearTimeout(ptr.tm);
+  if(e.type==='pointerup'&&!ptr.sw&&!ptr.br&&performance.now()-ptr.t0<230&&Math.abs(e.clientX-ptr.x)<14){const r=board.getBoundingClientRect();steer(e.clientX<r.left+r.width/2?-1:1)}
+  boardBrake=false;ptr=null};
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>board.addEventListener(n,endPtr));
+board.addEventListener('contextmenu',e=>e.preventDefault());
+$('bL').addEventListener('pointerdown',e=>{e.preventDefault();steer(-1)});$('bR').addEventListener('pointerdown',e=>{e.preventDefault();steer(1)});
+const bB=$('bB');bB.addEventListener('pointerdown',e=>{e.preventDefault();if(state==='play')btnBrake=true;try{bB.setPointerCapture(e.pointerId)}catch(_){}});
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>bB.addEventListener(n,()=>{btnBrake=false}));
+for(const b of[$('bL'),$('bR'),bB])b.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;const k=e.key;
+  if(k==='ArrowLeft'||k==='a'){if(!e.repeat)steer(-1);e.preventDefault()}else if(k==='ArrowRight'||k==='d'){if(!e.repeat)steer(1);e.preventDefault()}
+  else if(k==='ArrowDown'||k===' '||k==='s'){if(state==='play')keyBrake=true;e.preventDefault()}else if(k==='Escape'||k==='p')pause()});
+addEventListener('keyup',e=>{if(e.key==='ArrowDown'||e.key===' '||e.key==='s')keyBrake=false});
+$('pause').addEventListener('click',()=>{if(state==='play')pause();else if(!Kit.sheetOpen())menu()});Kit.onHide(pause);
+
+/* ---- ループ：固定タイムステップ ---- */
+let last=performance.now(),acc=0;
+function frame(now){const rdt=Math.min(.1,(now-last)/1000||0);last=now;
+  if(state==='play'||state==='demo'||state==='crash'){acc+=rdt;let n=0;while(acc>=STEP&&n<40){step(STEP);acc-=STEP;n++}if(n>=40)acc=0;
+    if(state==='crash'&&crashT>1.3)over()}else acc=0;
+  if(state==='play'&&(engT-=rdt)<=0){engT=.15;Kit.tone(46+v*.06,.18,'sawtooth',.012)}
+  if(shake>0)shake=Math.max(0,shake-rdt*2.4);if(flash>0)flash=Math.max(0,flash-rdt*1.6);
+  draw(rdt);hud();requestAnimationFrame(frame)}
+reset();requestAnimationFrame(frame);menu();
+
+/* 自動テスト用の窓口 */
+window.__lane={makeGen,reset,start,step,steer,menu,garage,over,ROW,STEP,NEAR,KINDS,lx,
+  get s(){return{state,fp,D,v,lane,px,score,bonus,nearN,coinN,wallet,gauge,nitro,inv,maxV,mode,carId,paint,owned:owned.slice(),paints:paints.slice(),cars:cars.length,braking,combo}},
+  get cars(){return cars},get zones(){return zones},
+  set(o){if('auto'in o)auto=o.auto;if('noGen'in o)noGen=o.noGen;if('state'in o)state=o.state;if('D'in o)D=o.D;if('v'in o)v=o.v;if('mode'in o)mode=o.mode;if('cars'in o)cars=o.cars;if('gauge'in o)gauge=o.gauge;if('zones'in o)zones=o.zones;if('coins'in o)coins=o.coins}};
+}
+</script>
+</body>
+</html>

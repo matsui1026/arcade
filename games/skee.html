@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Skee</title>
+<meta name="claude:search" content="Skee はスマートフォン向けのスキーボール。画面を上へはじいて木の玉を転がし、坂で跳ねた玉を的の穴に入れる。中心ほど高得点の 10〜50 点、奥の両すみは 100 点。弱すぎると坂を越えずに戻ってくる。はじく速さと角度で狙う 9 球勝負。ゲームセンターの定番を指先で楽しむスポーツゲーム。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: ゲームセンターの片すみ。ごろごろ、ぽん、からん。
+IDEA: はじく速さが飛ぶ距離、はじく向きが左右。坂で跳んだ玉が穴に吸い込まれる。
+PICTURE: 奥へ細くなる木のレーン、坂、丸い的の段。数字の入った穴。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。レーンは木の色、的は赤と黄の縞。
+LAYOUT: 戻る → 大見出し → 成績行（得点/残り球/ベスト）→ レーン。
+*/
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">スキーボール</div><h1>Skee</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sScore">0</b><span>得点</span></div>
+    <div class="stat"><b id="sBalls">9</b><span>残り球</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+  </div>
+  <div class="board" id="board" aria-label="レーン。上へはじいて玉を転がす">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">前の球 —</div><div class="chip" id="chipR">はじく</div></div>
+    <div class="hint" id="hint">玉を上へはじく。速くはじくほど遠くへ、斜めにはじくと左右へ</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='skee';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const BALLS=9,RAMP=.62,CZ=.86,HOLES=[[0,CZ,.055,50],[-.5,.985,.07,100],[.5,.985,.07,100]],RINGS=[[.11,40],[.17,30],[.235,20],[.31,10]];
+let endT=0,state='menu',score=0,balls=BALLS,ball=null,lastPts=null,fx=[],stats,bestAt=0,swipe=null,banner='',bT=0,streak=0;
+function fold(x){const L=.78;while(Math.abs(x)>L)x=x>0?2*L-x:-2*L-x;return x}
+function proj(x,z,hgt){const w=view.w,h=view.h;const bot=h*.93,topY=h*.08;const s=1-z*.55;const y=bot-(bot-topY)*(1-Math.pow(1-z*.9,1.0))*1.05-(hgt||0)*h*.35*s;return[w/2+x*w*.46*s,y,s]}
+function start(){Kit.hideSheet();endT=0;bestAt=Kit.best(ID);score=0;balls=BALLS;ball=null;lastPts=null;fx=[];streak=0;stats={hundreds:0,fifties:0,gutters:0};state='play';hud()}
+function throwBall(v0,slope){if(state!=='play'||ball||balls<=0)return;balls--;v0=Math.max(.3,Math.min(1.6,v0));slope=Math.max(-.9,Math.min(.9,slope));
+  ball={z:0,v:v0,slope,phase:'roll',hz:0,t:0,x:0,back:false};Kit.tone(160,.15,'triangle',.06);Kit.buzz(8);hud()}
+function landScore(x,z){for(const [hx,hz,r,p] of HOLES)if(Math.hypot((x-hx)*1.0,(z-hz)*1.6)<r)return p;
+  if(z>1.0)return 10;const d=Math.hypot(x,(z-CZ)*1.6);for(const [r,p] of RINGS)if(d<r)return p;return 0}
+function settle(p){lastPts=p;score+=p;if(p>=50){streak++;if(p===100)stats.hundreds++;else stats.fifties++;Kit.chord(p===100?[784,988,1175,1568]:[784,988,1175],.09,'sine',.06);Kit.buzz(20)}
+  else if(p>0){streak=0;Kit.chord([523+p*6,659+p*6],.08,'triangle',.05)}else{streak=0;stats.gutters++;Kit.tone(150,.2,'sine',.05)}
+  if(streak===3){score+=50;banner='3 連続 高得点 +50';bT=1.3;streak=0}
+  fx.push({x:ball.x,z:ball.z,t:0,txt:p?'+'+p:'0'});ball=null;if(balls<=0)endT=.6;hud()}
+function step(dt){if(bT>0)bT-=dt;if(endT>0){endT-=dt;if(endT<=0){over();return}}for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<1);if(!ball)return;const b=ball;b.t+=dt;
+  if(b.phase==='roll'){b.z+=b.v*dt;b.v-=.5*dt;b.x=fold(b.slope*1.2*b.z);
+    if(b.v<=0){b.phase='back';b.v=0}
+    if(b.z>=RAMP){b.phase='fly';b.vr=b.v;b.z0=b.z;b.land=RAMP+b.vr*.38;b.ft=0;b.dur=.25+b.vr*.35;Kit.tone(260,.05,'square',.04)}}
+  else if(b.phase==='back'){b.z-=.6*dt;if(b.z<=0){settle(0)}}
+  else if(b.phase==='fly'){b.ft+=dt;const k=Math.min(1,b.ft/b.dur);b.z=b.z0+(b.land-b.z0)*k;b.x=fold(b.slope*1.2*b.z);b.hz=Math.sin(k*Math.PI)*(.08+b.vr*.12);
+    if(k>=1){b.hz=0;const p=landScore(b.x,b.z);b.phase='drop';b.pts=p;b.dt=0;Kit.tone(p?420:200,.05,'square',.04)}}
+  else if(b.phase==='drop'){b.dt+=dt;if(!b.pts){b.z-=.5*dt;b.x*=.98}if(b.dt>.45)settle(b.pts)}}
+function over(){state='over';Kit.best(ID,score);const isNew=score>bestAt;hud();Kit.chord(isNew?[523,659,784,1046]:[523,440,392],.14,'sine',.07);
+  if(window.Net&&Net.on&&Net.info&&Net.info.me>=0){Net.score(score,true);Net.waitRank();return}Kit.sheet({title:isNew&&score?'新記録':'9 球投げ終わりました',text:score+' 点でした',body:Kit.list([['得点',score+' 点',isNew&&score>0],['ベスト',Kit.best(ID)+' 点'],['100 点の穴',stats.hundreds+' 回'],['50 点の穴',stats.fifties+' 回'],['戻ってきた球',stats.gutters+' 球']]),
+    primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})}
+
+function poly(pts,col){ctx.fillStyle=col;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fill()}
+function ell(x,z,r,col,stroke){const [cx,cy,s]=proj(x,z);const [,cy2]=proj(x,z+r/1.6);const ry=Math.abs(cy-cy2)||1;ctx.beginPath();ctx.ellipse(cx,cy,r*view.w*.46*s,ry,0,0,7);if(stroke){ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke()}else{ctx.fillStyle=col;ctx.fill()}}
+function draw(){const w=view.w,h=view.h;if(!w||!h)return;ctx.fillStyle='#1c1c1e';ctx.fillRect(0,0,w,h);
+  const g=ctx.createRadialGradient(w/2,h*.2,10,w/2,h*.2,h);g.addColorStop(0,'#3a2a4a');g.addColorStop(1,'#141018');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  poly([proj(-.85,0),proj(.85,0),proj(.85,1.08),proj(-.85,1.08)],'#5d3a1a');
+  poly([proj(-.78,0),proj(.78,0),proj(.78,RAMP),proj(-.78,RAMP)],'#d9a86c');
+  ctx.strokeStyle='rgba(93,58,26,.35)';ctx.lineWidth=1;for(let i=-3;i<=3;i++){const a=proj(i*.22,0),b=proj(i*.22,RAMP);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}
+  poly([proj(-.78,RAMP),proj(.78,RAMP),proj(.78,.7),proj(-.78,.7)],'#ff9f0a');
+  poly([proj(-.78,.7),proj(.78,.7),proj(.78,1.06),proj(-.78,1.06)],'#2c2c2e');
+  ell(0,CZ,.31,'#ffd60a');ell(0,CZ,.235,'#ff453a');ell(0,CZ,.17,'#ffd60a');ell(0,CZ,.11,'#ff453a');ell(0,CZ,.055,'#1c1c1e');
+  for(const [hx,hz,r] of HOLES.slice(1)){ell(hx,hz,r+.02,'#bf5af2');ell(hx,hz,r,'#1c1c1e')}
+  ctx.fillStyle='#fff';ctx.font='700 11px -apple-system,system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const [lab,x,z] of [['50',0,CZ],['40',0,CZ-.085],['30',0,CZ-.125],['20',0,CZ-.165],['10',0,CZ-.21],['100',-.5,.985],['100',.5,.985]]){const [px,py]=proj(x,z);ctx.fillText(lab,px,py)}
+  if(ball){const [px,py,s]=proj(ball.x,ball.z,ball.hz);const [sx,sy]=proj(ball.x,ball.z,0);const r=Math.max(4,14*s*(ball.phase==='drop'&&ball.pts?Math.max(.2,1-ball.dt*2):1));
+    ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(sx,sy+2,r,r*.4,0,0,7);ctx.fill();const bg=ctx.createRadialGradient(px-r*.3,py-r*.3,1,px,py,r);bg.addColorStop(0,'#f5dcb0');bg.addColorStop(1,'#a0703c');ctx.fillStyle=bg;ctx.beginPath();ctx.arc(px,py,r,0,7);ctx.fill()}
+  else if(state==='play'&&balls>0){const [px,py]=proj(0,0);ctx.fillStyle='#c48a4e';ctx.beginPath();ctx.arc(px,py-14,14,0,7);ctx.fill();
+    if(swipe){ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(swipe.x0,swipe.y0);ctx.lineTo(swipe.x,swipe.y);ctx.stroke()}}
+  for(let i=0;i<balls;i++){ctx.fillStyle='#c48a4e';ctx.beginPath();ctx.arc(w-14-i*13,h-12,5,0,7);ctx.fill()}
+  for(const f of fx){const [px,py]=proj(f.x,f.z);ctx.globalAlpha=1-f.t;ctx.fillStyle='#fff';ctx.font='800 26px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(f.txt,px,py-30-f.t*30);ctx.globalAlpha=1}
+  if(bT>0&&banner){ctx.globalAlpha=Math.min(1,bT*2);ctx.fillStyle='#ffd60a';ctx.font='700 22px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(banner,w/2,h*.5);ctx.globalAlpha=1}}
+
+const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
+function hud(){if(window.Net&&Net.on&&state!=='over')Net.score(score);setT('sScore',String(score));setT('sBalls',String(balls));setT('sBest',String(Math.max(Kit.best(ID),score)));setT('chipL','前の球 '+(lastPts===null?'—':lastPts+' 点'));setT('chipR',streak?'高得点 '+streak+' 連続':'はじく');$('hint').style.opacity=state==='play'&&balls===BALLS&&!ball?1:0}
+function menu(){if(state==='play')state='paused';Kit.sheet({title:'Skee',text:'玉を上へはじいて転がし、坂で跳ねた玉を的の穴に入れます。9 球の合計点で勝負。',
+  body:Kit.list([['はじく','玉のあたりから上へすばやくなぞって離す'],['距離','速くはじくほど遠くへ。弱いと坂を越えずに 0 点'],['左右','斜めにはじくと曲がる。壁ではね返る'],['得点','中心 50、外へ 40・30・20・10、奥の両すみ 100'],['連続','50 点以上を 3 回続けると +50'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';swipe=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['得点',score+' 点'],['残り球',balls+' 球']])+Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+const board=$('board');const pos=e=>{const r=board.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+board.addEventListener('pointerdown',e=>{e.preventDefault();if(state!=='play'||ball)return;const [x,y]=pos(e);swipe={x0:x,y0:y,x,y,t0:performance.now(),hist:[[x,y,performance.now()]]};board.setPointerCapture&&board.setPointerCapture(e.pointerId)});
+board.addEventListener('pointermove',e=>{if(!swipe)return;const [x,y]=pos(e);swipe.x=x;swipe.y=y;swipe.hist.push([x,y,performance.now()]);if(swipe.hist.length>8)swipe.hist.shift()});
+board.addEventListener('pointerup',e=>{if(!swipe)return;const s=swipe;swipe=null;const [x,y]=pos(e);const a=s.hist[0];const dt=Math.max(16,performance.now()-a[2]);const dy=a[1]-y,dx=x-a[0];
+  if(dy<20)return;const spd=dy/dt;const v0=.62+spd*.42*(560/Math.max(400,view.h));throwBall(v0,dx/dy)});
+board.addEventListener('pointercancel',()=>{swipe=null});board.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key===' ')throwBall(.9+Math.random()*.4,(Math.random()-.5)*.4);if(e.key==='p'||e.key==='Escape')pause()});
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state==='play')step(dt);draw();hud();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);menu();
+window.__skee={start,end(){if(state!=='over')over()},auto(i){if(state!=='play'||ball)return;throwBall(.9+Math.random()*.35,(Math.random()-.5)*.5)},
+  get s(){return{state,score,balls,last:lastPts}}};
+if(window.Net)Net.init({game:ID,title:'Skee',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+}
+</script>
+</body>
+</html>

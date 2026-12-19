@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Gust</title>
+<meta name="claude:search" content="Gust はスマートフォン向けの熱気球ゲーム。押している間バーナーが燃えて上がり、離すと冷えてゆっくり下がる。高さごとに風の向きと強さがちがうので、高さを変えて風に乗り、地面の着陸マークへ運ぶ。マークの中心に近く、そっと降りるほど点が高い。5 か所の合計点を記録し、みんなでのスコア勝負にも対応する。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 早朝の高原、バーナーのごうという音。
+IDEA: 高さで風を選ぶ。行きたい方向へ吹く層を探す。
+PICTURE: 朝焼けの空、しま模様の気球、畑とマーク。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（スコア/マーク/ベスト）→ 盤。
+*/
+
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">熱気球</div><h1>Gust</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sScore">0</b><span>スコア</span></div>
+    <div class="stat"><b id="sPad">1/5</b><span>マーク</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+  </div>
+  <div class="board" id="board" aria-label="熱気球。押している間上がり、離すと下がる。風に乗ってマークへ降りる">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">残り 150 秒</div><div class="chip" id="chipR">みんなで</div></div>
+    <div class="hint" id="hint">押して上昇・離して下降。高さで風が変わる</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='gust';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const PADS=5,TOP=170,LAYER=34,PX=6;
+let Z=6,state='menu',score=0,pi=0,b=null,heat=.5,burn=false,layers=[],pad=null,tl=150,cam=0,last,msg=null,landT=0,res=[],flame=0,smoke=[];
+function W(){return view.w}function H(){return view.h}
+function newLayers(){layers=[];for(let i=0;i<5;i++){let v=(Math.random()<.5?-1:1)*(2+Math.random()*5);if(i===0)v*=.15;layers.push(v)}/* 両方向が必ずある */if(!layers.some(v=>v>2))layers[2+Math.random()*3|0]=4+Math.random()*4;if(!layers.some(v=>v<-2))layers[1+Math.random()*3|0]=-(4+Math.random()*4)}
+function windAt(y){const f=Math.max(0,Math.min(4.999,y/LAYER));const i=f|0,k=f-i;const a=layers[i],c=layers[Math.min(4,i+1)];return a+(c-a)*Math.max(0,(k-.8)/.2)}
+function newPad(){const dir=Math.random()<.5?-1:1;pad={x:b.x+dir*(70+Math.random()*90),r:7};newLayers();landT=0}
+function start(){Kit.hideSheet();score=0;pi=0;res=[];tl=150;b={x:0,y:0,vx:0,vy:0,land:true};heat=.45;burn=false;cam=0;smoke=[];newPad();state='play';hud()}
+function update(dt){tl-=dt;if(tl<=0){tl=0;over();return}
+  heat+=burn?.45*dt:-.16*dt;heat=Math.max(0,Math.min(1,heat));flame=burn?1:Math.max(0,flame-dt*4);
+  const lift=(heat-.5)*20;b.vy+=(lift-b.vy*.6)*dt;
+  if(b.land){if(lift>.6&&landT<=0){b.land=false;b.vy=Math.max(b.vy,.5)}else{b.vy=0;b.vx*=Math.pow(.05,dt)}}
+  if(!b.land){b.vx+=(windAt(b.y)-b.vx)*Math.min(1,dt*.45);b.y+=b.vy*dt;b.x+=b.vx*dt;
+    if(b.y>TOP){b.y=TOP;b.vy=Math.min(0,b.vy)}
+    if(b.y<=0){/* 着地 */const v=-b.vy;b.y=0;b.land=true;const d=Math.abs(b.x-pad.x);
+      if(d<=pad.r*2.2&&landT<=0){let pts=Math.round(200*Math.max(0,1-d/(pad.r*2.2)));const soft=v<3;if(soft)pts+=50;if(v>7)pts=Math.round(pts*.5);score+=pts;res.push(pts);pi++;msg={t:(d<1.5?'ど真ん中 ':'')+'+'+pts+(soft?' ふわり':v>7?' どすん':''),l:1.6};Kit.chord([659,880,1175],.1,'triangle',.06);Kit.buzz(20);
+        if(pi>=PADS){setTimeout(()=>{if(state==='play')over()},1200);return}landT=1.5;setTimeout(()=>{if(state==='play')newPad()},900)}
+      else{Kit.tone(200,.08,'triangle',.04);if(v>6){msg={t:'どすん',l:.8};Kit.buzz(30)}}
+      b.vy=0}}
+  if(landT>0)landT-=dt;
+  if(burn&&Math.random()<.5)smoke.push({x:b.x,y:b.y+11,l:1});for(const s of smoke){s.y+=dt*2;s.x+=windAt(s.y)*dt*.6;s.l-=dt*.8}smoke=smoke.filter(s=>s.l>0);
+  cam+=(((b.x+pad.x)/2)-cam)*Math.min(1,dt*1.5);if(msg){msg.l-=dt;if(msg.l<=0)msg=null}hud()}
+function over(){state='over';burn=false;const bonus=pi>=PADS?Math.round(tl*4):0;score+=bonus;hud();Kit.chord([523,659,784],.14,'triangle',.07);
+  if(window.Net&&Net.on&&Net.info&&Net.info.me>=0){Net.score(score,true);Net.waitRank();return}
+  const nb=Kit.best(ID,score);Kit.sheet({title:nb?'ベスト更新':pi>=PADS?'フライト完了':'時間切れ',text:pi+' か所のマークに降りました。',body:Kit.list([...res.map((p,i)=>[(i+1)+' か所目',p+' 点']),['残り時間ボーナス',bonus+' 点'],['スコア',score+' 点',nb],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}
+const board=$('board');const downs=new Set();
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();downs.add(e.pointerId);burn=true;Kit.tone(90,.25,'sawtooth',.03)});
+const up=e=>{if(downs.delete(e.pointerId)&&!downs.size)burn=false};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key===' '){burn=true;e.preventDefault()}else if(e.key==='p'||e.key==='Escape')pause()});addEventListener('keyup',e=>{if(e.key===' ')burn=false});
+function draw(){const w=W(),h=H(),dk=isDark(),gy=h*.86,S=(gy-30)/TOP;Z+=((Math.min(PX,(w-70)/(Math.abs(b.x-pad.x)+24)))-Z)*.05;const X=x=>(x-cam)*Z+w/2,Y=y=>gy-y*S;ctx.clearRect(0,0,w,h);
+  const g=ctx.createLinearGradient(0,0,0,gy);g.addColorStop(0,dk?'#0d1633':'#7fb7ff');g.addColorStop(.7,dk?'#3a2d55':'#ffd9b8');g.addColorStop(1,dk?'#5a3a4a':'#ffb98a');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  /* 層 */for(let i=0;i<5;i++){const y0=Y(i*LAYER),y1=Y((i+1)*LAYER),v=layers[i]||0;ctx.fillStyle=i%2?(dk?'rgba(255,255,255,.03)':'rgba(255,255,255,.12)'):'rgba(0,0,0,0)';ctx.fillRect(0,y1,w,y0-y1);
+    ctx.strokeStyle=dk?'rgba(255,255,255,.18)':'rgba(255,255,255,.55)';ctx.lineWidth=2;const ym=(y0+y1)/2,off=((performance.now()/1000*v*Z*1.5)%60+60)%60;for(let x=-60+off;x<w+60;x+=60){ctx.beginPath();ctx.moveTo(x,ym);ctx.lineTo(x+Math.sign(v)*Math.min(30,Math.abs(v)*4),ym);ctx.stroke()}
+    ctx.fillStyle=dk?'rgba(0,0,0,.45)':'rgba(255,255,255,.85)';ctx.beginPath();ctx.roundRect?ctx.roundRect(6,ym-11,52,22,11):ctx.rect(6,ym-11,52,22);ctx.fill();ctx.fillStyle=v>0?'#0a84ff':'#ff375f';ctx.font=FONT(800,12);ctx.textAlign='center';ctx.fillText((v>0?'→ ':'← ')+Math.abs(v).toFixed(0),32,ym+4)}
+  ctx.fillStyle=dk?'#2c3e2a':'#86c06a';ctx.fillRect(0,gy,w,h-gy);for(let k=-10;k<20;k++){const x=X(Math.floor(cam/30)*30+k*30);ctx.fillStyle=k%2?(dk?'#2f4a2d':'#9bd27f'):(dk?'#3a5a36':'#c3e39a');ctx.fillRect(x,gy,30*Z+1,h-gy)}
+  /* 木 */for(let k=-6;k<14;k++){const tx=Math.floor(cam/23)*23+k*23+((k*7)%5);const x=X(tx);ctx.fillStyle=dk?'#1d3a1f':'#3e8f45';ctx.beginPath();ctx.arc(x,gy-6,7,0,7);ctx.fill();ctx.fillStyle='#8a5a32';ctx.fillRect(x-1,gy-2,2,4)}
+  if(pad){const x=X(pad.x);ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse?ctx.ellipse(x,gy+6,pad.r*2.2*Z,8,0,0,7):ctx.rect(x-40,gy,80,10);ctx.fill();ctx.fillStyle='#ff3b30';ctx.beginPath();ctx.ellipse?ctx.ellipse(x,gy+6,pad.r*1.1*Z,4.5,0,0,7):0;ctx.fill();ctx.strokeStyle='#ff3b30';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x-10,gy+1);ctx.lineTo(x+10,gy+11);ctx.moveTo(x+10,gy+1);ctx.lineTo(x-10,gy+11);ctx.stroke();
+    if(x<0||x>w){ctx.fillStyle='#ff3b30';const ax=x<0?14:w-14;ctx.beginPath();ctx.moveTo(ax+(x<0?-8:8),gy-30);ctx.lineTo(ax-(x<0?-8:8),gy-38);ctx.lineTo(ax-(x<0?-8:8),gy-22);ctx.fill()}}
+  for(const s of smoke){ctx.fillStyle='rgba(255,255,255,'+s.l*.25+')';ctx.beginPath();ctx.arc(X(s.x),Y(s.y)-40,4+(1-s.l)*10,0,7);ctx.fill()}
+  /* 気球 */if(b){const x=X(b.x),y=Y(b.y)-4;ctx.strokeStyle=dk?'#c7c7cc':'#6e6e73';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-6,y-10);ctx.lineTo(x-12,y-30);ctx.moveTo(x+6,y-10);ctx.lineTo(x+12,y-30);ctx.stroke();ctx.fillStyle='#a2744e';ctx.fillRect(x-7,y-10,14,10);
+    if(flame>0){ctx.fillStyle='rgba(255,159,10,'+flame+')';ctx.beginPath();ctx.moveTo(x-4,y-14);ctx.quadraticCurveTo(x,y-34-Math.random()*8,x+4,y-14);ctx.fill()}
+    const R=24,cy=y-52;
+    ctx.save();ctx.beginPath();ctx.moveTo(x-12,y-30);ctx.bezierCurveTo(x-R*1.4,cy+10,x-R*1.3,cy-R*1.3,x,cy-R*1.15);ctx.bezierCurveTo(x+R*1.3,cy-R*1.3,x+R*1.4,cy+10,x+12,y-30);ctx.closePath();ctx.clip();for(let i=0;i<6;i++){ctx.fillStyle=['#ff3b30','#ffd60a','#0a84ff','#30d158','#ffd60a','#ff3b30'][i];ctx.fillRect(x-R*1.4+i*R*2.8/6,cy-R*1.4,R*2.8/6+1,R*2.6)}ctx.restore();
+    ctx.fillStyle=dk?'#fff':'#1c1c1e';ctx.font=FONT(700,11);ctx.textAlign='center';ctx.fillText(Math.round(b.y)+' m',x,cy-R*1.3-6)}
+  /* 熱さメーター */ctx.fillStyle=dk?'rgba(0,0,0,.4)':'rgba(255,255,255,.75)';ctx.beginPath();ctx.roundRect?ctx.roundRect(w-26,20,14,110,7):ctx.rect(w-26,20,14,110);ctx.fill();ctx.fillStyle=heat>.5?'#ff9f0a':'#64d2ff';ctx.fillRect(w-23,20+107-heat*104,8,heat*104);ctx.fillStyle=dk?'#fff':'#1c1c1e';ctx.fillRect(w-28,74,18,2);ctx.font=FONT(600,10);ctx.textAlign='right';ctx.fillText('熱',w-30,26);
+  if(msg){ctx.globalAlpha=Math.min(1,msg.l*2);ctx.fillStyle=dk?'#fff':'#1c1c1e';ctx.font=FONT(800,20);ctx.textAlign='center';ctx.fillText(msg.t,w/2,28);ctx.globalAlpha=1}}
+function hud(){setT('sScore',score);setT('sPad',Math.min(PADS,pi+1)+'/'+PADS);setT('sBest',Kit.best(ID));setT('chipL','残り '+Math.ceil(tl)+' 秒');$('chipR').style.display=window.Net&&Net.on?'':'none';$('hint').style.opacity=state==='play'&&pi===0&&tl>140?1:0;if(window.Net&&Net.on&&state==='play')Net.score(score)}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play')update(dt);draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Gust',text:'高さで風を選んで、地面のマークへ降ります。5 か所の合計点を競います。',body:Kit.list([['押している間','バーナーで上がる'],['離す','冷えてゆっくり下がる'],['左の数字','その高さの風（向きと強さ）'],['マークの中心に近いほど','高得点（最大 200）'],['そっと降りる','+50 点'],['早く 5 か所終える','残り時間がボーナス'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'スタート',on:start}})}
+function pause(){if(state!=='play')return;state='paused';burn=false;downs.clear();Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+if(window.Net)Net.init({game:ID,title:'Gust',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+b={x:0,y:0,vx:0,vy:0,land:true};newLayers();pad={x:80,r:7};last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__gust={start,end(){if(state==='play')over()},
+  auto(i){if(state!=='play')return;/* 今バーナーを止めたらどこに降りるかを試算する */let x=b.x,y=b.y,vx=b.vx,vy=b.vy,ht=heat;for(let k=0;k<1200&&(y>0||k<5);k++){const d=1/60;ht=Math.max(0,ht-.16*d);const lf=(ht-.5)*20;vy+=(lf-vy*.6)*d;vx+=(windAt(y)-vx)*d*.45;y+=vy*d;x+=vx*d;if(y<=0&&k>5)break}
+    const dx=pad.x-b.x,dir=Math.sign(dx);if(b.land&&Math.abs(dx)<3){burn=false;return}if(!b.land&&Math.abs(x-pad.x)<4){burn=b.vy<-6&&b.y<15;return}
+    let best=0,bs=-1e9;for(let k=1;k<5;k++){const sc=layers[k]*dir-k*.2;if(sc>bs){bs=sc;best=k}}const ty=best*LAYER+LAYER/2;burn=b.y+b.vy*2.5<ty},
+  get s(){return{state,score,pi,x:Math.round(b.x),y:Math.round(b.y),vy:+b.vy.toFixed(1),vx:+b.vx.toFixed(1),heat:+heat.toFixed(2),pad:pad&&Math.round(pad.x),L:layers.map(v=>Math.round(v)),tl:Math.round(tl)}}};
+}
+</script>
+</body>
+</html>

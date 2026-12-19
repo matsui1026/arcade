@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Metro</title>
+<meta name="claude:search" content="Metro はスマートフォン向けのリアルタイム鉄道パズル。路線図のような盤面で、車庫のトンネルから一定間隔で出発する色付きの列車を、分岐器をタップして切り替えながら同じ色の駅へ導く。信号、踏切、急行列車、2色の列車、ループ線が段階的に登場する全 30 ステージと、出発間隔が縮んでいくエンドレスがあり、どのステージも最適な切り替えで全列車が正しく着けることをシミュレーションで保証している。iOS 純正アプリ風の白いカードとボトムシートのデザインで、ダークモードにも対応する。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 落ち着いた運行指令室。言葉は少なく、到着の和音とレールの小さな音で語る。
+IDEA: 路線図の上で分岐器を切り替え、色の列車を同じ色の駅へ。ひとつ先の列車を読む、指先の運行管理。
+PICTURE: 白いカードに描いた路線図。太い線と 45° の折れ、丸い角、白丸に色の縁の駅。トンネルから連結した列車が滑り出し、曲線に沿ってしなやかに曲がる。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。共通区間はグレー、各駅への線は駅の色。操作できる分岐器は blue、ロック中は grey、ミスは red。
+LAYOUT: 戻る → 大見出し → 成績行（到着／目標／ミス）→ 路線図カード（モードと残り本数のチップ）→ ステージ／凡例ボタン
+*/
+.board.shake{animation:shk .36s}
+@keyframes shk{20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-3px)}}
+.board{cursor:pointer}
+.sgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.sg{height:60px;border:0;border-radius:12px;background:var(--card);color:var(--ink);font:600 17px/1 var(--display);font-variant-numeric:tabular-nums;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;transition:transform .12s}
+.sg:active{transform:scale(.95)}.sg.cur{box-shadow:inset 0 0 0 2px var(--blue)}.sg:disabled{color:var(--ink3);cursor:default}
+.sg .st{display:flex;gap:1px}.sg .st svg{width:11px;height:11px}
+.on{fill:var(--yellow)}.off{fill:var(--fill)}
+.sg .lk{width:13px;height:13px;fill:var(--ink3)}
+.big-st{display:flex;justify-content:center;gap:10px;margin:2px 0 16px}
+.big-st .off{fill:var(--ink3);opacity:.5}.big-st svg{width:46px;height:46px;animation:pop .5s cubic-bezier(.3,1.6,.5,1) both}.big-st svg:nth-child(2){animation-delay:.12s}.big-st svg:nth-child(3){animation-delay:.24s}
+@keyframes pop{from{transform:scale(.2);opacity:0}}
+.ctl{white-space:nowrap;gap:6px}
+.lg{width:30px;height:30px;flex:none}
+.row .tx{flex:1}
+@media(prefers-reduced-motion:reduce){.board.shake,.big-st svg{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">鉄道パズル</div><h1>Metro</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sArr">0</b><span>到着</span></div>
+    <div class="stat"><b id="sTgt">0</b><span id="sTgtL">目標</span></div>
+    <div class="stat"><b id="sMiss">0 / 3</b><span>ミス</span></div>
+  </div>
+  <div class="board" id="board" aria-label="路線図。分岐器や信号をタップして切り替え">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint">分岐器をタップして、列車を同じ色の駅へ</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="levels" aria-label="ステージ選択"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg>ステージ</button>
+    <button class="ctl" id="legendBtn" aria-label="凡例"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="7" r="2"/><circle cx="6" cy="17" r="2"/><path d="M11 7h9M11 17h9"/></svg>凡例</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='metro',NST=30,$=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c;bgKey=''});
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/*CORE-BEGIN*/
+/* ===== 路線・列車・シミュレーション：ゲーム本体と生成時の検証ボットで同じ step() を使う（固定タイムステップ） ===== */
+const DT=1/60,PRE=.32,POST=.1,GAP=.24,ACC=2.4,DEC=7,LOOK=2.4,RES=1,X0=.8,TOPY=1.72,DEPY=.95,YMAX=9.2;
+const PAL=['blue','orange','green','pink','purple','teal'];
+const tlen=ex=>ex?1.44:1.08;
+function mkPath(P){const f=[P[0]];
+  for(let i=1;i<P.length-1;i++){const a=P[i-1],p=P[i],b=P[i+1],l1=Math.hypot(p[0]-a[0],p[1]-a[1]),l2=Math.hypot(b[0]-p[0],b[1]-p[1]);
+    const u1=[(p[0]-a[0])/l1,(p[1]-a[1])/l1],u2=[(b[0]-p[0])/l2,(b[1]-p[1])/l2],th=Math.acos(Math.max(-1,Math.min(1,u1[0]*u2[0]+u1[1]*u2[1])));
+    if(th<1e-3){f.push(p);continue}const tl=Math.min(.42*Math.tan(th/2),l1*.5,l2*.5),t1=[p[0]-u1[0]*tl,p[1]-u1[1]*tl],t2=[p[0]+u2[0]*tl,p[1]+u2[1]*tl];
+    for(let j=0;j<=12;j++){const u=j/12,v=1-u;f.push([v*v*t1[0]+2*v*u*p[0]+u*u*t2[0],v*v*t1[1]+2*v*u*p[1]+u*u*t2[1]])}}
+  f.push(P[P.length-1]);const cum=[0];for(let i=1;i<f.length;i++)cum.push(cum[i-1]+Math.hypot(f[i][0]-f[i-1][0],f[i][1]-f[i-1][1]));
+  const len=cum[cum.length-1],n=Math.max(2,Math.ceil(len/.02)+1),h=len/(n-1),xs=new Float64Array(n),ys=new Float64Array(n);
+  for(let i=0,q=0;i<n;i++){const s=i*h;while(q<f.length-2&&cum[q+1]<s)q++;const sg=cum[q+1]-cum[q]||1,u=Math.min(1,Math.max(0,(s-cum[q])/sg));
+    xs[i]=f[q][0]+(f[q+1][0]-f[q][0])*u;ys[i]=f[q][1]+(f[q+1][1]-f[q][1])*u}
+  return {xs,ys,n,h,len,pts:P}}
+const at=(P,s)=>{const q=Math.max(0,Math.min(P.n-1,s/P.h)),i=Math.min(P.n-2,q|0),u=q-i;return [P.xs[i]+(P.xs[i+1]-P.xs[i])*u,P.ys[i]+(P.ys[i+1]-P.ys[i])*u]};
+function cfg(s){if(!s)return {K:5,sig:1,xing:1,ex:.28,two:.2,loop:0,iv:4.4,gap:.9,v:1.05,target:1e9,endless:1};
+  const u=(s-1)/29;return {K:s<=2?2:s<=5?3:s<=10?(s%2?3:4):s<=18?4:s<=22?(s%2?4:5):s<=26?4:5,sig:s>=7,xing:s>=11&&(s<=14||s%2===1||s>=27),
+    ex:s>=15?(s<=18?.3:.24):0,two:s>=19?(s<=22?.34:.22):0,loop:s>=23&&(s<=26||s%2===0),iv:5.4-2.3*u,gap:1.15-.3*u,v:.92+.16*u,target:6+Math.floor(s/2)}}
+/* 二分木の路線を 45° の折れで配置。木の通り順に列を割り当てるので線は交差しない */
+function tryMap(c,K,R){const sh=n=>{if(n===1)return {n:1};const l=Math.max(1,Math.min(n-1,Math.round(n/2+(R()-.5)*n)));return {n,l:sh(l),r:sh(n-l)}};
+  const T=sh(K),cols=[0,1,2,3,4,5];while(cols.length>K)cols.splice(R()*cols.length|0,1);let li=0;
+  const setX=d=>{if(d.n===1){d.x=cols[li++];return}setX(d.l);setX(d.r);const dl=Math.abs(d.r.x-d.l.x);d.str=R()<.5?0:1;d.x=d.str?d.r.x:d.l.x;d.dl=dl};setX(T);
+  const N=[],E=[],node=(t,x,y,o)=>{N.push(Object.assign({id:N.length,t,x,y,out:[],inn:[]},o||{}));return N.length-1};
+  const edge=(a,b,pts)=>{E.push({id:E.length,a,b,P:mkPath(pts||via(a,b))});N[a].out.push(E.length-1);N[b].inn.push(E.length-1);return E.length-1};
+  const via=(a,b)=>{const A=N[a],B=N[b],dx=Math.abs(B.x-A.x);return dx<1e-6?[[A.x,A.y],[B.x,B.y]]:[[A.x,A.y],[B.x,A.y+dx],[B.x,B.y]]};
+  const xd=X0+T.x,dep=node('depot',xd,DEPY),M={N,E,depot:dep,sigs:[],xings:[],loop:!!c.loop,merges:[]};
+  let top=dep,y=TOPY+(c.sig?1.4:.7),side=T.x<=2?1:-1;
+  if(c.loop){const yM=TOPY+(c.sig?1.05:.6),yS=yM+.95,m=node('mg',xd,yM),s=node('sw',xd,yS,{loop:1});edge(dep,m);edge(m,s);M.merges.push(m);
+    M.loopSw=s;M.side=side;M.lp=[s,m];top=s;y=yS+.9;M.yM=yM}
+  const sn=(v)=>Math.round(v*20)/20;let bad=false;
+  const place=(d,yy)=>{if(yy>YMAX+1e-6){bad=true;return 0}if(d.n===1)return node('st',X0+d.x,yy);const id=node('sw',X0+d.x,yy);
+    const kids=d.str?[d.r,d.l]:[d.l,d.r];for(const ch of kids){const dx=Math.abs(ch.x-d.x);let cy=sn(yy+dx+.85+R()*.25);
+      if(ch.n===1&&cy<=YMAX)cy=sn(Math.min(YMAX,cy+R()*1.4));const k=place(ch,cy);if(bad)return 0;edge(id,k)}return id};
+  const root=place(T,sn(y));if(bad)return null;
+  if(c.loop){edge(top,root);const s=M.loopSw,m=M.lp[1],x=xd,sd=side,yS=N[s].y,yM=N[m].y;edge(s,m,[[x,yS],[x+sd*.8,yS+.8],[x+sd*1.6,yS],[x+sd*1.6,yM],[x+sd*.8,yM-.8],[x,yM]])}
+  else edge(dep,root);
+  const sts=N.filter(n=>n.t==='st');const pal=PAL.slice();for(let i=pal.length-1;i>0;i--){const j=R()*(i+1)|0;[pal[i],pal[j]]=[pal[j],pal[i]]}
+  sts.forEach((n,i)=>n.col=pal[i]);M.stations=sts.map(n=>n.id);M.switches=N.filter(n=>n.t==='sw').map(n=>n.id);M.stByCol={};sts.forEach(n=>M.stByCol[n.col]=n.id);
+  const e0=N[dep].out[0];
+  if(c.sig){M.sigs.push({e:e0,s:TOPY+.5-DEPY})}
+  if(c.xing){const cand=E.filter(e=>N[e.b].t==='st'&&N[e.a].t==='sw').filter(e=>{const dx=Math.abs(N[e.b].x-N[e.a].x),sv=dx*Math.SQRT2+.2;return e.P.len-1.6>=Math.max(sv+.15,1.05)});
+    if(!cand.length)return null;const e=cand[R()*cand.length|0];M.sigs.push({e:e.id,s:e.P.len-1.6});const per=7.5+R()*2;M.xings.push({e:e.id,s:e.P.len-.85,per,cl:2.6,ph:R()*per})}
+  /* 信号灯は線から離れた側に置く */
+  for(const g of M.sigs){const P=E[g.e].P,p=at(P,g.s),q=at(P,g.s+.05),tx=q[0]-p[0],ty=q[1]-p[1],tl=Math.hypot(tx,ty)||1,nx=-ty/tl,ny=tx/tl;let best=-1;
+    for(const sg of [1,-1]){const cx=p[0]+nx*sg*.4,cy=p[1]+ny*sg*.4;let md=9;for(const e of E){if(e.id===g.e)continue;for(let i=0;i<e.P.n;i+=4)md=Math.min(md,Math.hypot(e.P.xs[i]-cx,e.P.ys[i]-cy))}
+      for(const n of N)md=Math.min(md,Math.hypot(n.x-cx,n.y-cy)+.1);if(cx<.25||cx>6.35)md=-1;if(md>best){best=md;g.px=cx;g.py=cy;g.x=p[0];g.y=p[1];g.nx=nx*sg;g.ny=ny*sg}}}
+  const cs=[...M.switches.map(i=>[N[i].x,N[i].y]),...M.sigs.map(g=>[g.px,g.py])];for(let i=0;i<cs.length;i++)for(let j=i+1;j<cs.length;j++)if(Math.hypot(cs[i][0]-cs[j][0],cs[i][1]-cs[j][1])<.8)return null;
+  M.sigOn={};M.sigs.forEach((g,i)=>(M.sigOn[g.e]||(M.sigOn[g.e]=[])).push(i));M.xOn={};M.xings.forEach((x,i)=>(M.xOn[x.e]||(M.xOn[x.e]=[])).push(i));
+  M.paths={};const dfs=(nid,es)=>{const n=N[nid];if(n.t==='st'){M.paths[nid]=plan(M,es);return}const o=n.t==='sw'&&n.loop?[n.out[0]]:n.out;for(const e of o)dfs(E[e].b,es.concat(e))};dfs(dep,[]);
+  return M}
+function plan(M,es){const pos={},sw={},sg={},xs={};let c=0;for(const e of es){const ed=M.E[e],a=M.N[ed.a];if(a.t==='sw')sw[a.id]=a.out.indexOf(e);
+    (M.sigOn[e]||[]).forEach(g=>sg[g]=c+M.sigs[g].s);(M.xOn[e]||[]).forEach(x=>xs[x]=c+M.xings[x].s);c+=ed.P.len;pos[ed.b]=c}return {es,pos,sw,sg,xs,len:c}}
+function genMap(c,R){for(let t=0;t<400;t++){const m=tryMap(c,Math.max(2,c.K-(t>220?1:0)-(t>330?1:0)),R);if(m)return m}return null}
+const closed=(x,t)=>((t+x.ph)%x.per+x.per)%x.per<x.cl;
+function newSim(M){const n=M.N.length;return {t:0,nx:0,tr:[],sw:new Array(n).fill(0),red:M.sigs.map(()=>false),go:M.sigs.map(()=>-1),rsv:{},lk:new Array(n).fill(0),lastRel:new Array(n).fill(-99),lastSt:new Array(n).fill(-1),
+  ok:0,miss:0,arr:0,ev:[],uid:0,viol:null,snapped:-1,lastTgt:-1}}
+function pickTgt(M,S,cols){const ids=cols.map(c=>M.stByCol[c]);return ids.includes(S.lastTgt)?S.lastTgt:ids[0]}
+const passedNode=(M,T,nid)=>{for(let i=T.route.length-1;i>=0;i--)if(M.E[T.route[i]].a===nid)return T.d-T.len-POST>T.rs[i];return true};
+function step(M,S,sched,opt){const E=M.E,N=M.N;S.ev=[];
+  if(opt.snap&&S.nx<sched.length&&S.snapped<S.nx&&S.t+DT>=sched[S.nx].t){S.snapped=S.nx;opt.snap(S.nx,S)}
+  S.t+=DT;const act=S.tr.filter(T=>!T.done);
+  if(S.nx<sched.length&&S.t>=sched[S.nx].t){const q=sched[S.nx],e0=N[M.depot].out[0],L=tlen(q.ex);
+    if(act.every(T=>{const i=T.route.indexOf(e0);return i<0||T.d-T.len-T.rs[i]>=L+GAP})){
+      const T={id:S.uid++,j:S.nx,cols:q.cols,ex:q.ex,vm:opt.v*(q.ex?1.6:1),len:L,v:opt.v*.6,d:0,route:[e0],rs:[0],done:0,lk:[],tgt:-1,fade:0,odo:0};
+      if(opt.bot){T.tgt=pickTgt(M,S,q.cols);S.lastTgt=T.tgt}S.tr.push(T);act.push(T);S.nx++;S.ev.push({k:'spawn',T})}}
+  const occ={};for(const T of act)for(let i=0;i<T.route.length;i++){const e=T.route[i],L=E[e].P.len,a=Math.max(0,T.d-T.len-T.rs[i]),b=Math.min(L,T.d-T.rs[i]);if(b>0&&a<L&&b>=a)(occ[e]||(occ[e]=[])).push([a,b,T.id])}
+  for(const m of M.merges){const r=S.rsv[m];if(r!==undefined){const T=act.find(x=>x.id===r);const appr=T&&E[T.route[T.route.length-1]].b===m;if(!T||(!appr&&passedNode(M,T,m)))delete S.rsv[m]}
+    if(S.rsv[m]===undefined){let bt=null,bd=1e9;for(const T of act){const i=T.route.length-1,ed=E[T.route[i]];if(ed.b!==m)continue;const rem=T.rs[i]+ed.P.len-T.d;if(rem<=RES&&rem<bd){bd=rem;bt=T}}if(bt)S.rsv[m]=bt.id}}
+  for(const T of act){let lim=LOOK+1,dist=0,i=T.route.length-1,e=T.route[i],off=T.d-T.rs[i];
+    for(let hop=0;hop<6&&dist<LOOK;hop++){const ed=E[e],L=ed.P.len;
+      for(const g of M.sigOn[e]||[])if(S.red[g]&&M.sigs[g].s>off+1e-6)lim=Math.min(lim,dist+M.sigs[g].s-off-.02);
+      for(const p of occ[e]||[])if(p[2]!==T.id&&p[0]>=off-1e-9)lim=Math.min(lim,dist+p[0]-off-GAP);
+      const n=N[ed.b],rem=dist+L-off;if(n.t==='mg'&&S.rsv[n.id]!==undefined&&S.rsv[n.id]!==T.id)lim=Math.min(lim,rem-.32);
+      if(n.t==='st')break;e=n.t==='sw'?n.out[S.sw[n.id]]:n.out[0];dist=rem;off=0}
+    T.v=Math.min(T.vm,T.v+ACC*DT,Math.sqrt(2*DEC*Math.max(0,lim)));let adv=T.v*DT;if(adv>lim)adv=Math.max(0,lim);T.nd=T.d+adv}
+  for(const T of act){const pd=T.d;T.d=T.nd;T.odo+=T.d-pd;
+    for(;;){const i=T.route.length-1,ed=E[T.route[i]],end=T.rs[i]+ed.P.len;if(T.d<end-1e-9)break;const n=N[ed.b];
+      if(n.t==='st'){T.d=end;T.done=1;T.v=0;const ok=T.cols.includes(n.col);S.arr++;if(ok)S.ok++;else{S.miss++;if(opt.check)viol(S,T.j,'wrong',.9)}S.ev.push({k:'arr',T,n,ok});break}
+      const ne=n.t==='sw'?n.out[S.sw[n.id]]:n.out[0];if(n.t==='sw')S.ev.push({k:'pass',T,n});T.route.push(ne);T.rs.push(end)}
+    for(let i=0;i<T.route.length;i++)for(const xi of M.xOn[T.route[i]]||[]){const p=T.rs[i]+M.xings[xi].s;if(pd<p&&p<=T.d){const bad=closed(M.xings[xi],S.t);S.ev.push({k:'xing',T,xi,bad});if(bad){S.miss++;if(opt.check)viol(S,T.j,'xing',.9)}}}
+    while(T.route.length>1&&T.rs[1]<T.d-T.len-POST-.5){T.route.shift();T.rs.shift()}}
+  const now=new Array(N.length).fill(0);
+  for(const T of act){if(T.done){T.lk=[];continue}const lk=[];
+    for(let i=0;i<T.route.length;i++){const ed=E[T.route[i]],p=T.rs[i]+ed.P.len,n=N[ed.b];if(n.t!=='sw')continue;
+      if((p<=T.d&&p>=T.d-T.len-POST)||(i===T.route.length-1&&p>T.d&&p-T.d<=PRE))lk.push(n.id)}
+    for(const x of lk){now[x]++;if(!T.lk.includes(x)&&opt.check){const need=M.paths[T.tgt].sw[x],st=S.sw[x];
+        if(need===undefined||st!==need)viol(S,T.j,'state',.9);else if(!S.lk[x]&&st!==S.lastSt[x]&&S.t-S.lastRel[x]<opt.gap)viol(S,T.j,'gap',opt.gap-(S.t-S.lastRel[x])+.3);
+        S.lastSt[x]=st}}
+    T.lk=lk}
+  for(let x=0;x<N.length;x++)if(S.lk[x]&&!now[x])S.lastRel[x]=S.t;S.lk=now;
+  for(let gi=0;gi<M.sigs.length;gi++)if(S.go[gi]>=0){const T=act.find(x=>x.id===S.go[gi]);if(!T||T.done||!M.paths[T.tgt]||M.paths[T.tgt].sg[gi]<T.d)S.go[gi]=-1}}
+function viol(S,j,k,add){if(!S.viol)S.viol={j,k,add}}
+/* 最適制御ボット：各分岐器を「次にそこへ来る列車」の行き先に合わせ、信号は踏切と分岐の時間的な衝突を避けて出す */
+function bot(M,S,gap){const act=S.tr.filter(T=>!T.done);
+  for(const x of M.switches){if(S.lk[x])continue;let best=null,bd=1e9;
+    for(const T of act){const P=M.paths[T.tgt],p=P.pos[x];if(p===undefined||P.sw[x]===undefined)continue;const dd=p-T.d;if(dd>=-1e-6&&dd<bd){bd=dd;best=P.sw[x]}}
+    if(best!==null)S.sw[x]=best}
+  M.sigs.forEach((g,gi)=>{let T0=null,bd=1e9;for(const T of act){const p=M.paths[T.tgt].sg[gi];if(p===undefined)continue;const dd=p-T.d;if(dd>=-1e-6&&dd<bd){bd=dd;T0=T}}
+    if(!T0||bd>1.6){S.red[gi]=false;return}if(S.go[gi]===T0.id){S.red[gi]=false;return}
+    if(safe(M,S,T0,act,gap)){S.red[gi]=false;S.go[gi]=T0.id}else S.red[gi]=true})}
+function safe(M,S,T,act,gap){const P=M.paths[T.tgt],w=v=>(T.vm-v)/(2*ACC);
+  for(const ci in P.xs){const pc=P.xs[ci];if(pc<T.d||pc-T.d>4)continue;const tt=(pc-T.d)/T.vm+w(T.v);for(let u=-.45;u<=.36;u+=.05)if(closed(M.xings[ci],S.t+tt+u))return false}
+  for(const x in P.sw){const pX=P.pos[x];if(pX<T.d)continue;const tT=(pX-PRE-T.d)/T.vm+w(T.v);
+    for(const A of act){if(A===T)continue;const Q=M.paths[A.tgt],pa=Q.pos[x];if(pa===undefined||Q.sw[x]===undefined||A.d-A.len-POST>pa||pa-A.d>pX-T.d||Q.sw[x]===P.sw[x])continue;
+      if(A.v<.05)return false;const tA=(pa+POST+A.len-A.d)/A.vm+(A.vm-A.v)/(2*ACC);if(tT-tA<gap+.35)return false}}
+  return true}
+const clone=o=>typeof structuredClone==='function'?structuredClone(o):JSON.parse(JSON.stringify(o));
+/* 時刻表の修正：ボットで走らせ、衝突（切り替えの間に合わない／誤着／踏切）が出たら、その列車以降の出発を遅らせて直前のスナップショットからやり直す */
+function Solver(M,c,sched){this.M=M;this.c=c;this.sched=sched;this.S=newSim(M);this.snaps=[];this.fix=0;
+  this.opt={bot:1,check:1,gap:c.gap,v:c.v,snap:(j,s)=>{this.snaps[j]=clone(s)}}}
+Solver.prototype.run=function(untilT,minJ){const M=this.M,sc=this.sched;
+  while(this.S.t<untilT){bot(M,this.S,this.c.gap);step(M,this.S,sc,this.opt);const S=this.S;
+    if(S.viol){if(++this.fix>900)return false;const v=S.viol;if(v.j<(minJ||0)||!this.snaps[v.j])return false;for(let q=v.j;q<sc.length;q++)sc[q].t+=v.add;this.S=clone(this.snaps[v.j]);continue}
+    for(let j=0;j<S.nx-12;j++)this.snaps[j]=undefined;
+    if(S.nx>=sc.length&&S.tr.every(T=>T.done))return true;if(sc.length&&S.t>sc[sc.length-1].t+150)return false}
+  return true};
+function mkTrain(M,c,R,i,t){const cols=M.stations.map(id=>M.N[id].col),a=cols[R()*cols.length|0];let cs=[a];
+  if(c.two&&i>1&&cols.length>1&&R()<c.two){let b;do b=cols[R()*cols.length|0];while(b===a);cs=[a,b]}return {t,cols:cs,ex:!!(c.ex&&i>1&&R()<c.ex),t0:t}}
+function genStage(s){const c=cfg(s);
+  for(let a=0;a<60;a++){const R=Kit.rng('metro-'+s+'-'+a),M=genMap(c,R);if(!M)continue;const sched=[];let t=1.4;
+    for(let i=0;i<c.target+2;i++){sched.push(mkTrain(M,c,R,i,t));t+=c.sig&&i>1&&R()<.3?1.6+R()*.4:c.iv*(.85+R()*.3)}
+    if(M.stations.some(id=>!sched.some(q=>q.cols.includes(M.N[id].col))))continue;
+    const sv=new Solver(M,c,sched);if(!sv.run(1e9))continue;M.sched=sched;M.c=c;M.s=s;M.att=a;return M}
+  return null}
+function Endless(seed){const c=cfg(0);c.loop=seed%2;this.c=c;const R=Kit.rng('metro-endless-'+seed);let M=null;while(!M)M=genMap(c,R);this.M=M;M.c=c;this.R=R;this.sched=[];this.sv=new Solver(M,c,this.sched);this.i=0}
+Endless.prototype.ext=function(gameT,gameNx){const sc=this.sched;while(!sc.length||sc[sc.length-1].t<gameT+100){const t=sc.length?sc[sc.length-1].t+Math.max(1.9,this.c.iv*Math.pow(.986,this.i))*(.9+this.R()*.2):1.4;sc.push(mkTrain(this.M,this.c,this.R,this.i++,t))}
+  return this.sv.run(gameT+75,(gameNx||0)+1)};
+/*CORE-END*/
+
+/* ---------- 状態 ---------- */
+const stageCache={},stageMap=s=>stageCache[s]||(stageCache[s]=genStage(s));
+const INTRO={7:['sig','信号','タップで赤（止める）と緑（進める）を切り替え。前の列車が分岐器を抜けるまで待たせると、切り替える時間が作れます。'],
+  11:['xing','踏切','道路側が赤の間に列車が通るとミス。手前の信号で止めて、開くのを待ちましょう。'],15:['ex','急行','ふつうの列車より速く走ります。前の列車に追いつくと後ろについて減速します。'],
+  19:['two','2色の列車','車体の 2 色のうち、どちらの色の駅に着いても正解です。'],23:['loop','ループ線','ループ側に切り替えると列車がぐるりと回り、時間をかせげます。']};
+let mode=Kit.store.get('arcade-metro-mode','stage')==='endless'?'endless':'stage',stage=1,M=null,S=null,sched=[],EN=null,state='menu',acc=0,lastT=0,focus=-1,flash=0,clearT=0,lastTick=0,hintT=0,bestNow=0;
+let parts=[],pops=[],glows={},lockFx={};
+let prog=(()=>{try{const a=JSON.parse(Kit.store.get('arcade-metro-stars','[]'));return Array.from({length:NST},(_,i)=>+a[i]||0)}catch(e){return Array(NST).fill(0)}})();
+let seen=+Kit.store.get('arcade-metro-seen',0)||0;
+const total=()=>prog.reduce((a,b)=>a+b,0),clearedN=()=>prog.filter(x=>x).length;
+const unlocked=s=>s<=3||prog[s-2]>0||prog[s-3]>0;
+const nextStage=()=>{for(let i=1;i<=NST;i++)if(!prog[i-1])return i;return NST};
+const simOpt=()=>({v:M.c.v});
+
+/* ---------- ジオメトリ ---------- */
+const W=6.6,H=10.2,board=$('board'),cv=$('cv');let k=50,ox=0,oy=0,bgKey='',bgC=document.createElement('canvas');
+const view=Kit.canvas(cv,()=>{bgKey=''});
+/* 路線図の外接矩形に合わせて拡大（小さな路線も盤面いっぱいに。上はチップ、下はヒントの分を空ける） */
+function fit(){const w=view.w,h=view.h,base=Math.min(w/W,h/H);if(!M){k=base;ox=(w-W*k)/2;oy=(h-H*k)/2;return}
+  const dp=M.N[M.depot],pts=[[dp.x-1.9,DEPY-.2],[dp.x+1.9,TOPY]];for(const n of M.N)pts.push([n.x,n.y]);for(const e of M.E)for(let i=0;i<e.P.n;i+=8)pts.push([e.P.xs[i],e.P.ys[i]]);
+  for(const g of M.sigs)pts.push([g.px,g.py]);for(const x of M.xings){const p=at(M.E[x.e].P,x.s);pts.push([p[0]-.75,p[1]],[p[0]+.75,p[1]])}
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of pts){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])}
+  x0-=.45;x1+=.45;y0-=.15;y1+=.5;const top=46,bot=34;k=Math.min(w/(x1-x0),(h-top-bot)/(y1-y0),base*1.5);ox=(w-(x1-x0)*k)/2-x0*k;oy=top+((h-top-bot)-(y1-y0)*k)/2-y0*k}
+const X=x=>ox+x*k,Y=y=>oy+y*k;
+const num3=s=>s.match(/[\d.]+/g).map(Number);
+const rgba=(c,a)=>{const m=num3(c);return 'rgba('+m[0]+','+m[1]+','+m[2]+','+a+')'};
+const mix=(a,b,t)=>{const x=num3(a),y=num3(b);return 'rgb('+[0,1,2].map(i=>Math.round(x[i]+(y[i]-x[i])*t)).join(',')+')'};
+const isDark=()=>num3(C.bg)[0]<60;
+const trackCol=()=>mix(C.ink,C.card,.6);
+const ctrls=()=>M?[...M.switches.map(id=>({k:'sw',id,x:M.N[id].x,y:M.N[id].y})),...M.sigs.map((g,i)=>({k:'sig',id:i,x:g.px,y:g.py}))]:[];
+function posR(T,dist){let i=T.route.length-1;while(i>0&&dist<T.rs[i])i--;return at(M.E[T.route[i]].P,dist-T.rs[i])}
+
+/* ---------- 進行 ---------- */
+function hud(){const st=mode==='stage';$('sArr').textContent=S?S.ok:0;$('sTgtL').textContent=st?'目標':'ベスト';$('sTgt').textContent=st?(M?M.c.target:0):Math.max(bestNow,Kit.best(ID));
+  const ms=S?S.miss:0;$('sMiss').textContent=ms+' / 3';$('sMiss').style.color=ms?'var(--red)':'';
+  $('chipL').textContent=st?'ステージ '+stage:'エンドレス';
+  if(st)$('chipR').textContent='あと '+Math.max(0,(M?M.c.target:0)-(S?S.ok:0))+' 本';
+  else{const q=EN&&EN.sched,j=S?S.nx:0,iv=q&&q[j+1]&&q[j]?Math.max(0,q[j+1].t-q[j].t):EN?EN.c.iv:0;$('chipR').textContent='間隔 '+iv.toFixed(1)+' 秒'}}
+function begin(){S=newSim(M);acc=0;lastT=0;focus=-1;flash=0;parts=[];pops=[];glows={};lockFx={};bgKey='';state='play';hintT=performance.now();$('hint').style.opacity=1;hud()}
+function startStage(s){Kit.hideSheet();mode='stage';Kit.store.set('arcade-metro-mode','stage');stage=Math.max(1,Math.min(NST,s));M=stageMap(stage);sched=M.sched;EN=null;begin();
+  $('hint').textContent=stage===1?'分岐器をタップして、列車を同じ色の駅へ':INTRO[stage]?INTRO[stage][1]+'が登場':'矢印が今の進路。次の列車を先読みしよう';
+  const it=INTRO[stage];if(it&&!(seen>>stage&1)){seen|=1<<stage;Kit.store.set('arcade-metro-seen',seen);state='paused';
+    Kit.sheet({title:'新しい要素',text:it[2],body:'<div class="list">'+lrow(it[0],it[1],'ステージ '+stage+' から登場')+'</div>',primary:{label:'はじめる',on:()=>{state='play';lastT=0}}})}
+  Kit.tone(660,.08,'triangle',.05);setTimeout(()=>{if(stage<NST)stageMap(stage+1)},600)}
+function startEndless(){Kit.hideSheet();mode='endless';Kit.store.set('arcade-metro-mode','endless');EN=new Endless((Math.random()*1e9)|0);M=EN.M;EN.ext(0);sched=EN.sched;bestNow=0;begin();
+  $('hint').textContent='間隔はだんだん縮みます。ミス 3 回で終了';Kit.tone(660,.08,'triangle',.05)}
+function onEvent(ev){const T=ev.T;
+  if(ev.k==='arr'){const n=ev.n,col=C[n.col];glows[n.id]={t:performance.now(),ok:ev.ok};T.fade=performance.now();
+    if(ev.ok){burst(n.x,n.y,[col,C.yellow,'rgb(255,255,255)'],RM?4:18);pops.push({x:n.x,y:n.y-.5,t:'+1',c:col,life:1});
+      const b=[523.25,587.33,659.25,698.46,783.99,880][PAL.indexOf(n.col)%6];Kit.chord([b,b*1.26,b*1.5],.32,'sine',.06,.05);Kit.buzz(10);$('hint').style.opacity=0}
+    else miss(n.x,n.y,'ちがう駅');hud()}
+  if(ev.k==='xing'&&ev.bad){const x=M.xings[ev.xi],p=at(M.E[x.e].P,x.s);miss(p[0],p[1],'踏切');hud()}
+  if(ev.k==='pass')Kit.tone(1400,.02,'square',.015);
+  if(ev.k==='spawn')Kit.tone(330,.12,'triangle',.03)}
+function miss(x,y,why){flash=performance.now();pops.push({x,y:y-.5,t:why,c:C.red,life:1.2});burst(x,y,[C.red,C.orange],RM?3:12);
+  Kit.tone(160,.22,'sawtooth',.06);Kit.tone(110,.3,'square',.03);Kit.buzz([40,50,40]);if(!RM){board.classList.remove('shake');void board.offsetWidth;board.classList.add('shake')}}
+function checkEnd(){if(state!=='play')return;
+  if(S.miss>=3){state='over';setTimeout(()=>mode==='stage'?failed():endlessOver(),900);return}
+  if(mode==='stage'&&S.ok>=M.c.target){state='clear';clearT=performance.now();Kit.chord([523.25,659.25,783.99,1046.5],.5,'sine',.07,.08);Kit.buzz([16,40,26]);
+    for(const id of M.stations)glows[id]={t:performance.now()+Math.random()*300,ok:1};setTimeout(cleared,RM?600:1500)}
+  if(mode==='endless'&&S.ok>bestNow){bestNow=S.ok}}
+const stars=m=>Math.max(1,3-m);
+function cleared(){state='over';const st=stars(S.miss),i=stage-1;if(st>prog[i]){prog[i]=st;Kit.store.set('arcade-metro-stars',JSON.stringify(prog))}hud();
+  Kit.sheet({title:'ステージ '+stage+' クリア',text:S.miss?'ミスなしで星 3 つ。分岐器は一歩先の列車に合わせて。':'ミスなしの完璧な運行です。',
+    body:'<div class="big-st">'+stars3(st)+'</div>'+Kit.list([['到着',S.ok+' / '+M.c.target],['ミス',S.miss],['クリアしたステージ',clearedN()+' / '+NST],['星の合計',total()+' / '+NST*3]])+'<button class="pill sub" data-act="grid" style="margin:-8px 0 8px">ステージを選ぶ</button>',
+    primary:stage<NST?{label:'次のステージ',on:()=>startStage(stage+1)}:{label:'エンドレスへ',on:startEndless},secondary:{label:'もう一度',on:()=>startStage(stage)}})}
+function failed(){Kit.sheet({title:'運行終了',text:'ミスが 3 回になりました。次の列車の色を見て、先に分岐器を合わせておきましょう。',
+  body:Kit.list([['到着',S.ok+' / '+M.c.target],['ミス',S.miss],['ステージ',stage+' / '+NST]]),primary:{label:'もう一度',on:()=>startStage(stage)},secondary:{label:'メニュー',on:menu}})}
+function endlessOver(){const prev=Kit.best(ID),nb=Kit.best(ID,S.ok);hud();const q=sched.slice(0,S.nx),mi=q.length>1?Math.min(...q.slice(1).map((x,i)=>x.t-q[i].t)):0;
+  Kit.sheet({title:nb?'新記録':'運行終了',text:nb?'エンドレスの最高到着数を更新しました。':'ミスが 3 回になりました。',
+    body:Kit.list([['到着',S.ok,nb],['これまでの最高',Math.max(prev,S.ok)],['送り出した列車',S.nx],['最短の出発間隔',mi.toFixed(1)+' 秒'],['経過時間',Math.floor(S.t)+' 秒']]),
+    primary:{label:'もう一度',on:startEndless},secondary:{label:'メニュー',on:menu}})}
+
+/* ---------- 入力 ---------- */
+function toggle(c){if(!c||state!=='play')return;
+  if(c.k==='sw'){if(S.lk[c.id]){lockFx[c.id]=performance.now();Kit.tone(180,.08,'triangle',.05);Kit.buzz(12);return}
+    S.sw[c.id]^=1;Kit.tone(1100,.03,'square',.03);Kit.tone(560,.06,'triangle',.05);Kit.buzz(6)}
+  else{S.red[c.id]=!S.red[c.id];Kit.tone(S.red[c.id]?440:880,.07,'sine',.05);Kit.buzz(6)}}
+cv.addEventListener('pointerdown',e=>{if(state!=='play')return;const r=cv.getBoundingClientRect(),lx=(e.clientX-r.left-ox)/k,ly=(e.clientY-r.top-oy)/k;
+  let best=null,bd=.66;for(const c of ctrls()){const d=Math.hypot(c.x-lx,c.y-ly);if(d<bd){bd=d;best=c}}focus=-1;toggle(best)});
+addEventListener('keydown',e=>{if(e.key==='Escape'){pause();return}if(state!=='play')return;const cs=ctrls();if(!cs.length)return;
+  if(e.key==='ArrowRight'||e.key==='ArrowDown'){focus=(focus+1)%cs.length;e.preventDefault()}else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){focus=(focus+cs.length-1)%cs.length;e.preventDefault()}
+  else if(e.key===' '||e.key==='Enter'){if(focus<0)focus=0;toggle(cs[focus]);e.preventDefault()}else if(/^[1-9]$/.test(e.key)&&cs[+e.key-1]){focus=+e.key-1;toggle(cs[focus])}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-stage]');if(b&&!b.disabled){Kit.hideSheet();startStage(+b.dataset.stage);return}
+  const a=e.target.closest('[data-act=grid]');if(a){Kit.hideSheet();grid()}});
+$('levels').onclick=()=>grid();$('legendBtn').onclick=()=>{const was=state;if(state==='play')state='paused';
+  Kit.sheet({title:'凡例',body:legend(),primary:{label:was==='play'?'再開':'閉じる',on:()=>{if(was==='play'){state='play';lastT=0}else if(was==='menu')menu()}}})};
+
+/* ---------- シート ---------- */
+const STAR='<path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/>';
+const stars3=n=>[1,2,3].map(i=>'<svg viewBox="0 0 24 24" class="'+(i<=n?'on':'off')+'">'+STAR+'</svg>').join('');
+const car=(x,c,c2)=>'<rect x="'+x+'" y="11" width="'+(x?7:9)+'" height="6" rx="3" fill="var(--'+c+')"/>'+(c2?'<rect x="'+(x+1.5)+'" y="13" width="'+(x?4:6)+'" height="2" rx="1" fill="var(--'+c2+')"/>':'');
+const ICONS={train:car(19,'blue')+car(11,'blue')+car(3,'blue')+'<circle cx="26.5" cy="14" r="1" fill="#fff"/>',
+  station:'<path d="M15 2v12" stroke="var(--orange)" stroke-width="4" stroke-linecap="round"/><circle cx="15" cy="17" r="7" fill="#fff" stroke="var(--orange)" stroke-width="3"/>',
+  sw:'<path d="M15 2v26M15 14l9 9" stroke="var(--grey)" stroke-width="4" stroke-linecap="round" fill="none"/><circle cx="15" cy="14" r="7" fill="var(--blue)"/><path d="M12.5 12.5l2.5 4 2.5-4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>',
+  lock:'<path d="M15 2v26" stroke="var(--grey)" stroke-width="4" stroke-linecap="round"/><circle cx="15" cy="14" r="7" fill="var(--grey)"/><rect x="11.5" y="13" width="7" height="5.5" rx="1.2" fill="#fff"/><path d="M13 13v-1.5a2 2 0 0 1 4 0V13" stroke="#fff" stroke-width="1.5" fill="none"/>',
+  depot:'<path d="M5 26V13a10 10 0 0 1 20 0v13z" fill="var(--grey)"/><path d="M9 26V14a6 6 0 0 1 12 0v12z" fill="var(--ink)" opacity=".75"/>',
+  sig:'<path d="M8 2v26" stroke="var(--grey)" stroke-width="4" stroke-linecap="round"/><rect x="15" y="5" width="10" height="19" rx="5" fill="var(--ink)" opacity=".85"/><circle cx="20" cy="10" r="3" fill="var(--red)"/><circle cx="20" cy="19" r="3" fill="var(--green)" opacity=".35"/>',
+  xing:'<rect x="2" y="10" width="26" height="9" rx="2" fill="var(--grey)" opacity=".45"/><path d="M15 2v26" stroke="var(--grey)" stroke-width="4" stroke-linecap="round"/><path d="M4 8h22" stroke="var(--red)" stroke-width="2.2" stroke-dasharray="3 3"/><circle cx="4" cy="22" r="2.5" fill="var(--red)"/><circle cx="26" cy="22" r="2.5" fill="var(--red)"/>',
+  ex:car(19,'pink')+car(11,'pink')+car(3,'pink')+'<path d="M1 10h5M0 14h4M1 18h5" stroke="var(--ink3)" stroke-width="1.5" stroke-linecap="round"/><path d="M21 13.5h6" stroke="#fff" stroke-width="1.2"/>',
+  two:car(19,'green','purple')+car(11,'purple','green')+car(3,'green','purple'),
+  loop:'<path d="M15 28V8M15 20l7 7 7-7V11l-7-7-7 4" stroke="var(--grey)" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(-6 0)"/>'};
+const lrow=(ic,t,sub)=>'<div class="row"><svg class="lg" viewBox="0 0 30 30">'+ICONS[ic]+'</svg><span class="tx">'+Kit.esc(t)+'<small>'+Kit.esc(sub)+'</small></span></div>';
+function legend(){const n=nextStage();let h='<div class="cap">路線図の見かた</div><div class="list">'+lrow('train','列車','先頭と同じ色の駅へ届けると +1')+lrow('station','駅','白丸の縁の色が行き先。違う色はミス')+
+    lrow('sw','分岐器','タップで進路を切り替え。矢印が今の向き')+lrow('lock','ロック中','列車が上にいる間は切り替え不可')+lrow('depot','車庫','横に並ぶ丸が次に出る列車の色');
+  for(const s of [7,11,15,19,23]){const it=INTRO[s];h+=n>=s||prog[s-1]||Kit.best(ID)?lrow(it[0],it[1],it[2].replace(/。.*$/,'')):lrow(it[0],'？？？','ステージ '+s+' で登場')}return h+'</div>'}
+function menu(){state='menu';const n=nextStage();if(!M){M=stageMap(n);stage=n;sched=M.sched}hud();
+  Kit.sheet({title:'Metro',text:'車庫から次々に出発する列車を、同じ色の駅へ。分岐器をタップすると進路が切り替わります。列車が上にいる間は切り替えられません。',
+    body:'<div class="cap">モード</div>'+Kit.seg('metro-mode',[['stage','ステージ'],['endless','エンドレス']],mode,v=>{mode=v;Kit.store.set('arcade-metro-mode',v);menu()})+
+      Kit.list([['クリアしたステージ',clearedN()+' / '+NST],['星の合計',total()+' / '+NST*3],['エンドレス最高',Kit.best(ID)+' 本']])+
+      '<div class="cap">星はミス 0 で 3、1 回で 2、2 回で 1。ミス 3 回で運行終了。</div>'+legend()+Kit.soundRow(),
+    primary:mode==='stage'?{label:'ステージ '+n+' をはじめる',on:()=>startStage(n)}:{label:'エンドレスをはじめる',on:startEndless},secondary:{label:'ステージを選ぶ',on:grid}})}
+let gridFrom='menu';
+function grid(){gridFrom=state==='play'?'play':'menu';if(gridFrom==='play')state='paused';
+  let h='<div class="sgrid">';for(let i=1;i<=NST;i++){const u=unlocked(i);
+    h+='<button class="sg'+(i===stage&&mode==='stage'&&gridFrom==='play'?' cur':'')+'" data-stage="'+i+'"'+(u?'':' disabled')+' aria-label="ステージ '+i+(u?'、星 '+prog[i-1]:'、ロック中')+'">'+i+
+      (u?'<span class="st">'+stars3(prog[i-1])+'</span>':'<svg class="lk" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>')+'</button>'}
+  Kit.sheet({title:'ステージ',text:'星の合計 '+total()+' / '+NST*3+'。クリアすると先のステージが開きます。',body:h+'</div>',
+    primary:{label:gridFrom==='play'?'再開':'閉じる',on:()=>{if(gridFrom==='play'){state='play';lastT=0}else menu()}}})}
+function pause(){if(state!=='play')return;state='paused';
+  Kit.sheet({title:'一時停止中',body:Kit.list(mode==='stage'?[['ステージ',stage+' / '+NST],['到着',S.ok+' / '+M.c.target],['ミス',S.miss+' / 3']]:[['到着',S.ok],['ミス',S.miss+' / 3'],['最高',Kit.best(ID)]])+Kit.soundRow(),
+    primary:{label:'再開',on:()=>{state='play';lastT=0}},secondary:{label:'メニュー',on:menu}})}
+$('pause').addEventListener('click',()=>{if(state==='play')pause();else if(!Kit.sheetOpen())menu()});Kit.onHide(pause);
+
+/* ---------- 描画 ---------- */
+function burst(x,y,cols,n){for(let i=0;i<n;i++){const a=Math.random()*6.283,v=.8+Math.random()*2.2;parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,c:cols[i%cols.length],r:.04+Math.random()*.05})}}
+function stroke(c,P,a,b,col,w){if(b-a<.005)return;c.strokeStyle=col;c.lineWidth=w;c.beginPath();for(let s=a,f=1;;s+=.05){const q=at(P,Math.min(s,b));f?c.moveTo(X(q[0]),Y(q[1])):c.lineTo(X(q[0]),Y(q[1]));f=0;if(s>=b)break}c.stroke()}
+function paintBg(){fit();const w=view.w,h=view.h,d=view.dpr;bgC.width=Math.round(w*d);bgC.height=Math.round(h*d);const c=bgC.getContext('2d');c.setTransform(d,0,0,d,0,0);
+  c.fillStyle=C.card;c.fillRect(0,0,w,h);c.fillStyle=rgba(C.ink3,.35);for(let gx=.3;gx<W;gx+=.5)for(let gy=.3;gy<H;gy+=.5){c.beginPath();c.arc(X(gx),Y(gy),.8,0,6.283);c.fill()}
+  if(!M){bgKey='x';return}c.lineCap='round';c.lineJoin='round';const tw=.17*k,tc=trackCol();
+  for(const e of M.E){c.strokeStyle=C.card;c.lineWidth=tw+4;line(c,e.P)}
+  for(const e of M.E){const b=M.N[e.b];c.strokeStyle=b.t==='st'?C[b.col]:tc;c.lineWidth=tw;line(c,e.P)}
+  for(const id of M.stations){const n=M.N[id],x=X(n.x),y=Y(n.y);c.fillStyle=rgba(C[n.col],.14);c.beginPath();c.arc(x,y,.46*k,0,6.283);c.fill();
+    c.fillStyle='#fff';c.strokeStyle=C[n.col];c.lineWidth=.09*k;c.beginPath();c.arc(x,y,.27*k,0,6.283);c.fill();c.stroke()}
+  for(const x of M.xings){const P=M.E[x.e].P,p=at(P,x.s),q=at(P,x.s+.05),a=Math.atan2(q[1]-p[1],q[0]-p[0]);c.save();c.translate(X(p[0]),Y(p[1]));c.rotate(a);
+    c.fillStyle=mix(C.grey,C.card,.45);c.beginPath();c.roundRect(-.2*k,-.68*k,.4*k,1.36*k,.06*k);c.fill();c.strokeStyle=rgba(C.card,.9);c.lineWidth=1.4;c.setLineDash([.1*k,.08*k]);
+    c.beginPath();c.moveTo(0,-.62*k);c.lineTo(0,-.16*k);c.moveTo(0,.16*k);c.lineTo(0,.62*k);c.stroke();c.setLineDash([]);
+    c.strokeStyle=C[M.N[M.E[x.e].b].col];c.lineWidth=tw;c.beginPath();c.moveTo(-.22*k,0);c.lineTo(.22*k,0);c.stroke();c.restore()}
+  bgKey=M.s+':'+w+'x'+h+':'+isDark()+':'+M.N.length}
+function line(c,P){c.beginPath();for(let i=0;i<P.n;i+=2)i?c.lineTo(X(P.xs[i]),Y(P.ys[i])):c.moveTo(X(P.xs[i]),Y(P.ys[i]));c.lineTo(X(P.xs[P.n-1]),Y(P.ys[P.n-1]));c.stroke()}
+function drawTrain(c,T,now){const cars=T.ex?4:3,cw=.2*k,cs=T.cols.map(x=>C[x]);let al=1;
+  if(T.done){al=Math.max(0,1-(now-T.fade)/450);if(al<=0)return}c.globalAlpha=al;
+  const segs=[];for(let i=0;i<cars;i++){const f=i?T.d-.42-(i-1)*.36:T.d,r=i?f-.3:T.d-.36;if(f<.05)continue;segs.push([Math.max(r,0)+.1,f-.1,i])}
+  const poly=(a,b)=>{const pts=[];for(let s=a;;s+=.04){const q=posR(T,Math.min(s,b));pts.push(q);if(s>=b)break}return pts};
+  const draw=(pts,col,w,dx,dy)=>{c.strokeStyle=col;c.lineWidth=w;c.beginPath();pts.forEach((q,j)=>j?c.lineTo(X(q[0])+dx,Y(q[1])+dy):c.moveTo(X(q[0])+dx,Y(q[1])+dy));c.stroke()};
+  if(T.ex&&T.v>.5&&!RM){const tail=Math.max(0,T.d-T.len),b=posR(T,tail+.02),a=posR(T,Math.max(0,tail-.5)),nx=b[1]-a[1],ny=a[0]-b[0],l=Math.hypot(nx,ny)||1;
+    c.strokeStyle=rgba(cs[0],.35);c.lineWidth=1.5;for(const o of [-.07,0,.07]){c.beginPath();c.moveTo(X(a[0]+nx/l*o),Y(a[1]+ny/l*o));c.lineTo(X(b[0]+nx/l*o),Y(b[1]+ny/l*o));c.stroke()}}
+  for(const [a,b] of segs)draw(poly(a,b),'rgba(0,0,0,.2)',cw,0,.05*k);
+  for(const [a,b,i] of segs){const P=poly(a,b),two=cs.length>1,body=two&&i%2?cs[1]:cs[0],str=two?(i%2?cs[0]:cs[1]):null;
+    draw(P,(T.bad&&now-T.bad<900&&((now/120|0)%2))?C.red:body,cw,0,0);
+    if(str)draw(poly(a+.02,b-.02),str,cw*.42,0,0);else if(T.ex)draw(poly(a+.02,b-(i?.02:.06)),'rgba(255,255,255,.85)',cw*.2,0,0);else draw(poly(a+.05,b-(i?.05:.1)),'rgba(255,255,255,.5)',cw*.32,0,0)}
+  if(segs.length&&segs[0][2]===0){const h=posR(T,T.d-.04),h2=posR(T,T.d-.12),a=Math.atan2(h[1]-h2[1],h[0]-h2[0]);
+    if(T.v>.1&&!T.done){const g=c.createRadialGradient(X(h[0]),Y(h[1]),0,X(h[0]),Y(h[1]),.5*k);g.addColorStop(0,'rgba(255,255,255,.4)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.beginPath();c.moveTo(X(h[0]),Y(h[1]));c.arc(X(h[0]),Y(h[1]),.5*k,a-.45,a+.45);c.fill()}
+    c.fillStyle='#fff';c.beginPath();c.arc(X(h[0]),Y(h[1]),.045*k+.5,0,6.283);c.fill()}
+  c.globalAlpha=1}
+function draw(now){const c=view.ctx,w=view.w,h=view.h,dark=isDark();
+  if(!bgKey)paintBg();c.setTransform(view.dpr,0,0,view.dpr,0,0);c.clearRect(0,0,w,h);c.drawImage(bgC,0,0,w,h);if(!M)return;
+  const sim=S||{sw:M.N.map(()=>0),red:M.sigs.map(()=>false),lk:M.N.map(()=>0),tr:[],t:0,nx:0},tw=.17*k,tc=trackCol(),pulse=RM?.5:(Math.sin(now/380)+1)/2;
+  c.lineCap='round';c.lineJoin='round';
+  /* 踏切の状態 */
+  for(const x of M.xings){const P=M.E[x.e].P,p=at(P,x.s),q=at(P,x.s+.05),a=Math.atan2(q[1]-p[1],q[0]-p[0]),cl=closed(x,sim.t),ph=((sim.t+x.ph)%x.per+x.per)%x.per,warn=!cl&&x.per-ph<1.4;
+    c.save();c.translate(X(p[0]),Y(p[1]));c.rotate(a);
+    if(cl&&!RM){for(let j=0;j<2;j++){const u=((ph/x.cl)+j*.5)%1,yy=(-.8+u*1.6)*k*(j?-1:1);c.fillStyle=rgba(j?C.indigo:C.teal,.85);c.beginPath();c.roundRect(-.13*k+(j?.07:-.07)*k,yy-.12*k,.12*k,.24*k,.04*k);c.fill()}}
+    const lit=cl||warn&&((now/250|0)%2);for(const sd of [-1,1]){c.fillStyle=lit&&(cl?((now/300|0)%2===(sd>0?1:0)):1)?C.red:rgba(C.ink3,.6);c.beginPath();c.arc(sd*.34*k,-.5*k*sd,.07*k,0,6.283);c.fill()}
+    c.strokeStyle=cl?C.red:rgba(C.ink3,.7);c.lineWidth=.05*k;c.setLineDash(cl?[.08*k,.06*k]:[]);for(const sd of [-1,1]){c.beginPath();
+      if(cl){c.moveTo(sd*.3*k,-.62*k);c.lineTo(sd*.3*k,.62*k)}else{c.moveTo(sd*.3*k,-.62*k*sd);c.lineTo(sd*.3*k,-.28*k*sd)}c.stroke()}c.setLineDash([]);
+    const rem=cl?x.cl-ph:x.per-ph,tot=cl?x.cl:x.per-x.cl;c.strokeStyle=cl?C.red:C.green;c.lineWidth=2.2;c.beginPath();c.arc(.5*k,.55*k,.1*k,-1.571,-1.571+6.283*rem/tot);c.stroke();c.restore()}
+  /* 分岐器：使わない側の刃を切り離して見せる */
+  for(const id of M.switches){const n=M.N[id],st=sim.sw[id],ib=M.E[n.out[1-st]],ab=M.E[n.out[st]],ibc=M.N[ib.b].t==='st'?C[M.N[ib.b].col]:tc;
+    stroke(c,ib.P,.06,.5,C.card,tw+3);stroke(c,ib.P,.5,.56,ibc,tw);c.setLineDash([.06*k,.07*k]);stroke(c,ib.P,.12,.5,rgba(ibc,.55),tw*.3);c.setLineDash([]);
+    stroke(c,ab.P,0,.62,sim.lk[id]?C.grey:C.blue,tw*.42)}
+  /* 車庫と次の列車 */
+  const dp=M.N[M.depot];
+  for(const T of sim.tr)drawTrain(c,T,now);
+  {const x=X(dp.x),y0=Y(DEPY-.1),y1=Y(TOPY),hw=.4*k,body=mix(C.grey,'rgb(0,0,0)',dark?.45:.5);c.fillStyle=body;c.beginPath();c.roundRect(x-hw-.08*k,y0-.08*k,2*hw+.16*k,y1-y0+.08*k,[.4*k,.4*k,.04*k,.04*k]);c.fill();
+    const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,'rgba(0,0,0,.9)');g.addColorStop(1,'rgba(0,0,0,.35)');c.fillStyle=g;c.beginPath();c.roundRect(x-hw+.06*k,y0+.06*k,2*hw-.12*k,y1-y0-.06*k,[.32*k,.32*k,0,0]);c.fill();
+    const sd=M.side?-M.side:(dp.x>3.3?-1:1),qx=x+sd*(hw+.42*k);for(let i=0;i<3;i++){const q=sched[sim.nx+i];if(!q)break;const cx=qx+sd*i*.42*k,cy=Y(TOPY-.32),r=(i?.11:.15)*k;c.globalAlpha=i?.75-i*.15:1;
+      if(q.cols.length>1){c.fillStyle=C[q.cols[0]];c.beginPath();c.arc(cx,cy,r,1.571,4.712);c.fill();c.fillStyle=C[q.cols[1]];c.beginPath();c.arc(cx,cy,r,-1.571,1.571);c.fill()}else{c.fillStyle=C[q.cols[0]];c.beginPath();c.arc(cx,cy,r,0,6.283);c.fill()}
+      if(q.ex){c.strokeStyle='#fff';c.lineWidth=1.6;c.beginPath();c.moveTo(cx-r*.45,cy-r*.3);c.lineTo(cx,cy+r*.25);c.lineTo(cx+r*.45,cy-r*.3);c.stroke()}
+      if(!i&&S){const u=Math.max(0,Math.min(1,(q.t-sim.t)/4));c.strokeStyle=rgba(C.ink2,.7);c.lineWidth=2;c.beginPath();c.arc(cx,cy,r+.08*k,-1.571,-1.571+6.283*u);c.stroke()}}c.globalAlpha=1}
+  /* 分岐器のつまみ */
+  const cs=ctrls();
+  for(const id of M.switches){const n=M.N[id],P=M.E[n.out[sim.sw[id]]].P,q=at(P,.3),a=Math.atan2(q[1]-n.y,q[0]-n.x),x=X(n.x),y=Y(n.y),lk=sim.lk[id],r=(lk?.2:.25)*k;
+    const lf=lockFx[id]&&now-lockFx[id]<400?Math.sin((now-lockFx[id])/30)*3*(1-(now-lockFx[id])/400):0;
+    c.fillStyle='rgba(0,0,0,.18)';c.beginPath();c.arc(x+lf,y+.04*k,r,0,6.283);c.fill();c.globalAlpha=lk?.82:1;c.fillStyle=lk?C.grey:C.blue;c.beginPath();c.arc(x+lf,y,r,0,6.283);c.fill();c.globalAlpha=1;
+    c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(x+lf,y,r,0,6.283);c.stroke();
+    if(lk){c.fillStyle='#fff';c.beginPath();c.roundRect(x+lf-.08*k,y-.02*k,.16*k,.12*k,.025*k);c.fill();c.strokeStyle='#fff';c.lineWidth=1.6;c.beginPath();c.arc(x+lf,y-.03*k,.05*k,Math.PI,0);c.stroke()}
+    else{c.save();c.translate(x,y);c.rotate(a);c.strokeStyle='#fff';c.lineWidth=2.2;c.beginPath();c.moveTo(-.13*k,0);c.lineTo(.12*k,0);c.moveTo(.02*k,-.1*k);c.lineTo(.13*k,0);c.lineTo(.02*k,.1*k);c.stroke();c.restore()}}
+  /* 信号 */
+  M.sigs.forEach((g,i)=>{const red=sim.red[i],x=X(g.px),y=Y(g.py),a=Math.atan2(g.ny,g.nx);c.strokeStyle=rgba(C.ink2,.6);c.lineWidth=1.5;c.beginPath();c.moveTo(X(g.x+g.nx*.12),Y(g.y+g.ny*.12));c.lineTo(x,y);c.stroke();
+    if(red){c.strokeStyle=C.red;c.lineWidth=.06*k;c.beginPath();c.moveTo(X(g.x-g.nx*.17),Y(g.y-g.ny*.17));c.lineTo(X(g.x+g.nx*.17),Y(g.y+g.ny*.17));c.stroke()}
+    c.save();c.translate(x,y);c.rotate(a-1.571);c.fillStyle=isDark()?mix(C.grey,C.ink,.12):mix(C.grey,'rgb(0,0,0)',.6);c.beginPath();c.roundRect(-.13*k,-.24*k,.26*k,.48*k,.13*k);c.fill();
+    c.fillStyle=red?C.red:rgba(C.red,.22);c.beginPath();c.arc(0,-.11*k,.075*k,0,6.283);c.fill();c.fillStyle=red?rgba(C.green,.22):C.green;c.beginPath();c.arc(0,.11*k,.075*k,0,6.283);c.fill();c.restore()});
+  if(focus>=0&&cs[focus]){const f=cs[focus];c.strokeStyle=C.blue;c.lineWidth=2.5;c.setLineDash([4,3]);c.beginPath();c.arc(X(f.x),Y(f.y),.4*k,0,6.283);c.stroke();c.setLineDash([])}
+  /* 駅の光 */
+  for(const id in glows){const g=glows[id],n=M.N[id],u=(now-g.t)/800;if(u<0)continue;if(u>1){delete glows[id];continue}const col=g.ok?C[n.col]:C.red;
+    c.strokeStyle=rgba(col,.8*(1-u));c.lineWidth=4*(1-u)+1;c.beginPath();c.arc(X(n.x),Y(n.y),(.3+u*.7)*k,0,6.283);c.stroke();
+    c.fillStyle=rgba(col,.35*(1-u));c.beginPath();c.arc(X(n.x),Y(n.y),.27*k,0,6.283);c.fill()}
+  for(const p of parts){c.globalAlpha=Math.max(0,p.life);c.fillStyle=p.c;c.beginPath();c.arc(X(p.x),Y(p.y),p.r*k*p.life+.6,0,6.283);c.fill()}c.globalAlpha=1;
+  c.textAlign='center';c.font='700 15px -apple-system,system-ui,sans-serif';for(const p of pops){c.globalAlpha=Math.max(0,Math.min(1,p.life));c.fillStyle=p.c;c.fillText(p.t,X(p.x),Y(p.y)-(1-p.life)*22)}c.globalAlpha=1;
+  if(flash){const u=(now-flash)/650;if(u<1){const g=c.createRadialGradient(w/2,h/2,Math.min(w,h)*.3,w/2,h/2,Math.max(w,h)*.75);g.addColorStop(0,rgba(C.red,0));g.addColorStop(1,rgba(C.red,(RM?.25:.45)*(1-u)));c.fillStyle=g;c.fillRect(0,0,w,h)}else flash=0}}
+function loop(now){const dt=Math.min(.05,(now-(lastT||now))/1000);lastT=now;
+  if((state==='play'||state==='clear')&&S){acc+=dt;let n=0;while(acc>=DT&&n<6){acc-=DT;n++;step(M,S,sched,simOpt());for(const ev of S.ev)onEvent(ev);checkEnd();if(state==='over')break}
+    if(mode==='endless'&&EN&&Math.floor(S.t)!==Math.floor(S.t-dt))EN.ext(S.t,S.nx);
+    for(const T of S.tr){if(T.done||T.v<.3)continue;if(T.odo>.75){T.odo=0;if(now-lastTick>320){lastTick=now;Kit.tone(92,.05,'triangle',.03);setTimeout(()=>Kit.tone(78,.06,'triangle',.025),90)}}}
+    S.tr=S.tr.filter(T=>!T.done||now-T.fade<500);for(const ev of S.ev)if(ev.k==='arr'&&!ev.ok)ev.T.bad=now;
+    if(now-hintT>9000)$('hint').style.opacity=0;if(state==='play'&&now-(hud.t||0)>250){hud.t=now;hud()}}
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.93;p.vy*=.93;p.life-=dt*1.6}parts=parts.filter(p=>p.life>0);
+  for(const p of pops)p.life-=dt*1.1;pops=pops.filter(p=>p.life>0);
+  draw(now);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+/* 自動テスト用 */
+window.__metro={NST,cfg,genStage,genMap,newSim,step,bot,Solver,Endless,PRE,POST,startStage,startEndless,
+  info:()=>({state,mode,stage,ok:S&&S.ok,miss:S&&S.miss,t:S&&S.t,nx:S&&S.nx,prog:prog.slice()}),map:()=>M,sim:()=>S,
+  xy:(x,y)=>{const r=cv.getBoundingClientRect();return [r.left+X(x),r.top+Y(y)]}};
+stage=nextStage();menu();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Yacht</title>
+<meta name="claude:search" content="Yacht はスマートフォン向けのダイスゲーム（ヨット型）。5 個のサイコロを 1 ターンに最大 3 回振り、残したい目をタップでキープして、1〜6 の目・チョイス・フォーカード・フルハウス・ストレート・ヨットの 12 の役を得点表に埋めていく。ひとりでベストスコアに挑むモード、期待値計算で考える 3 段階の AI との対戦、2〜4 人のパス回しに対応し、端末を振ってサイコロを投げることもできる。フェルトの台の上を白いマットな立体サイコロが転がる iOS 純正アプリ風デザインで、ダークモードに対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 落ち着いた卓上のダイス。カラカラと転がって止まる音、キープの手応え、役がそろった瞬間の高揚。
+IDEA: 古くからある公有のダイスゲーム「ヨット」。3 回まで振り直して 12 の役を一度ずつ埋め、合計点を競う。
+PICTURE: 深い緑のフェルトの台に、白いマットな角丸のサイコロが立体的に転がる。下に iOS 設定アプリ風の 2 列の得点表。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。フェルトは --green を沈めた色、キープと選択は --blue、1 の目とヨットは --red。
+LAYOUT: 戻る → 大見出し → 成績行（ターン／合計／振れる回数） → フェルトの盤（上に手番と上段のチップ） → 得点表カード → 操作ボタン（振る／記入）。
+*/
+.board{min-height:150px;background:#1d5c40}
+.board .chip{background:rgba(0,0,0,.24);color:#fff}
+.board .chip i{width:9px;height:9px;border-radius:50%;background:var(--blue);display:inline-block}
+.board .hint{color:rgba(255,255,255,.78);font-weight:500}
+.card{background:var(--card);border-radius:20px;display:grid;grid-template-columns:1fr 1fr;flex:none;overflow:hidden}
+.col+.col{border-left:.5px solid var(--sep)}
+.sr{display:flex;align-items:center;gap:7px;width:100%;height:44px;padding:0 10px 0 11px;border:0;background:none;color:var(--ink);font-size:14px;text-align:left;cursor:pointer;position:relative;transition:background .15s}
+.sr+.sr{box-shadow:inset 0 .5px 0 var(--sep)}
+.sr svg{width:17px;height:17px;flex:none}
+.sr .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr .v{font:600 16px/1 var(--display);font-variant-numeric:tabular-nums;min-width:26px;text-align:right}
+.sr.open .v{color:var(--ink3);font-weight:500}.sr.open.pv .v{color:var(--blue)}
+.sr.done .n{color:var(--ink2)}
+.sr.sel{background:color-mix(in srgb,var(--blue) 16%,transparent)}.sr.sel .v{color:var(--blue);font-weight:700}
+.sr.sel::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--blue)}
+.sr.info{cursor:default;color:var(--ink2)}.sr.info .v{font-size:14px;color:var(--ink2)}
+.sr.tot{cursor:default;font-weight:600}.sr.tot .v{font-size:18px;color:var(--ink)}
+.sr.got .v{color:var(--green)}
+.sr:disabled{cursor:default}
+.pop{animation:pop .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{0%{transform:scale(1)}35%{transform:scale(1.35)}100%{transform:scale(1)}}
+.fly{position:fixed;font:700 20px var(--display);color:var(--blue);pointer-events:none;z-index:40;animation:fly 1s ease-out forwards}
+@keyframes fly{0%{opacity:0;transform:translate(-50%,0) scale(.6)}20%{opacity:1;transform:translate(-50%,-10px) scale(1.15)}100%{opacity:0;transform:translate(-50%,-46px) scale(1)}}
+.ctl b{font-weight:500;color:var(--ink2);font-size:13px}
+.ctl.go{background:var(--blue);color:#fff}.ctl.go svg{color:#fff}.ctl.go b{color:rgba(255,255,255,.8)}
+.rules .row{gap:10px}.rules .k{font-weight:500}.rules small{font-weight:400}
+.rules b{font-size:14px;color:var(--ink2)}
+.cap2{font-size:13px;color:var(--ink2);margin:-8px 0 14px 4px}
+.sw:disabled{opacity:.4}
+@media(max-height:760px){.sr{height:40px}.ctl{height:52px}}
+@media(max-height:680px){.sr{height:34px;font-size:13px}.ctl{height:46px}.board{min-height:120px}.app{gap:10px}.stat{padding:6px 12px}}
+@media(max-width:370px){.sr{padding:0 8px;gap:5px}.sr .n{font-size:13px}.stat{padding:9px 11px}}
+@media(prefers-reduced-motion:reduce){.pop,.fly{animation-duration:.01s}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ダイス</div><h1>Yacht</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sTurn">1/12</b><span>ターン</span></div>
+    <div class="stat"><b id="sTotal">0</b><span>合計</span></div>
+    <div class="stat"><b id="sRolls">3</b><span>振れる回数</span></div>
+  </div>
+  <div class="board" id="board">
+    <canvas id="cv" aria-label="サイコロを振るフェルトの台。サイコロをタップでキープ"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint"></div>
+  </div>
+  <div class="card" id="card" aria-label="得点表"><div class="col" id="colU"></div><div class="col" id="colL"></div></div>
+  <div class="controls">
+    <button class="ctl go" id="bRoll"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="7" width="12" height="12" rx="3"/><path d="M9 7l1.5-3.2a2 2 0 0 1 2.6-1l5.2 2.3a2 2 0 0 1 1 2.6L17 13"/><circle cx="7" cy="11" r="1.2" fill="currentColor" stroke="none"/><circle cx="11" cy="15" r="1.2" fill="currentColor" stroke="none"/></svg><span id="bRollT">振る</span> <b id="bRollN">3</b></button>
+    <button class="ctl" id="bPut" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span id="bPutT">記入</span></button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='yacht';
+const $=id=>document.getElementById(id);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let C=Kit.colors();
+
+/* ---------- ルールと得点（ルール：フォーカード＝同じ目 4 つ以上で 5 つの合計／フルハウス＝3 つと 2 つが別の目で 5 つの合計、5 つ同じは含めない／
+   S ストレート＝4 連続以上で 15／B ストレート＝5 連続で 30／ヨット＝5 つ同じで 50／上段 63 以上でボーナス 35） ---------- */
+const CATS=['1 の目','2 の目','3 の目','4 の目','5 の目','6 の目','チョイス','フォーカード','フルハウス','S ストレート','B ストレート','ヨット'];
+const NOTE=['','','','','','','5 つの合計','同じ目 4 つ以上・5 つの合計','3 つと 2 つ・5 つの合計','4 つ連続','5 つ連続','5 つ同じ'];
+function countsOf(d){const c=[0,0,0,0,0,0,0];for(const v of d)c[v]++;return c}
+function runOf(c){let best=0,r=0;for(let f=1;f<=6;f++){r=c[f]?r+1:0;if(r>best)best=r}return best}
+function scoreC(i,c){let sum=0;for(let f=1;f<=6;f++)sum+=c[f]*f;
+  if(i<6)return c[i+1]*(i+1);
+  switch(i){case 6:return sum;case 7:return c.some(x=>x>=4)?sum:0;case 8:return c.includes(3)&&c.includes(2)?sum:0;
+    case 9:return runOf(c)>=4?15:0;case 10:return runOf(c)>=5?30:0;default:return c.includes(5)?50:0}}
+const scoreCat=(i,d)=>scoreC(i,countsOf(d));
+const upperOf=s=>{let u=0;for(let i=0;i<6;i++)u+=s[i]||0;return u};
+const bonusOf=s=>upperOf(s)>=63?35:0;
+const totalOf=s=>s.reduce((a,b)=>a+(b||0),0)+bonusOf(s);
+
+/* ---------- AI：多重集合の遷移表と期待値計算 ---------- */
+const MS=[],KEY=new Int16Array(46656).fill(-1),enc=c=>c[1]+6*c[2]+36*c[3]+216*c[4]+1296*c[5]+7776*c[6];
+const fact=[1,1,2,6,24,120];
+(function gen(f,left,c){if(f>6){const n=c.reduce((a,b)=>a+b,0);let p=fact[n];for(let i=1;i<=6;i++)p/=fact[c[i]];
+  KEY[enc(c)]=MS.length;MS.push({c:c.slice(),n,p:p/Math.pow(6,n)});return}
+  for(let k=0;k<=left;k++){c[f]=k;gen(f+1,left-k,c)}c[f]=0})(1,5,[0,0,0,0,0,0,0]);
+const FULL=MS.map((m,i)=>i).filter(i=>MS[i].n===5);
+const OUT=MS.map(k=>MS.filter(r=>r.n===5-k.n).map(r=>{const c=k.c.map((x,f)=>x+r.c[f]);return[KEY[enc(c)],r.p]}));
+const SUBS={},SC=new Int8Array(MS.length*12);
+for(const f of FULL){const c=MS[f].c;for(let i=0;i<12;i++)SC[f*12+i]=scoreC(i,c);
+  const subs=[];(function g(face,cur){if(face>6){subs.push(KEY[enc(cur)]);return}for(let k=0;k<=c[face];k++){cur[face]=k;g(face+1,cur)}cur[face]=0})(1,[0,0,0,0,0,0,0]);SUBS[f]=subs}
+const BASE2=[2,5.5,9,12.5,16,19.5,22,13,14,11,17,15],BASE=[1,4,7,10,13,16,25,16,11,14,17,15];
+const sig=x=>1/(1+Math.exp(-x));
+function bonusP(s,up,skip){let par=0,open=0;for(let j=0;j<6;j++)if(s[j]==null&&j!==skip){par+=3*(j+1);open++}
+  if(up>=63)return 1;if(!open)return 0;return sig((up+par-63)/(2+open))}
+function catValue(s,i,sc,lv){if(lv===1)return sc;
+  if(lv===2)return sc-BASE2[i]*.8;
+  let v=sc-BASE[i];if(i<6){const up=upperOf(s);v+=35*(bonusP(s,up+sc,i)-bonusP(s,up,-1))}
+  return v}
+function evTables(s,lv){const V3=new Float64Array(MS.length).fill(-1e9);
+  for(const f of FULL){let b=-1e9;for(let i=0;i<12;i++)if(s[i]==null){const v=catValue(s,i,SC[f*12+i],lv);if(v>b)b=v}V3[f]=b}
+  const A2=new Float64Array(MS.length);for(let k=0;k<MS.length;k++){let e=0;for(const[o,p]of OUT[k])e+=p*V3[o];A2[k]=e}
+  const W2=new Float64Array(MS.length);for(const f of FULL){let b=-1e9;for(const k of SUBS[f])if(A2[k]>b)b=A2[k];W2[f]=b}
+  const A1=new Float64Array(MS.length);for(let k=0;k<MS.length;k++){let e=0;for(const[o,p]of OUT[k])e+=p*W2[o];A1[k]=e}
+  return{A1,A2}}
+function keepMask(dice,kc){const need=kc.slice();return dice.map(v=>need[v]>0?(need[v]--,true):false)}
+/* AI のキープ判断。戻り値は 5 つの真偽（全部 true なら振らずに記入）。rollsLeft=残り振り直し回数 */
+function aiKeep(s,dice,rollsLeft,lv,rnd=Math.random){const c=countsOf(dice);
+  if(lv===1){let f=6;for(let x=6;x>=1;x--)if(c[x]>c[f])f=x;if(rnd()<.3)f=1+Math.floor(rnd()*6);
+    const kc=[0,0,0,0,0,0,0];kc[f]=c[f];return keepMask(dice,kc)}
+  const T=evTables(s,lv),A=(rollsLeft>=2&&lv===3)?T.A1:T.A2,f=KEY[enc(c)];
+  let best=-1e9,bk=f;for(const k of SUBS[f])if(A[k]>best+1e-9||(Math.abs(A[k]-best)<=1e-9&&MS[k].n>MS[bk].n)){best=A[k];bk=k}
+  return keepMask(dice,MS[bk].c)}
+function aiCat(s,dice,lv){const c=countsOf(dice);let b=-1e9,bi=-1;
+  for(let i=0;i<12;i++)if(s[i]==null){const v=catValue(s,i,scoreC(i,c),lv);if(v>b){b=v;bi=i}}return bi}
+
+/* ---------- 状態 ---------- */
+let mode=Kit.store.get('arcade-yacht-mode','solo'),level=+Kit.store.get('arcade-yacht-lv','2'),np=+Kit.store.get('arcade-yacht-np','2');
+let shakeOn=Kit.store.get('arcade-yacht-shake','0')==='1';
+const LVN=['','やさしい','ふつう','つよい'],LVD=['','目の多いものを集める初心者','先を読んで振り直す中級者','期待値を計算する上級者'];
+let state='menu',players=[],cur=0,turn=1,rolls=0,dice=[1,2,3,4,5],keep=[false,false,false,false,false],sel=-1,rolling=false;
+let rng=Math.random,seed=0,aiT=0,landT=0,overInfo=null;
+const D=[0,1,2,3,4].map(i=>({x:0,y:0,yaw:0,an:null,lift:0,R:null}));
+
+/* ---------- 3D サイコロ ---------- */
+const rotAx=(x,y,z,a)=>{const c=Math.cos(a),s=Math.sin(a),t=1-c;return[t*x*x+c,t*x*y-s*z,t*x*z+s*y,t*x*y+s*z,t*y*y+c,t*y*z-s*x,t*x*z-s*y,t*y*z+s*x,t*z*z+c]};
+const mul=(A,B)=>{const M=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)M.push(A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j]);return M};
+const ap=(M,v)=>[M[0]*v[0]+M[1]*v[1]+M[2]*v[2],M[3]*v[0]+M[4]*v[1]+M[5]*v[2],M[6]*v[0]+M[7]*v[1]+M[8]*v[2]];
+const UP=[null,rotAx(1,0,0,0),rotAx(1,0,0,Math.PI/2),rotAx(0,1,0,-Math.PI/2),rotAx(0,1,0,Math.PI/2),rotAx(1,0,0,-Math.PI/2),rotAx(1,0,0,Math.PI)];
+const FACES=[{n:[0,0,1],u:[1,0,0],v:[0,1,0],k:1},{n:[0,0,-1],u:[1,0,0],v:[0,-1,0],k:6},{n:[0,1,0],u:[1,0,0],v:[0,0,-1],k:2},
+  {n:[0,-1,0],u:[-1,0,0],v:[0,0,-1],k:5},{n:[1,0,0],u:[0,-1,0],v:[0,0,-1],k:3},{n:[-1,0,0],u:[0,1,0],v:[0,0,-1],k:4}];
+const o=.5,PIPS=[null,[[0,0]],[[-o,-o],[o,o]],[[-o,-o],[0,0],[o,o]],[[-o,-o],[o,-o],[-o,o],[o,o]],[[-o,-o],[o,-o],[0,0],[-o,o],[o,o]],[[-o,-o],[o,-o],[-o,0],[o,0],[-o,o],[o,o]]];
+const TI=.44,cT=Math.cos(TI),sT=Math.sin(TI),LT=(()=>{const l=[-.35,-.45,.82],m=Math.hypot(...l);return l.map(x=>x/m)})();
+const P2=v=>[v[0],v[1]*cT-v[2]*sT];
+let view=null,felt=null,DS=56,parts=[],fx=null,flash=0;
+function layout(){const w=view.w,h=view.h;DS=Math.max(30,Math.min(w/5*.56,(h-80)*.42,78));const gap=Math.min(w/5.3,DS*1.62);
+  D.forEach((d,i)=>{d.hx=w/2+(i-2)*gap;d.hy=50+(h-84)/2+DS*.2});}
+function mixRGB(a,b,t){const p=s=>s.match(/[\d.]+/g).map(Number),x=p(a),y=p(b);return'rgb('+[0,1,2].map(i=>Math.round(x[i]*(1-t)+y[i]*t)).join(',')+')'}
+const dark=()=>{const m=C.bg.match(/\d+/g);return m&&+m[0]<60};
+function makeFelt(){const w=view.w,h=view.h,cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w*view.dpr));cv.height=Math.max(1,Math.round(h*view.dpr));
+  const g=cv.getContext('2d');g.scale(view.dpr,view.dpr);const base=mixRGB(C.green,'rgb(0,0,0)',dark()?.72:.58);
+  const rg=g.createRadialGradient(w/2,h*.45,10,w/2,h*.5,Math.max(w,h)*.75);rg.addColorStop(0,mixRGB(base,'rgb(255,255,255)',.1));rg.addColorStop(1,mixRGB(base,'rgb(0,0,0)',.35));
+  g.fillStyle=rg;g.fillRect(0,0,w,h);const r=Kit.rng(7);
+  for(let i=0;i<w*h/9;i++){g.fillStyle=r()<.5?'rgba(255,255,255,.035)':'rgba(0,0,0,.05)';g.fillRect(r()*w,r()*h,1+r(),1+r())}
+  g.strokeStyle='rgba(255,255,255,.08)';g.lineWidth=1;g.setLineDash([4,5]);g.beginPath();g.roundRect(10,10,w-20,h-20,20);g.stroke();felt=cv}
+function shadeRGB(b,kept){const w=dark()?[236,236,232]:[252,252,249];let c=w.map(x=>x*b);
+  if(kept){const bl=C.blue.match(/\d+/g).map(Number);c=c.map((x,i)=>x*.72+bl[i]*.28*b)}return'rgb('+c.map(Math.round).join(',')+')'}
+function drawDie(g,d,v,X,Y,z,R,s,kept,alpha){const h=s/2;g.save();g.globalAlpha=alpha;
+  const lift=z;g.fillStyle='rgba(0,0,0,'+(.34-Math.min(.2,lift/s*.18))+')';g.beginPath();
+  g.ellipse(X+lift*.18+s*.05,Y+s*.3+lift*.25,h*(1.05+lift/s*.25),h*(.55+lift/s*.12),0,0,7);g.filter=RM?'none':'blur('+(2+lift*.08)+'px)';g.fill();g.filter='none';
+  const cy=Y-(h+z)*sT+h*.15,vis=[];
+  for(const F of FACES){const n=ap(R,F.n);if(n[1]*sT+n[2]*cT>.02)vis.push({F,n})}
+  const edge=shadeRGB(.66,kept);g.fillStyle=edge;g.strokeStyle=edge;g.lineJoin='round';g.lineWidth=s*.1;
+  for(const{F}of vis){const c=P2(ap(R,F.n.map(x=>x*h))),u=P2(ap(R,F.u.map(x=>x*h))),w=P2(ap(R,F.v.map(x=>x*h)));g.beginPath();
+    for(const[a,b]of[[-1,-1],[1,-1],[1,1],[-1,1]])g.lineTo(X+c[0]+u[0]*a+w[0]*b,cy+c[1]+u[1]*a+w[1]*b);g.closePath();g.fill();g.stroke()}
+  for(const{F,n}of vis){const c=P2(ap(R,F.n.map(x=>x*h))),u=P2(ap(R,F.u.map(x=>x*h))),w=P2(ap(R,F.v.map(x=>x*h)));
+    const lam=Math.max(0,n[0]*LT[0]+n[1]*LT[1]+n[2]*LT[2]);g.save();g.transform(u[0],u[1],w[0],w[1],X+c[0],cy+c[1]);
+    g.fillStyle=shadeRGB(.74+.27*lam,kept);g.beginPath();g.roundRect(-.93,-.93,1.86,1.86,.42);g.fill();
+    g.fillStyle=F.k===1?C.red:kept?C.blue:(dark()?'#2c2c2e':'#1c1c1e');const pr=F.k===1?.27:.17;
+    for(const[a,b]of PIPS[F.k]){g.beginPath();g.arc(a,b,pr,0,7);g.fill()}
+    g.restore()}
+  g.restore()}
+function restR(d,v){return mul(rotAx(0,0,1,d.yaw),UP[v])}
+function startRoll(idx,r){const now=performance.now();let maxEnd=0;
+  for(const i of idx){const d=D[i],dur=RM?260:640+r()*420+idx.length*30,a=r()*Math.PI*2;
+    d.yaw=(r()-.5)*.7;d.x=(r()-.5)*DS*.24;d.y=(r()-.5)*DS*.2;
+    const sx=d.hx+(r()-.5)*view.w*.5,sy=view.h+DS*(.8+r()*.6);
+    const dx=d.hx+d.x-sx,dy=d.hy+d.y-sy,m=Math.hypot(dx,dy)||1;
+    d.an={t0:now+i*40*(!RM),dur,fx:sx,fy:sy,ax:[-dy/m,dx/m,0],spin:(RM?.6:(3+r()*3))*Math.PI,bn:0,wob:(r()-.5)*.8};
+    maxEnd=Math.max(maxEnd,i*40*(!RM)+dur)}
+  return maxEnd}
+function dieState(d,i,now){const v=dice[i];let X=d.hx+d.x,Y=d.hy+d.y,z=d.lift*DS*.22,R=restR(d,v);
+  const a=d.an;if(a){let t=(now-a.t0)/a.dur;if(t<0)t=0;
+    if(t>=1)d.an=null;else{const e=1-Math.pow(1-t,3);X=a.fx+(X-a.fx)*e;Y=a.fy+(Y-a.fy)*e;
+      const bz=DS*1.2*Math.pow(1-t,2)*Math.abs(Math.sin(Math.PI*(t*3+.5)));z=bz;
+      const b=Math.floor(t*3+.5);if(b>a.bn){a.bn=b;Kit.tone(170+i*23+Math.random()*30,.035,'triangle',.05/(b))}
+      R=mul(rotAx(a.ax[0],a.ax[1],a.ax[2],-a.spin*(1-e)),mul(rotAx(0,0,1,a.wob*(1-e)),R))}}
+  return{X,Y,z,R}}
+function draw(now){if(!view)return;const g=view.ctx,w=view.w,h=view.h;if(!w)return;if(!felt)makeFelt();g.clearRect(0,0,w,h);g.drawImage(felt,0,0,w,h);
+  const fresh=rolls===0&&state!=='menu';
+  const order=[0,1,2,3,4].map(i=>[i,dieState(D[i],i,now)]).sort((a,b)=>a[1].Y-b[1].Y);
+  for(const[i,s]of order){const d=D[i];d.lift+=((keep[i]?1:0)-d.lift)*.25;
+    drawDie(g,d,dice[i],s.X,s.Y,s.z,s.R,DS,keep[i],1)}
+  if(fx){const t=(now-fx.t0)/1600;if(t>1)fx=null;else{g.save();const sc=RM?1:1+.25*Math.sin(Math.min(1,t*3)*Math.PI)*(1-t);
+    g.globalAlpha=t<.8?1:(1-t)*5;g.translate(w/2,h*.22);g.scale(sc,sc);g.font='800 '+Math.round(Math.min(46,w*.11))+'px '+getComputedStyle(document.body).fontFamily;
+    g.textAlign='center';g.textBaseline='middle';g.lineWidth=7;g.strokeStyle='rgba(0,0,0,.35)';g.strokeText(fx.text,0,0);g.fillStyle='#fff';g.fillText(fx.text,0,0);g.restore()}}
+  if(flash>0){g.fillStyle='rgba(255,255,255,'+flash*.35+')';g.fillRect(0,0,w,h);flash=Math.max(0,flash-.04)}
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.l-=1/60;if(p.l<=0){parts.splice(i,1);continue}p.vy+=540/60;p.x+=p.vx/60;p.y+=p.vy/60;p.r+=.2;
+    g.save();g.globalAlpha=Math.min(1,p.l*2);g.translate(p.x,p.y);g.rotate(p.r);g.fillStyle=p.c;g.fillRect(-4,-2.5,8,5);g.restore()}}
+function burst(x,y,n){if(RM)return;const cols=[C.blue,C.green,C.yellow,C.orange,C.pink,C.purple,C.red];
+  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=120+Math.random()*340;parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-220,c:cols[i%7],l:.9+Math.random()*.7,r:Math.random()*6})}}
+
+/* ---------- 得点表 ---------- */
+const dieSVG=f=>{const p=PIPS[f].map(([a,b])=>'<circle cx="'+(12+a*9.5)+'" cy="'+(12+b*9.5)+'" r="'+(f===1?3.4:2.3)+'"'+(f===1?' fill="var(--red)"':'')+'/>').join('');
+  return'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".5"/>'+p+'</svg>'};
+const ICON=['','','','','','','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="currentColor" opacity=".8"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="currentColor" opacity=".8"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="currentColor" opacity=".8"><rect x="2" y="14" width="4.5" height="6" rx="1.5"/><rect x="7.5" y="11" width="4.5" height="9" rx="1.5"/><rect x="13" y="8" width="4.5" height="12" rx="1.5"/><rect x="18.5" y="5" width="3.5" height="15" rx="1.5" opacity=".25"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="currentColor" opacity=".8"><rect x="1" y="16" width="3.6" height="5" rx="1.2"/><rect x="5.6" y="13" width="3.6" height="8" rx="1.2"/><rect x="10.2" y="10" width="3.6" height="11" rx="1.2"/><rect x="14.8" y="7" width="3.6" height="14" rx="1.2"/><rect x="19.4" y="4" width="3.6" height="17" rx="1.2"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 3v14H4z" opacity=".55"/><path d="M12.5 5v12h7z" opacity=".85"/><path d="M3 18.5h18l-2.5 3h-13z" fill="var(--red)"/></svg>'];
+for(let f=1;f<=6;f++)ICON[f-1]=dieSVG(f);
+const rowEl=[];
+function buildCard(){const mk=(i,col)=>{const b=document.createElement('button');b.className='sr open';b.dataset.i=i;
+    b.innerHTML=ICON[i]+'<span class="n">'+Kit.esc(CATS[i])+'</span><span class="v"></span>';b.setAttribute('aria-label',CATS[i]);col.appendChild(b);rowEl[i]=b};
+  for(let i=0;i<6;i++)mk(i,$('colU'));for(let i=6;i<12;i++)mk(i,$('colL'));
+  const info=(col,id,name,cls)=>{const b=document.createElement('div');b.className='sr '+cls;b.id=id;b.innerHTML='<span class="n">'+name+'</span><span class="v"></span>';col.appendChild(b)};
+  info($('colU'),'rBonus','ボーナス','info');info($('colL'),'rTot','合計','tot')}
+buildCard();
+const curP=()=>players[cur]||{sheet:Array(12).fill(null),name:'あなた',ai:0};
+const humanTurn=()=>state==='play'&&(mode==='net'?cur===NY.me():!curP().ai);
+function renderCard(){const p=curP(),s=p.sheet,show=rolls>0&&!rolling,c=countsOf(dice);
+  for(let i=0;i<12;i++){const b=rowEl[i],done=s[i]!=null,v=done?s[i]:show?scoreC(i,c):null;
+    b.classList.toggle('done',done);b.classList.toggle('open',!done);b.classList.toggle('pv',!done&&show&&v>0);b.classList.toggle('sel',sel===i);
+    b.querySelector('.v').textContent=v==null?'':String(v);b.disabled=done||!show||!humanTurn();
+    b.setAttribute('aria-label',CATS[i]+(done?' 記入済み '+v+' 点':v!=null?' 今なら '+v+' 点':''))}
+  const up=upperOf(s),bo=$('rBonus');bo.classList.toggle('got',up>=63);bo.querySelector('.v').textContent=up>=63?'+35':up+'/63';
+  $('rTot').querySelector('.v').textContent=totalOf(s);hud()}
+function hud(){const p=curP();$('sTurn').textContent=Math.min(turn,12)+'/12';$('sTotal').textContent=totalOf(p.sheet);
+  $('sRolls').textContent=state==='play'?3-rolls:'-';
+  const multi=players.length>1;$('chipL').innerHTML=state==='over'?'ゲーム終了':multi?'<i></i>'+Kit.esc(p.name)+' の番':'ひとりで挑戦';
+  $('chipR').textContent=multi?players.filter((q,i)=>i!==cur).map(q=>q.name+' '+totalOf(q.sheet)).join('　'):'ベスト '+Kit.best(ID);
+  const canR=humanTurn()&&rolls<3&&!rolling&&!keep.every(Boolean);$('bRoll').disabled=!canR;$('bRollN').textContent=3-rolls;
+  $('bRollT').textContent=p.ai&&state==='play'?'AI の番':'振る';
+  $('bPut').disabled=!(humanTurn()&&sel>=0&&!rolling);
+  let hint='';if(state==='play'){if(p.ai)hint=rolling?'':'AI が考えています';else if(rolls===0)hint=(multi?p.name+'：':'')+'「振る」でサイコロを投げます'+(shakeOn?'（端末を振っても可）':'');
+    else if(!rolling&&rolls<3&&sel<0)hint='残したいサイコロをタップしてキープ';else if(!rolling&&sel<0)hint='得点表から役を選んで記入'}
+  if(mode==='net'&&state==='play'&&cur!==NY.me())hint=p.name+' の番です';
+  $('hint').textContent=hint}
+
+/* ---------- 進行 ---------- */
+function newGame(){clearTimeout(aiT);clearTimeout(landT);seed=(Date.now()^(Math.random()*1e9))>>>0;rng=Kit.rng(seed);
+  const mk=(name,ai)=>({name,ai,sheet:Array(12).fill(null),yachts:0});
+  players=mode==='solo'?[mk('あなた',0)]:mode==='ai'?[mk('あなた',0),mk('AI',level)]:Array.from({length:np},(_,i)=>mk('P'+(i+1),0));
+  cur=0;turn=1;rolls=0;keep=keep.map(()=>false);sel=-1;rolling=false;parts=[];fx=null;overInfo=null;state='play';renderCard()}
+function roll(force){if(state!=='play'||rolling||rolls>=3)return false;if(keep.every(Boolean))return false;
+  if(mode==='net'&&!force){if(!humanTurn())return false;const d=dice.map((v,i)=>(!keep[i]||rolls===0)?1+Math.floor(Math.random()*6):v);NY.move({t:'r',st:NY.snap(),d});return true}
+  rolls++;sel=-1;const idx=[];for(let i=0;i<5;i++)if(!keep[i]||rolls===1){keep[i]=false;dice[i]=force?force[i]:1+Math.floor(rng()*6);idx.push(i)}
+  rolling=true;const ms=startRoll(idx,Kit.rng(seed+rolls*101+turn*7+cur));Kit.buzz(12);Kit.tone(220,.06,'triangle',.06);renderCard();
+  landT=setTimeout(landed,ms+60);return true}
+function landed(){rolling=false;const c=countsOf(dice);
+  if(c.includes(5)){fx={text:'ヨット！',t0:performance.now()};flash=RM?0:1;burst(view.w/2,view.h*.35,90);Kit.chord([523.25,659.25,783.99,1046.5,1318.5],.4,'triangle',.07,.08);Kit.buzz([30,50,30,50,60])}
+  else if(runOf(c)>=5){fx={text:'B ストレート',t0:performance.now()};burst(view.w/2,view.h*.35,30);Kit.chord([523.25,659.25,783.99],.25,'sine',.06,.06)}
+  else Kit.tone(330,.05,'sine',.04);
+  if(curP().ai&&rolls<3)keep=keep.map(()=>false);
+  renderCard();if(curP().ai)aiKick(RM?250:650)}
+function toggleKeep(i){if(!humanTurn()||rolling||rolls===0||rolls>=3)return;keep[i]=!keep[i];Kit.tone(keep[i]?720:480,.05,'sine',.06);Kit.buzz(8);renderCard()}
+function select(i){if(!humanTurn()||rolling||rolls===0||curP().sheet[i]!=null)return;
+  if(sel===i){commit();return}sel=i;Kit.tone(600+i*20,.04,'sine',.05);renderCard()}
+function commit(){if(state!=='play'||rolling||sel<0||rolls===0)return;const p=curP();if(p.sheet[sel]!=null)return;
+  if(mode==='net'&&!commit.net){if(humanTurn())NY.move({t:'c',st:NY.snap(),i:sel});return}
+  const i=sel,sc=scoreCat(i,dice),upBefore=upperOf(p.sheet);p.sheet[i]=sc;if(i===11&&sc===50)p.yachts++;
+  const r=rowEl[i].getBoundingClientRect(),f=document.createElement('div');f.className='fly';f.textContent=sc?'+'+sc:'0';f.style.left=(r.left+r.width-24)+'px';f.style.top=(r.top+4)+'px';
+  f.style.color=sc?'':'var(--ink2)';document.body.appendChild(f);setTimeout(()=>f.remove(),1100);
+  const v=rowEl[i].querySelector('.v');v.classList.remove('pop');void v.offsetWidth;v.classList.add('pop');
+  const t=$('sTotal');t.classList.remove('pop');void t.offsetWidth;t.classList.add('pop');
+  if(sc>=30)Kit.chord([659.25,783.99,1046.5],.2,'sine',.06,.06);else if(sc>0)Kit.chord([523.25,659.25],.12,'sine',.05,.05);else Kit.tone(200,.15,'triangle',.05);
+  if(i===11&&sc===50){fx={text:'ヨット 50 点',t0:performance.now()};burst(view.w/2,view.h*.3,70)}
+  if(upBefore<63&&upperOf(p.sheet)>=63){setTimeout(()=>{Kit.toast('上段ボーナス +35');Kit.chord([783.99,987.77,1174.66],.2,'triangle',.06,.06);burst(view.w/2,view.h*.2,40)},350)}
+  Kit.buzz(sc?15:[10,30,10]);sel=-1;renderCard();
+  NY.nt=setTimeout(nextTurn,RM?150:420)}
+function nextTurn(){if(state!=='play')return;cur++;if(cur>=players.length){cur=0;turn++}
+  if(turn>12){gameOver();return}rolls=0;keep=keep.map(()=>false);sel=-1;renderCard();
+  if(mode==='net'&&cur===NY.me())Kit.toast('あなたの番');if(players.length>1&&!curP().ai)Kit.tone(880,.06,'sine',.04);if(curP().ai)aiKick(RM?300:800)}
+function aiKick(ms){clearTimeout(aiT);aiT=setTimeout(aiStep,ms)}
+function aiStep(){if(state!=='play'||rolling||!curP().ai)return;const p=curP(),lv=p.ai;
+  if(rolls===0){roll();return}
+  if(rolls<3){const km=aiKeep(p.sheet,dice,3-rolls,lv);if(!km.every(Boolean)){keep=km;Kit.tone(640,.04,'sine',.04);renderCard();aiT=setTimeout(()=>{if(state==='play')roll()},RM?200:520);return}}
+  keep=keep.map(()=>false);sel=aiCat(p.sheet,dice,lv);renderCard();aiT=setTimeout(()=>{if(state==='play'&&curP().ai&&!rolling&&sel>=0)commit()},RM?250:700)}
+function gameOver(){state='over';cur=players.length-1;renderCard();cur=0;const tots=players.map(p=>totalOf(p.sheet));
+  const isNew=mode==='solo'&&Kit.best(ID,tots[0]);overInfo={tots,isNew};const top=Math.max(...tots);
+  const good=mode==='solo'?isNew||tots[0]>=180:mode==='ai'?tots[0]>tots[1]:true;
+  if(good){Kit.chord([523.25,659.25,783.99,1046.5],.45,'sine',.07,.09);burst(view.w/2,view.h*.4,80)}else Kit.chord([440,349.23,293.66],.4,'triangle',.06,.12);
+  Kit.buzz(good?[20,40,20]:30);setTimeout(result,RM?500:1300)}
+function result(){if(state!=='over')return;const{tots,isNew}=overInfo;let title,text,rows;
+  if(mode==='solo'){const p=players[0],s=p.sheet,b=Kit.best(ID);title=isNew?'ベスト更新！':'ゲーム終了';text='合計 '+tots[0]+' 点'+(isNew?'。自己ベストです。':'。');
+    rows=[['合計',tots[0]+' 点',isNew],['ベスト',b+' 点'],['上段',upperOf(s)+' / 63'],['ボーナス',bonusOf(s)?'+35':'なし'],['ヨット',p.yachts+' 回']]}
+  else{const order=players.map((p,i)=>i).sort((a,b)=>tots[b]-tots[a]),top=tots[order[0]],tie=order.filter(i=>tots[i]===top).length>1;
+    if(mode==='ai'){title=tie?'引き分け':order[0]===0?'あなたの勝ち':'AI の勝ち';text='AI（'+LVN[level]+'）と '+tots[0]+' 対 '+tots[1]+'。'}
+    else{title=tie?'引き分け':players[order[0]].name+' の勝ち';text=players.length+' 人で対戦しました。'}
+    rows=order.map((i,k)=>[(k+1)+' 位　'+players[i].name,tots[i]+' 点',tots[i]===top]);rows.push(['ヨット（全員）',players.reduce((a,p)=>a+p.yachts,0)+' 回'])}
+  if(mode==='net'){const host=Net.info&&Net.info.host;Kit.sheet({title,text:text+(host?'':'次の対局はホストが始めます。'),body:Kit.list(rows),primary:host?{label:'もう一度',on:()=>Net.rematch()}:{label:'閉じる',on:()=>{}},secondary:{label:'部屋',on:()=>Net.open()}});return}
+  Kit.sheet({title,text,body:Kit.list(rows),primary:{label:'もう一度',on:newGame},secondary:{label:'メニュー',on:menu}})}
+
+/* ---------- シート ---------- */
+const shakeOK='DeviceMotionEvent' in window;
+function shakeRow(){return'<div class="list"><div class="row"><span class="k">端末を振って投げる'+(shakeOK?'':'<small>この端末では使えません</small>')+'</span><button class="sw" id="y-shake" role="switch" aria-label="端末を振って投げる" aria-checked="'+(shakeOn&&shakeOK)+'"'+(shakeOK?'':' disabled')+'></button></div></div>'}
+function rules(){const r=(k,s,v)=>'<div class="row"><span class="k">'+k+(s?'<small>'+s+'</small>':'')+'</span><b>'+v+'</b></div>';
+  return'<p class="cap">役と得点</p><div class="list rules">'+r('1〜6 の目','その目の合計','合計')+r('ボーナス','1〜6 の目の合計が 63 以上','35')+r('チョイス','5 つの合計','合計')+
+    r('フォーカード','同じ目が 4 つ以上','合計')+r('フルハウス','3 つと 2 つ（5 つ同じは不可）','合計')+r('S ストレート','4 つ連続','15')+r('B ストレート','5 つ連続','30')+r('ヨット','5 つすべて同じ','50')+'</div>'}
+function menu(){if(mode==='net'&&window.Net&&Net.on)return NY.menu();clearTimeout(aiT);state='menu';players=[];rolls=0;keep=keep.map(()=>false);sel=-1;renderCard();
+  Kit.sheet({title:'Yacht',text:'5 つのサイコロを 1 ターンに 3 回まで振れます。残したい目はタップでキープ。12 の役を一度ずつ得点表に記入し、合計点を競います。',
+    body:'<p class="cap">モード</p>'+Kit.seg('y-mode',[['solo','ひとり'],['ai','対 AI'],['pass','みんなで']],mode,v=>{mode=v;Kit.store.set('arcade-yacht-mode',v);$('y-ai').hidden=v!=='ai';$('y-np').hidden=v!=='pass'})+
+      '<div id="y-ai"'+(mode==='ai'?'':' hidden')+'><p class="cap">AI の強さ</p>'+Kit.seg('y-lv',[[1,LVN[1]],[2,LVN[2]],[3,LVN[3]]],level,v=>{level=+v;Kit.store.set('arcade-yacht-lv',v);$('y-lvd').textContent=LVD[level]})+'<p class="cap2" id="y-lvd">'+LVD[level]+'</p></div>'+
+      '<div id="y-np"'+(mode==='pass'?'':' hidden')+'><p class="cap">人数（1 台を順番に回す）</p>'+Kit.seg('y-n',[[2,'2 人'],[3,'3 人'],[4,'4 人']],np,v=>{np=+v;Kit.store.set('arcade-yacht-np',v)})+'</div>'+
+      rules()+Kit.list([['ベスト（ひとり）',Kit.best(ID)+' 点']])+Kit.soundRow()+shakeRow(),primary:{label:'はじめる',on:newGame}})}
+function pause(){if(mode==='net'){if(window.Net&&Net.on&&!Kit.sheetOpen())NY.menu();return}if(state!=='play')return;clearTimeout(aiT);state='paused';const p=curP();
+  Kit.sheet({title:'一時停止中',body:Kit.list([['ターン',Math.min(turn,12)+' / 12'],[p.name+' の合計',totalOf(p.sheet)+' 点'],['上段',upperOf(p.sheet)+' / 63']])+Kit.soundRow()+shakeRow(),
+    primary:{label:'再開',on:resume},secondary:{label:'メニューへ',on:menu}})}
+function resume(){if(state!=='paused')return;state='play';renderCard();if(curP().ai)aiKick(500)}
+function onMotion(e){if(!shakeOn||!humanTurn()||Kit.sheetOpen())return;const a=e.accelerationIncludingGravity||e.acceleration;if(!a)return;
+  const m=Math.hypot(a.x||0,a.y||0,a.z||0),now=performance.now();if(Math.abs(m-9.8)>11&&now-(onMotion.t||0)>1400){onMotion.t=now;roll()}}
+function setShake(v){shakeOn=v;Kit.store.set('arcade-yacht-shake',v?'1':'0');const b=$('y-shake');b&&b.setAttribute('aria-checked',v);if(v)addEventListener('devicemotion',onMotion);hud()}
+document.addEventListener('click',e=>{const b=e.target.closest('#y-shake');if(!b||!shakeOK)return;
+  if(shakeOn){setShake(false);return}const D=window.DeviceMotionEvent;
+  if(D&&typeof D.requestPermission==='function')D.requestPermission().then(r=>{if(r==='granted')setShake(true);else Kit.toast('モーションの利用が許可されませんでした')}).catch(()=>Kit.toast('モーションを使えませんでした'));
+  else setShake(true)});
+if(shakeOn&&shakeOK)addEventListener('devicemotion',onMotion);
+
+/* ---------- 入力 ---------- */
+$('cv').addEventListener('pointerdown',e=>{const r=$('cv').getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let bi=-1,bd=1e9;
+  D.forEach((d,i)=>{const dd=Math.hypot(d.hx+d.x-x,d.hy+d.y-DS*.25-y);if(dd<bd){bd=dd;bi=i}});if(bi>=0&&bd<DS*.85)toggleKeep(bi)});
+$('card').addEventListener('click',e=>{const b=e.target.closest('.sr[data-i]');if(b&&!b.disabled)select(+b.dataset.i)});
+$('bRoll').addEventListener('click',()=>{if(humanTurn())roll()});
+$('bPut').addEventListener('click',()=>{if(humanTurn())commit()});
+$('pause').addEventListener('click',()=>{if(state==='play')pause();else if(!Kit.sheetOpen()){if(state==='over')result();else menu()}});
+Kit.onHide(pause);
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='Escape'||e.key==='p'){pause();return}if(!humanTurn())return;
+  if(e.key===' '||e.key==='r'){e.preventDefault();roll()}else if(e.key>='1'&&e.key<='5')toggleKeep(+e.key-1);
+  else if(e.key==='Enter'){e.preventDefault();commit()}
+  else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(rolls===0||rolling)return;const open=[...Array(12).keys()].filter(i=>curP().sheet[i]==null);
+    const k=open.indexOf(sel),n=open.length;sel=open[k<0?(e.key==='ArrowDown'?0:n-1):(k+(e.key==='ArrowDown'?1:n-1))%n];Kit.tone(600,.03,'sine',.04);renderCard()}});
+Kit.onTheme(c=>{C=c;felt=null});
+view=Kit.canvas($('cv'),()=>{if(view)layout();felt=null});layout();
+function loop(t){draw(t);requestAnimationFrame(loop)}requestAnimationFrame(loop);
+
+/* ---------- オンライン（別々の端末で対戦）：振った目と記入を、そのときの得点表ごと送る ---------- */
+const NY={info:null,prev:null,nt:0,me:()=>NY.info?NY.info.me:-1,
+  snap(){return{p:players.map(p=>[p.sheet.slice(),p.yachts]),cur,turn,rolls,dice:dice.slice(),keep:keep.slice()}},
+  load(s){s=JSON.parse(JSON.stringify(s));clearTimeout(NY.nt);clearTimeout(landT);
+    s.p.forEach((a,i)=>{if(players[i]){players[i].sheet=a[0];players[i].yachts=a[1]}});cur=s.cur;turn=s.turn;rolls=s.rolls;dice=s.dice;keep=s.keep;sel=-1;rolling=false;state='play'},
+  move(m){if(window.Net&&Net.on)Net.move(m)},
+  names(info){return info.seats.map((s,i)=>i===info.me?'あなた':(s.n||'P'+(i+1)))},
+  menu(){Kit.sheet({title:'Yacht（みんなで）',text:(NY.me()<0?'観戦しています。':'')+'部屋から抜けると、ひとりの時のメニューに戻ります。',primary:{label:'続ける',on:()=>{}},secondary:{label:'部屋',on:()=>Net.open()}})}};
+Net.init({game:ID,title:'Yacht',min:2,max:4,mode:'turn',compact:true,
+  onStart(info){if(mode!=='net')NY.prev=mode;mode='net';NY.info=info;Kit.hideSheet();clearTimeout(aiT);clearTimeout(landT);clearTimeout(NY.nt);
+    players=NY.names(info).map(name=>({name,ai:0,sheet:Array(12).fill(null),yachts:0}));
+    cur=0;turn=1;rolls=0;keep=[false,false,false,false,false];sel=-1;rolling=false;parts=[];fx=null;overInfo=null;state='play';renderCard();
+    Kit.toast(info.me<0?'観戦しています':cur===info.me?'あなたの番':players[cur].name+' の番から')},
+  onMove(m){if(!m||mode!=='net')return;
+    if(m.t==='r'){Kit.hideSheet();NY.load(m.st);roll(m.d)}
+    else if(m.t==='c'){NY.load(m.st);sel=m.i;commit.net=1;try{commit()}finally{commit.net=0}}},
+  onPeers(info){NY.info=info;if(mode==='net'&&players.length){const nm=NY.names(info);players.forEach((p,i)=>{if(nm[i])p.name=nm[i]});renderCard()}},
+  onLobby(){if(mode==='net'){state='over';clearTimeout(landT);clearTimeout(NY.nt);renderCard()}},
+  onLeave(){if(mode!=='net')return;mode=NY.prev&&NY.prev!=='net'?NY.prev:'solo';NY.info=null;menu()}});
+
+/* テスト用の窓口（ゲーム本体は使わない） */
+window.__yacht={roll,commit,select,toggleKeep,NY,scoreCat,totalOf,upperOf,bonusOf,aiKeep,aiCat,countsOf,get st(){return{state,cur,turn,rolls,dice:dice.slice(),keep:keep.slice(),sel,rolling,players}},
+  sim(lv,n,sd){const r=Kit.rng(sd);let sum=0,bad=0;const res=[];
+    for(let g=0;g<n;g++){const s=Array(12).fill(null);
+      for(let t=0;t<12;t++){let d=[0,0,0,0,0].map(()=>1+Math.floor(r()*6)),k=0;
+        for(let rl=2;rl>=1;rl--){const km=aiKeep(s,d,rl,lv,r);if(km.length!==5)bad++;if(km.every(Boolean))break;d=d.map((v,i)=>km[i]?v:1+Math.floor(r()*6));k++}
+        const i=aiCat(s,d,lv);if(i<0||s[i]!=null)bad++;else s[i]=scoreCat(i,d)}
+      if(s.some(x=>x==null))bad++;const tt=totalOf(s);sum+=tt;res.push(tt)}
+    return{avg:sum/n,bad,min:Math.min(...res),max:Math.max(...res)}}};
+menu();
+}
+</script>
+</body>
+</html>

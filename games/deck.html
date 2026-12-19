@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Deck</title>
+<meta name="claude:search" content="Deck はスマートフォン向けのトランプ一人遊び（クロンダイク・ソリティア）。7 列の場札に赤と黒を交互に降順で重ね、4 つの組札に A から K まで積み上げる。ドラッグで束ごと移動、タップで最適な場所へ自動移動、山札は 1 枚／3 枚めくりを選べ、無制限の元に戻す・ヒント・自動完成と、ソルバーで勝てることを確かめた配りだけを出すモードがある。白い角丸カードとシステムブルーの裏面の iOS 純正アプリ風デザインで、ダークモードに対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かで端正。指先でカードを滑らせる手触りと、組札が揃っていく小さな達成感を大切にする。
+IDEA: 伝統的なクロンダイク。赤と黒を交互に降順で重ね、A から K までスートごとに組札へ積み上げる。
+PICTURE: 灰色の卓上に並ぶ白い角丸カード。滑らかな図形のスート、幾何学模様の絵札、システムブルーの裏面。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。ハート・ダイヤは --red、スペード・クラブは --ink、裏面は --blue→--indigo。
+LAYOUT: 戻る → 大見出し → 成績行（手数／タイム／スコア） → 卓（山札・捨て札・組札 4・場札 7 列） → 操作ボタン（戻す／ヒント・自動完成）。
+*/
+.board{background:linear-gradient(var(--fill),var(--fill)) var(--card2);cursor:default}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .board{background:var(--bg);box-shadow:0 0 0 .5px var(--sep)}}
+:root[data-theme=dark] .board{background:var(--bg);box-shadow:0 0 0 .5px var(--sep)}
+.ctl.blue{background:var(--blue);color:#fff}.ctl.blue svg{color:#fff}
+.ctl[hidden]{display:none}
+.lg .row{gap:14px}.lg svg{width:30px;height:30px;flex:none}.lg .k{font-weight:500}
+.cap2{font-size:13px;color:var(--ink2);margin:-8px 0 14px 4px}
+@media(max-height:680px){.ctl{height:46px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ソリティア</div><h1>Deck</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sMoves">0</b><span>手数</span></div>
+    <div class="stat"><b id="sTime">0:00</b><span>タイム</span></div>
+    <div class="stat"><b id="sScore">0</b><span>スコア</span></div>
+  </div>
+  <div class="board" id="board">
+    <canvas id="cv" aria-label="ソリティアの卓"></canvas>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="undo" aria-label="元に戻す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>戻す</button>
+    <button class="ctl" id="hintb" aria-label="ヒント"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>ヒント</button>
+    <button class="ctl blue" id="autob" aria-label="自動で完成" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></svg>自動完成</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='deck';
+const $=id=>document.getElementById(id);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/*LOGIC>*/
+/* カード id 0..51：スート = id/13|0（0♠ 1♥ 2♦ 3♣）、ランク = id%13+1。場所コード：場札 0..6、捨て札 W=7、組札 F+スート */
+const W=7,F=8;
+const suit=c=>c/13|0,rank=c=>c%13+1,red=c=>{const s=suit(c);return s===1||s===2};
+const top=a=>a[a.length-1];
+function rngOf(seed){let s=seed>>>0;return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+/* 色の関係を保つスートの入れ替え（勝てる配りはそのまま勝てる） */
+const PERMS=[[0,1,2,3],[3,1,2,0],[0,2,1,3],[3,2,1,0],[1,0,3,2],[2,0,3,1],[1,3,0,2],[2,3,0,1]];
+function deal(seed,draw,perm=0){const r=rngOf(seed),d=[...Array(52).keys()];
+  for(let i=51;i>0;i--){const j=Math.floor(r()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
+  const P=PERMS[perm&7],m=d.map(c=>P[suit(c)]*13+c%13);
+  const S={tab:[],down:[],stock:[],waste:[],found:[0,0,0,0],draw:draw===3?3:1};let k=0;
+  for(let i=0;i<7;i++){S.tab.push(m.slice(k,k+i+1));k+=i+1;S.down.push(i)}
+  S.stock=m.slice(k);return S}
+const clone=S=>({tab:S.tab.map(a=>a.slice()),down:S.down.slice(),stock:S.stock.slice(),waste:S.waste.slice(),found:S.found.slice(),draw:S.draw});
+const canTab=(c,t)=>t===undefined?rank(c)===13:red(c)!==red(t)&&rank(c)===rank(t)-1;
+const canFound=(c,S)=>S.found[suit(c)]===rank(c)-1;
+const won=S=>S.found.every(n=>n===13);
+const pile=(S,p)=>p<W?S.tab[p]:p===W?S.waste:null;
+/* m = {k:'d'} めくる／戻す, {k:'m', s:元, n:枚数, d:先} 移動。戻り値は元に戻すための記録（不正なら null） */
+function legal(S,m){
+  if(m.k==='d')return S.stock.length>0||S.waste.length>0;
+  const {s,n,d}=m;let c;
+  if(s<W){const a=S.tab[s];if(n<1||n>a.length-S.down[s])return false;c=a[a.length-n]}
+  else if(s===W){if(n!==1||!S.waste.length)return false;c=top(S.waste)}
+  else{const su=s-F;if(n!==1||su<0||su>3||!S.found[su])return false;c=su*13+S.found[su]-1}
+  if(d>=F)return n===1&&d===F+suit(c)&&s!==d&&canFound(c,S);
+  if(d<0||d>6||d===s)return false;
+  return canTab(c,top(S.tab[d]))}
+function apply(S,m){
+  if(!legal(S,m))return null;
+  if(m.k==='d'){if(S.stock.length){const k=Math.min(S.draw,S.stock.length);for(let i=0;i<k;i++)S.waste.push(S.stock.pop());return{m,drawn:k,score:0}}
+    const n=S.waste.length;S.stock=S.waste.reverse();S.waste=[];return{m,drawn:-n,score:S.draw===1?-100:0}}
+  const {s,n,d}=m;let cards,score=0,flip=false;
+  if(s<F)cards=pile(S,s).splice(-n,n);else{const su=s-F;cards=[su*13+S.found[su]-1];S.found[su]--}
+  if(d>=F)S.found[d-F]++;else S.tab[d].push(...cards);
+  if(s<W&&S.down[s]>0&&S.down[s]>=S.tab[s].length){S.down[s]--;flip=true;score+=5}
+  score+=s===W?(d>=F?10:5):s<W?(d>=F?10:0):-15;
+  return{m,flip,cards,score}}
+function undo(S,u){const m=u.m;
+  if(m.k==='d'){if(u.drawn>0){for(let i=0;i<u.drawn;i++)S.stock.push(S.waste.pop())}else{S.waste=S.stock.reverse();S.stock=[]}return}
+  const {s,n,d}=m;if(u.flip)S.down[s]++;
+  if(d>=F)S.found[d-F]--;else S.tab[d].splice(-n,n);
+  if(s<F)pile(S,s).push(...u.cards);else S.found[s-F]++}
+/* 組札に置いても損をしない札（反対色の組札が 1 つ下まで揃っている） */
+const safe=(c,S)=>{const r=rank(c);if(r<=2)return true;const o=red(c)?[0,3]:[1,2];return S.found[o[0]]>=r-1&&S.found[o[1]]>=r-1};
+/* 意味のある手を有望な順に。opt.all なら組札から場札への手も含める */
+function moves(S,opt={}){
+  const out=[],fnd=[],rev=[],wt=[],oth=[];
+  const w=top(S.waste);
+  if(w!==undefined&&canFound(w,S))fnd.push({k:'m',s:W,n:1,d:F+suit(w),safe:safe(w,S)});
+  for(let i=0;i<7;i++){const a=S.tab[i],t=top(a);if(t!==undefined&&canFound(t,S))fnd.push({k:'m',s:i,n:1,d:F+suit(t),safe:safe(t,S),rv:S.down[i]&&a.length-1===S.down[i]})}
+  const sf=fnd.find(m=>m.safe);if(sf&&!opt.all)return[sf];
+  const kingOut=S.tab.some((a,i)=>a.length>S.down[i]&&(S.down[i]>0)&&rank(a[S.down[i]])===13)||(w!==undefined&&rank(w)===13);
+  for(let i=0;i<7;i++){const a=S.tab[i],dn=S.down[i];
+    for(let p=dn;p<a.length;p++){const c=a[p];
+      for(let j=0;j<7;j++){if(j===i||!canTab(c,top(S.tab[j])))continue;
+        const empty=!S.tab[j].length;
+        if(p===dn&&dn>0)rev.push({k:'m',s:i,n:a.length-p,d:j,dn});
+        else if(p===0){if(!empty&&kingOut)oth.push({k:'m',s:i,n:a.length,d:j})}
+        else if(p>dn&&canFound(a[p-1],S))oth.push({k:'m',s:i,n:a.length-p,d:j})
+        else if(opt.all)oth.push({k:'m',s:i,n:a.length-p,d:j,weak:1});
+        if(empty)break}}}
+  if(w!==undefined)for(let j=0;j<7;j++)if(canTab(w,top(S.tab[j]))){wt.push({k:'m',s:W,n:1,d:j});if(!S.tab[j].length)break}
+  rev.sort((a,b)=>b.dn-a.dn);
+  out.push(...fnd.filter(m=>m.rv),...rev,...fnd.filter(m=>!m.rv),...wt,...oth);
+  if(opt.all)for(let su=0;su<4;su++)if(S.found[su]){const c=su*13+S.found[su]-1;for(let j=0;j<7;j++)if(S.tab[j].length&&canTab(c,top(S.tab[j])))out.push({k:'m',s:F+su,n:1,d:j,weak:1})}
+  return out}
+const keyOf=S=>S.tab.map((a,i)=>String.fromCharCode(48+S.down[i],...a.map(c=>c+60))).sort().join(',')+'|'+String.fromCharCode(...S.waste.map(c=>c+60))+'/'+String.fromCharCode(...S.stock.map(c=>c+60));
+/* 深さ制限付きの深さ優先探索。勝てれば手順（配列）、見つからなければ null */
+function solve(S0,lim={}){
+  const S=clone(S0),seen=new Set(),path=[],maxN=lim.nodes||150000,maxD=lim.depth||400,until=lim.until||Infinity;let nodes=0;
+  function dfs(){
+    if(won(S))return true;
+    if(++nodes>maxN||path.length>maxD||((nodes&1023)===0&&Date.now()>until))return false;
+    const k=keyOf(S);if(seen.has(k))return false;seen.add(k);
+    const ms=moves(S);if(!(ms.length===1&&ms[0].safe)&&legal(S,{k:'d'}))ms.push({k:'d'});
+    for(const m of ms){const u=apply(S,m);path.push(m);if(dfs())return true;path.pop();undo(S,u);if(nodes>maxN)return false}
+    return false}
+  const ok=dfs();return ok?path.map(m=>m.k==='d'?{k:'d'}:{k:'m',s:m.s,n:m.n,d:m.d}):null}
+/* 山札を一巡しても置ける札が無く、場札にも有効な手が無い */
+function stuck(S){
+  if(won(S)||moves(S).length)return false;
+  const T=clone(S),n=T.stock.length+T.waste.length;
+  for(let i=0;i<=n+2&&legal(T,{k:'d'});i++){apply(T,{k:'d'});const w=top(T.waste);if(w!==undefined&&(canFound(w,T)||T.tab.some(a=>canTab(w,top(a)))))return false}
+  return true}
+/* 事前にソルバー（150000 ノード）で勝てると確認したシード */
+const SEEDS={1:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,19,20,22,23,28,30,33,34,36,37,39,40,41,42,43,46,47,48,49,51,52,53,54,56,58,59,60,62,63,64,66,68,70,71,74,75,76,78,79,82,83,84,85,90,92,93,94,95,96,97,98],3:[1,3,4,6,7,8,10,11,12,13,15,16,18,20,21,23,28,30,33,34,36,37,40,41,42,43,45,46,48,49,51,53,54,56,58,59,60,61,62,63,64,66,68,69,71,73,74,75,78,79,81,83,84,85,87,89,90,91,92,93,94,95,96,98,100]};
+/*<LOGIC*/
+/* ---------- 描画の準備 ---------- */
+let C=Kit.colors();
+const FONT='-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",system-ui,sans-serif';
+const RANKS=['','A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+/* スートの図形。ctx 互換の記録器を渡すと SVG のパスにもなる */
+function suitPath(g,su,x,y,s){
+  if(su===1){g.moveTo(x,y+s*.9);g.bezierCurveTo(x-s*.15,y+s*.7,x-s,y+s*.15,x-s,y-s*.35);g.bezierCurveTo(x-s,y-s*.95,x-s*.15,y-s*1.02,x,y-s*.5);
+    g.bezierCurveTo(x+s*.15,y-s*1.02,x+s,y-s*.95,x+s,y-s*.35);g.bezierCurveTo(x+s,y+s*.15,x+s*.15,y+s*.7,x,y+s*.9)}
+  else if(su===2){g.moveTo(x,y-s);g.quadraticCurveTo(x+s*.28,y-s*.32,x+s*.78,y);g.quadraticCurveTo(x+s*.28,y+s*.32,x,y+s);
+    g.quadraticCurveTo(x-s*.28,y+s*.32,x-s*.78,y);g.quadraticCurveTo(x-s*.28,y-s*.32,x,y-s)}
+  else if(su===0){g.moveTo(x,y-s*.95);g.bezierCurveTo(x-s*.15,y-s*.72,x-s,y-s*.25,x-s,y+s*.18);g.bezierCurveTo(x-s,y+s*.66,x-s*.32,y+s*.74,x-s*.07,y+s*.4);
+    g.quadraticCurveTo(x-s*.1,y+s*.84,x-s*.4,y+s);g.lineTo(x+s*.4,y+s);g.quadraticCurveTo(x+s*.1,y+s*.84,x+s*.07,y+s*.4);
+    g.bezierCurveTo(x+s*.32,y+s*.74,x+s,y+s*.66,x+s,y+s*.18);g.bezierCurveTo(x+s,y-s*.25,x+s*.15,y-s*.72,x,y-s*.95)}
+  else{const r=s*.42;for(const [cx,cy] of [[x,y-s*.5],[x-s*.5,y+s*.14],[x+s*.5,y+s*.14]]){g.moveTo(cx+r,cy);g.arc(cx,cy,r,0,Math.PI*2)}
+    g.moveTo(x-s*.08,y);g.quadraticCurveTo(x-s*.1,y+s*.84,x-s*.4,y+s);g.lineTo(x+s*.4,y+s);g.quadraticCurveTo(x+s*.1,y+s*.84,x+s*.08,y);g.lineTo(x,y-s*.3)}}
+function suitSVG(su,col){let d='';const f=v=>+v.toFixed(2),rec={moveTo:(x,y)=>d+='M'+f(x)+' '+f(y),lineTo:(x,y)=>d+='L'+f(x)+' '+f(y),
+  quadraticCurveTo:(a,b,x,y)=>d+='Q'+[a,b,x,y].map(f).join(' '),bezierCurveTo:(a,b,c,e,x,y)=>d+='C'+[a,b,c,e,x,y].map(f).join(' '),
+  arc:(cx,cy,r)=>d+='A'+f(r)+' '+f(r)+' 0 1 0 '+f(cx-r)+' '+f(cy)+'A'+f(r)+' '+f(r)+' 0 1 0 '+f(cx+r)+' '+f(cy)};
+  suitPath(rec,su,0,0,9);return '<path d="'+d+'Z" fill="var(--'+col+')"/>'}
+const isDark=()=>{const m=(C.bg||'').match(/\d+/g);return m?(+m[0]+ +m[1]+ +m[2])<200:false};
+const rr=(g,x,y,w,h,r)=>{g.beginPath();g.roundRect?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h)};
+
+let cw=40,ch=56,gap=4,pad=6,ox=0,topY=6,tabY=70,rad=5,BW=300,BH=400,dpr=1,M=6;
+let sprites=[],back=null;
+let view=null;
+function fit(){pad=BW<400?6:10;gap=Math.max(4,Math.round(BW*.012));
+  cw=Math.min(Math.floor((BW-2*pad-6*gap)/7),78);cw=Math.max(24,Math.min(cw,Math.floor((BH-2*pad)/(1.4*3.4))));ch=Math.round(cw*1.4);
+  ox=Math.round((BW-(7*cw+6*gap))/2);topY=pad+2;tabY=topY+ch+Math.round(gap*2.5);rad=Math.max(4,cw*.11)}
+const colX=i=>ox+i*(cw+gap);
+function buildSprites(){
+  dpr=Math.min(devicePixelRatio||1,3);M=Math.ceil(cw*.12)+2;const dark=isDark();
+  const mk=()=>{const c=document.createElement('canvas');c.width=Math.ceil((cw+M*2)*dpr);c.height=Math.ceil((ch+M*2)*dpr);const g=c.getContext('2d');g.scale(dpr,dpr);g.translate(M,M);return [c,g]};
+  const base=(g,fill)=>{g.save();g.shadowColor=dark?'rgba(0,0,0,.55)':'rgba(0,0,0,.16)';g.shadowBlur=cw*.08;g.shadowOffsetY=cw*.03;rr(g,0,0,cw,ch,rad);g.fillStyle=fill;g.fill();g.restore()};
+  sprites=[];
+  for(let id=0;id<52;id++){const [c,g]=mk(),su=suit(id),rk=rank(id),col=red(id)?C.red:C.ink;
+    base(g,dark?C.card2:C.card);rr(g,.25,.25,cw-.5,ch-.5,rad);g.strokeStyle=C.sep;g.lineWidth=.5;g.stroke();
+    g.fillStyle=col;g.textBaseline='alphabetic';g.font='600 '+(cw*.36)+'px '+FONT;
+    g.save();g.translate(cw*.08,cw*.38);if(rk===10)g.scale(.8,1);g.fillText(RANKS[rk],0,0);g.restore();
+    g.beginPath();suitPath(g,su,cw*.78,cw*.23,cw*.13);g.closePath();g.fill();
+    if(rk<=10){g.beginPath();suitPath(g,su,cw/2,ch*.64,cw*(rk===1?.3:.24));g.closePath();g.fill()}
+    else{const fx=cw*.15,fy=ch*.38,fw=cw*.7,fh=ch*.54;g.save();rr(g,fx,fy,fw,fh,cw*.07);g.clip();g.globalAlpha=.16;g.strokeStyle=col;g.lineWidth=Math.max(1,cw*.035);g.beginPath();
+      if(rk===11){for(let k=-fh;k<fw+fh;k+=cw*.11){g.moveTo(fx+k,fy);g.lineTo(fx+k-fh,fy+fh)}}
+      else if(rk===12){const cx=fx+fw/2,cy=fy+fh/2;for(let r=cw*.08;r<fh;r+=cw*.1){g.moveTo(cx,cy-r);g.lineTo(cx+r*.8,cy);g.lineTo(cx,cy+r);g.lineTo(cx-r*.8,cy);g.closePath()}}
+      else{for(let k=0;k<fh+cw*.2;k+=cw*.12)for(let x=fx;x<fx+fw;x+=cw*.14){g.moveTo(x,fy+k+cw*.06);g.lineTo(x+cw*.07,fy+k);g.lineTo(x+cw*.14,fy+k+cw*.06)}}
+      g.stroke();g.restore();rr(g,fx,fy,fw,fh,cw*.07);g.strokeStyle=col;g.globalAlpha=.45;g.lineWidth=Math.max(.8,cw*.02);g.stroke();g.globalAlpha=1;
+      g.font='700 '+(cw*.42)+'px '+FONT;g.textAlign='center';g.textBaseline='middle';g.fillStyle=dark?C.card2:C.card;
+      g.beginPath();g.arc(cw/2,fy+fh/2,cw*.24,0,7);g.fill();g.fillStyle=col;g.fillText(RANKS[rk],cw/2,fy+fh/2+cw*.02)}
+    sprites.push(c)}
+  const [c,g]=mk();base(g,C.blue);const gr=g.createLinearGradient(0,0,cw,ch);gr.addColorStop(0,C.cyan);gr.addColorStop(.45,C.blue);gr.addColorStop(1,C.indigo);
+  rr(g,0,0,cw,ch,rad);g.fillStyle=gr;g.globalAlpha=.9;g.fill();g.globalAlpha=1;
+  const i=cw*.08;g.save();rr(g,i,i,cw-2*i,ch-2*i,rad*.6);g.clip();g.strokeStyle='rgba(255,255,255,.17)';g.lineWidth=.7;g.beginPath();
+  for(let k=-ch;k<cw+ch;k+=cw*.11){g.moveTo(k,0);g.lineTo(k+ch,ch);g.moveTo(k,ch);g.lineTo(k+ch,0)}g.stroke();g.restore();
+  rr(g,i,i,cw-2*i,ch-2*i,rad*.6);g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=Math.max(.8,cw*.022);g.stroke();
+  g.beginPath();g.arc(cw/2,ch/2,cw*.13,0,7);g.strokeStyle='rgba(255,255,255,.7)';g.stroke();back=c}
+Kit.onTheme(c=>{C=c;buildSprites()});
+
+/* ---------- 状態 ---------- */
+let drawN=+Kit.store.get('arcade-deck-draw',1)===3?3:1,dealMode=Kit.store.get('arcade-deck-deal','random')==='win'?'win':'random';
+let S=deal((Math.random()*2**32)>>>0,drawN),hist=[],score=0,movesN=0,elapsed=0,state='menu',dealInfo={},hintIdx=0,timers=[],gt=0;
+let R=[],drag=null,press=null,hl=null,fx=[],floats=[],bodies=[],cascadeT=0,winData=null;
+const resetRender=(fromStock)=>{R=[...Array(52)].map(()=>({x:colX(0),y:topY,f:0,sh:0,wait:0,land:0}));if(!fromStock)snap()};
+view=Kit.canvas($('cv'),(w,h)=>{BW=w;BH=h;fit();buildSprites();if(R.length){R.forEach(r=>r.wait=0);snap()}});
+const later=(s,fn)=>timers.push({t:gt+s,fn});
+const fmtT=s=>{s=Math.floor(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+/* 目標位置：{x,y,up,z,cov} */
+function layout(){const T=[];
+  S.stock.forEach((c,i)=>T[c]={x:colX(0),y:topY,up:0,z:i,cov:i<S.stock.length-2});
+  const wl=S.waste.length,fan=S.draw===3?3:1;
+  S.waste.forEach((c,i)=>{const k=Math.max(0,i-(wl-fan));T[c]={x:colX(1)+k*cw*.36,y:topY,up:1,z:100+i,cov:i<wl-fan-1}});
+  for(let su=0;su<4;su++)for(let r=0;r<S.found[su];r++)T[su*13+r]={x:colX(3+su),y:topY,up:1,z:200+r,cov:r<S.found[su]-2};
+  for(let i=0;i<7;i++){const a=S.tab[i],dn=S.down[i],[fd,fu]=spacing(i);let y=tabY;
+    a.forEach((c,p)=>{T[c]={x:colX(i),y,up:p>=dn?1:0,z:300+p,cov:false};y+=p<dn?fd:fu})}
+  return T}
+function spacing(i){const a=S.tab[i],dn=S.down[i],nu=a.length-dn;let fd=ch*.11,fu=ch*.29;
+  const need=dn*fd+Math.max(0,nu-1)*fu,avail=BH-tabY-pad-ch;if(need>avail&&need>0){const k=avail/need;fd*=k;fu*=k}return [fd,fu]}
+function snap(){const T=layout();T.forEach((t,c)=>{const r=R[c];r.x=t.x;r.y=t.y;r.f=t.up})}
+
+/* ---------- 進行 ---------- */
+function hud(){$('sMoves').textContent=movesN;$('sTime').textContent=fmtT(elapsed);$('sScore').textContent=score;
+  $('undo').disabled=!hist.length||state!=='play';const auto=state==='play'&&S.down.every(d=>d===0)&&!won(S);
+  $('autob').hidden=!auto;$('hintb').hidden=auto}
+function findWinnable(draw){const until=Date.now()+260;
+  while(Date.now()<until){const seed=(Math.random()*2**32)>>>0;if(solve(deal(seed,draw),{nodes:25000,until}))return{seed,perm:0,verified:'live'}}
+  const L=SEEDS[draw];return{seed:L[Math.floor(Math.random()*L.length)],perm:Math.floor(Math.random()*8),verified:'list'}}
+function newGame(info){Kit.hideSheet();
+  dealInfo=info||(dealMode==='win'?findWinnable(drawN):{seed:(Math.random()*2**32)>>>0,perm:0,verified:''});
+  S=deal(dealInfo.seed,drawN,dealInfo.perm);hist=[];score=0;movesN=0;elapsed=0;hintIdx=0;timers=[];fx=[];floats=[];bodies=[];hl=null;drag=press=null;winData=null;
+  resetRender(true);let k=0;for(let r=0;r<7;r++)for(let i=r;i<7;i++){const c=S.tab[i][r];R[c].wait=RM?0:.12+k++*.035}
+  Kit.store.set('arcade-deck-games',(+Kit.store.get('arcade-deck-games',0)||0)+1);
+  state='play';hud();Kit.chord([392,523,659],.1,'triangle',.04,.05)}
+function doMove(m,quiet){const ps=score,pm=movesN,u=apply(S,m);if(!u)return false;
+  score=Math.max(0,score+u.score);movesN++;hist.push({u,score:ps,moves:pm});hintIdx=0;hl=null;
+  if(m.k==='d'){Kit.tone(u.drawn>0?900:500,.035,'triangle',.035);if(u.drawn<0&&u.score)pop(colX(0)+cw/2,topY+ch/2,u.score,C.red)}
+  else{const c=u.cards[u.cards.length-1];
+    if(m.d>=F){const su=m.d-F,x=colX(3+su),y=topY;later(RM?0:.16,()=>{fx.push({x,y,t:0,col:red(c)?C.red:C.yellow});Kit.tone(523*Math.pow(2,(rank(c)-1)/12),.12,'sine',.06)});if(!quiet)Kit.buzz(8)}
+    else Kit.tone(380+rank(u.cards[0])*14,.05,'sine',.05);
+    if(u.score>0){const T=layout(),t=T[u.cards[0]];pop(t.x+cw/2,t.y+ch*.3,u.score,C.green)}else if(u.score<0)pop(colX(m.d)+cw/2,tabY,u.score,C.red);
+    if(u.flip)later(.1,()=>Kit.tone(760,.04,'sine',.035))}
+  hud();
+  if(won(S))later(RM?.2:.45,win);
+  else if(state==='play'&&stuck(S))later(.6,()=>{if(state==='play'&&stuck(S))stuckSheet()});
+  return true}
+const pop=(x,y,v,col)=>floats.push({x,y,text:(v>0?'+':'')+v,t:0,col});
+function undoMove(){if(state!=='play'||!hist.length)return;const h=hist.pop();undo(S,h.u);score=h.score;movesN=h.moves;hl=null;hintIdx=0;Kit.tone(330,.05,'triangle',.04);hud()}
+function stuckSheet(){state='paused';Kit.sheet({title:'手詰まりです',text:'山札を一巡しても動かせる札がありません。',body:Kit.list([['手数',String(movesN)],['スコア',String(score)]]),
+  primary:{label:'元に戻す',on:()=>{state='play';undoMove()}},secondary:{label:'新しいゲーム',on:menu}})}
+
+/* タップ：組札を優先して最適な場所へ */
+function bestMove(s,p){const a=s<W?S.tab[s]:null,n=a?a.length-p:1,c=a?a[p]:s===W?top(S.waste):(s-F)*13+S.found[s-F]-1;
+  if(n===1&&s<F){const m={k:'m',s,n:1,d:F+suit(c)};if(legal(S,m))return m}
+  const order=[...Array(7).keys()].sort((i,j)=>(s<W?Math.abs(i-s)-Math.abs(j-s):0)||i-j);
+  for(const j of order)if(S.tab[j].length){const m={k:'m',s,n,d:j};if(legal(S,m))return m}
+  if(rank(c)===13&&!(s<W&&p===0))for(const j of order)if(!S.tab[j].length)return{k:'m',s,n,d:j};
+  return null}
+function refuse(ids){ids.forEach(c=>R[c].sh=1);Kit.tone(180,.1,'square',.03);Kit.buzz(15)}
+
+/* ---------- 入力 ---------- */
+const cv=$('cv');
+const at=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+const inR=(x,y,rx,ry,w=cw,h=ch)=>x>=rx&&x<=rx+w&&y>=ry&&y<=ry+h;
+function hit(x,y){const T=layout();
+  if(inR(x,y,colX(0),topY))return{kind:'stock'};
+  const w=top(S.waste);if(w!==undefined&&inR(x,y,T[w].x,T[w].y))return{kind:'card',s:W,p:0,ids:[w]};
+  for(let su=0;su<4;su++)if(S.found[su]&&inR(x,y,colX(3+su),topY))return{kind:'card',s:F+su,p:0,ids:[su*13+S.found[su]-1]};
+  for(let i=0;i<7;i++){const a=S.tab[i];for(let p=a.length-1;p>=0;p--){const t=T[a[p]];if(inR(x,y,t.x,t.y)){if(p<S.down[i])return null;return{kind:'card',s:i,p,ids:a.slice(p)}}}}
+  return null}
+cv.addEventListener('pointerdown',e=>{
+  if(state==='won'){finishWin();return}
+  if(state!=='play'||press)return;const [x,y]=at(e),h=hit(x,y);if(!h)return;
+  press={...h,sx:x,sy:y,x,y,moved:false,id:e.pointerId};if(h.kind==='card'){const t=R[h.ids[0]];press.dx=x-t.x;press.dy=y-t.y}
+  try{cv.setPointerCapture(e.pointerId)}catch(_){}});
+cv.addEventListener('pointermove',e=>{if(!press||e.pointerId!==press.id)return;const [x,y]=at(e);press.x=x;press.y=y;
+  if(!press.moved&&Math.hypot(x-press.sx,y-press.sy)>6&&press.kind==='card'){press.moved=true;drag=press;hl=null;Kit.tone(620,.03,'sine',.03)}});
+const endPress=e=>{if(!press||(e&&e.pointerId!==press.id))return;const p=press;press=null;drag=null;if(state!=='play')return;
+  if(p.kind==='stock'){if(!p.moved&&!doMove({k:'d'}))Kit.tone(200,.05,'triangle',.03);return}
+  const n=p.s<W?S.tab[p.s].length-p.p:1;
+  if(p.moved){const m=dropTarget(p,n);if(m)doMove(m);else if(m===false)refuse(p.ids)}
+  else{const m=bestMove(p.s,p.p);if(m)doMove(m);else refuse(p.ids)}};
+cv.addEventListener('pointerup',endPress);cv.addEventListener('pointercancel',e=>{press=null;drag=null});
+/* 先頭の札と重なる面積が最大の置ける場所へ。重なった場所がどれも置けなければ false */
+function dropTarget(p,n){const lx=p.x-p.dx,ly=p.y-p.dy,T=layout(),c=p.ids[0];let best=null,ba=0,touched=false;
+  const ov=(x,y,w,h)=>Math.max(0,Math.min(lx+cw,x+w)-Math.max(lx,x))*Math.max(0,Math.min(ly+ch,y+h)-Math.max(ly,y))+(inR(p.x,p.y,x,y,w,h)?cw*ch*.5:0);
+  const cand=(m,x,y,w,h)=>{const a=ov(x,y,w,h);if(a<=0)return;if(m.d===p.s)return;touched=true;if(legal(S,m)&&a>ba){ba=a;best=m}};
+  for(let j=0;j<7;j++){const a=S.tab[j],y=a.length?T[top(a)].y:tabY;cand({k:'m',s:p.s,n,d:j},colX(j),a.length?T[a[0]].y:tabY,cw,y+ch-(a.length?T[a[0]].y:tabY))}
+  if(n===1)cand({k:'m',s:p.s,n:1,d:F+suit(c)},colX(3),topY,colX(6)+cw-colX(3),ch);
+  return best||(touched?false:null)}
+$('undo').addEventListener('click',undoMove);
+$('hintb').addEventListener('click',hint);
+$('autob').addEventListener('click',autoComplete);
+addEventListener('keydown',e=>{if(Kit.sheetOpen()||state!=='play')return;if((e.metaKey||e.ctrlKey)&&e.key==='z'){e.preventDefault();undoMove()}else if(e.key==='h')hint();else if(e.key===' '){e.preventDefault();doMove({k:'d'})}});
+
+function hint(){if(state!=='play')return;const ms=moves(S);
+  if(!ms.length){if(legal(S,{k:'d'})){hl={ids:[],dest:{x:colX(0),y:topY},t:0};Kit.toast('山札をめくりましょう')}else Kit.toast('動かせる手がありません');Kit.tone(440,.06,'triangle',.04);return}
+  const m=ms[hintIdx++%ms.length],T=layout();
+  const ids=m.s<W?S.tab[m.s].slice(-m.n):m.s===W?[top(S.waste)]:[(m.s-F)*13+S.found[m.s-F]-1];
+  const dest=m.d>=F?{x:colX(3+m.d-F),y:topY}:S.tab[m.d].length?{x:colX(m.d),y:T[top(S.tab[m.d])].y}:{x:colX(m.d),y:tabY};
+  hl={ids,dest,t:0};Kit.tone(660,.06,'sine',.04)}
+function autoComplete(){if(state!=='play')return;let path=solve(S,{nodes:200000});
+  if(!path){path=[];const T=clone(S);for(let g=0;g<300;g++){const m=moves(T).find(m=>m.d>=F)||(legal(T,{k:'d'})?{k:'d'}:null);if(!m)break;apply(T,m);path.push(m)}}
+  state='auto';hud();path.forEach((m,i)=>later(i*(RM?.03:.085),()=>{state='play';doMove(m,true);if(state==='play')state='auto'}));
+  later(path.length*(RM?.03:.085)+.1,()=>{if(state==='auto'){state='play';hud()}})}
+
+/* ---------- 勝利 ---------- */
+function win(){if(state==='won')return;state='won';drag=press=null;hl=null;
+  const bonus=elapsed>=30?Math.round(700000/elapsed/10)*10:0,prev=Kit.best(ID);score+=bonus;
+  const wins=(+Kit.store.get('arcade-deck-wins',0)||0)+1;Kit.store.set('arcade-deck-wins',wins);const isNew=Kit.best(ID,score);
+  winData={bonus,prev,isNew,wins};hud();Kit.chord([523.25,659.25,783.99,1046.5],.5,'sine',.07,.09);Kit.buzz([20,40,20]);
+  if(isNew)setTimeout(()=>Kit.chord([783.99,987.77,1174.66,1567.98],.3,'triangle',.05,.07),600);
+  bodies=[];cascadeT=0;
+  if(!RM){let k=0;const T=layout();for(let r=13;r>=1;r--)for(let su=0;su<4;su++){const c=su*13+r-1,t=T[c],dir=su<2?-1:1;
+    bodies.push({c,x:t.x,y:t.y,vx:dir*(70+Math.random()*130)*(Math.random()<.2?-1:1),vy:-(120+Math.random()*260),at:k++*.065,on:false})}}
+  later(RM?.6:4,finishWin)}
+function finishWin(){if(state!=='won'||!winData||Kit.sheetOpen())return;const d=winData;
+  Kit.sheet({title:'クリア',text:d.isNew?'ベストスコアを更新しました。':'すべての札が組札に揃いました。',
+    body:Kit.list([['スコア',String(score),d.isNew],['ベスト',String(Math.max(d.prev,score))],['タイム',fmtT(elapsed)+(d.bonus?'（+'+d.bonus+'）':'')],['手数',movesN+' 手'],['勝利数',d.wins+' 勝']]),
+    primary:{label:'もう一度',on:()=>newGame()},secondary:{label:'メニュー',on:menu}})}
+
+/* ---------- シート ---------- */
+const cardSVG=(x,y,fill,stroke)=>'<rect x="'+x+'" y="'+y+'" width="13" height="18" rx="2.5" fill="'+fill+'" stroke="'+stroke+'" stroke-width=".8"/>';
+const lgRow=(svg,k,s)=>'<div class="row">'+svg+'<span class="k">'+k+'<small>'+s+'</small></span></div>';
+function legend(){const sv=b=>'<svg viewBox="-15 -15 30 30" aria-hidden="true">'+b+'</svg>';
+  return '<div class="list lg">'+
+    lgRow(sv(cardSVG(-11,-13,'var(--card)','var(--sep)')+'<g transform="translate(-4.5 -7) scale(.32)">'+suitSVG(0,'ink')+'</g>'+cardSVG(-2,-4,'var(--card)','var(--sep)')+'<g transform="translate(4.5 2) scale(.32)">'+suitSVG(1,'red')+'</g>'),'場札','赤と黒を交互に、1 つ小さい札を重ねる。空いた列には K だけ')+
+    lgRow(sv('<g transform="translate(-7 -6) scale(.6)">'+suitSVG(0,'ink')+'</g><g transform="translate(7 -6) scale(.6)">'+suitSVG(1,'red')+'</g><g transform="translate(-7 7) scale(.6)">'+suitSVG(2,'red')+'</g><g transform="translate(7 7) scale(.6)">'+suitSVG(3,'ink')+'</g>'),'組札','同じスートを A から K まで積む')+
+    lgRow(sv('<rect x="-9" y="-13" width="18" height="26" rx="3.5" fill="var(--blue)"/><rect x="-6.5" y="-10.5" width="13" height="21" rx="2" fill="none" stroke="#fff" stroke-opacity=".6"/>'),'山札','タップでめくる。尽きたら捨て札を戻す')+
+    lgRow(sv('<path d="M-9 4c3-9 9-12 15-9" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round"/><path d="M3-9l4 4-5 2" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="-9" cy="7" r="3" fill="var(--blue)"/>'),'操作','ドラッグで束ごと移動。タップで最適な場所へ')+'</div>'}
+const DESC={random:'毎回ランダムに配ります。勝てない配りも混ざります。',win:'ソルバーで勝てることを確かめた配りだけを出します。'};
+function menu(){state='menu';drag=press=null;hl=null;hud();
+  const wins=+Kit.store.get('arcade-deck-wins',0)||0,games=+Kit.store.get('arcade-deck-games',0)||0;
+  Kit.sheet({title:'Deck',text:'4 つのスートを A から K まで組札に積み上げるクロンダイク。場札は赤と黒を交互に、1 つ小さい札を重ねます。',
+    body:'<p class="cap">山札のめくり方</p>'+Kit.seg('dk-draw',[['1','1 枚ずつ'],['3','3 枚ずつ']],drawN,v=>{drawN=+v;Kit.store.set('arcade-deck-draw',v)})+
+      '<p class="cap">配り</p>'+Kit.seg('dk-deal',[['random','ランダム'],['win','勝てる配り']],dealMode,v=>{dealMode=v;Kit.store.set('arcade-deck-deal',v);$('dk-desc').textContent=DESC[v]})+
+      '<p class="cap2" id="dk-desc">'+DESC[dealMode]+'</p>'+legend()+
+      Kit.list([['ベストスコア',String(Kit.best(ID))],['勝利数',wins+' 勝 / '+games+' 回']])+Kit.soundRow(),
+    primary:{label:'はじめる',on:()=>newGame()}})}
+function pause(){if(state!=='play'&&state!=='auto')return;press=drag=null;state='paused';
+  Kit.sheet({title:'一時停止中',body:Kit.list([['手数',movesN+' 手'],['タイム',fmtT(elapsed)],['スコア',String(score)]])+Kit.soundRow(),
+    primary:{label:'再開',on:()=>{state='play';hud()}},secondary:{label:'メニューに戻る',on:menu}})}
+$('pause').addEventListener('click',()=>{if(state==='play'||state==='auto')pause();else if(!Kit.sheetOpen())menu()});Kit.onHide(pause);
+
+/* ---------- ループ ---------- */
+let last=performance.now();
+function update(dt){if(state==='play'||state==='auto'||state==='won')gt+=dt;
+  for(const tm of timers.slice())if(gt>=tm.t){timers.splice(timers.indexOf(tm),1);tm.fn()}
+  if(state==='play'||state==='auto'){const b=Math.floor(elapsed);elapsed+=dt;if(Math.floor(elapsed)!==b)$('sTime').textContent=fmtT(elapsed)}
+  const T=layout(),k=RM?1:1-Math.exp(-dt*17);
+  if(drag){const lx=drag.x-drag.dx,ly=drag.y-drag.dy,fu=drag.s<W?spacing(drag.s)[1]:0;drag.ids.forEach((c,i)=>{T[c]={...T[c],x:lx,y:ly+i*fu,drag:1}})}
+  for(let c=0;c<52;c++){const r=R[c],t=T[c];if(!t)continue;r.sh=Math.max(0,r.sh-dt*3);
+    if(r.wait>0){r.wait-=dt;continue}
+    if(t.drag){r.x=t.x;r.y=t.y}else{r.x+=(t.x-r.x)*k;r.y+=(t.y-r.y)*k;if(Math.abs(t.x-r.x)<.3&&Math.abs(t.y-r.y)<.3){r.x=t.x;r.y=t.y}}
+    const ft=t.up?1:0;r.f+=Math.sign(ft-r.f)*Math.min(Math.abs(ft-r.f),dt*(RM?99:6))}
+  for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.7);for(const f of floats)f.t+=dt;floats=floats.filter(f=>f.t<.9);
+  if(hl){hl.t+=dt;if(hl.t>2)hl=null}
+  if(state==='won'&&bodies.length){cascadeT+=dt;const floor=BH-ch-2;
+    for(const b of bodies){if(!b.on){if(cascadeT>=b.at){b.on=true;Kit.tone(392*Math.pow(2,[0,2,4,7,9][(b.c%13)%5]/12+((b.c%13)>6?1:0)),.06,'sine',.025)}continue}
+      b.vy+=1500*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.y>floor){b.y=floor;b.vy*=-.72;if(Math.abs(b.vy)<120)b.vy=-260}}}}
+function draw(){const g=view.ctx;g.clearRect(0,0,BW,BH);const T=layout();
+  const slot=(x,y)=>{rr(g,x,y,cw,ch,rad);g.fillStyle=C.fill;g.fill()};
+  slot(colX(0),topY);slot(colX(1),topY);for(let su=0;su<4;su++){slot(colX(3+su),topY);g.fillStyle=C.ink3;g.beginPath();suitPath(g,su,colX(3+su)+cw/2,topY+ch/2,cw*.22);g.closePath();g.fill()}
+  for(let i=0;i<7;i++)slot(colX(i),tabY);
+  if(!S.stock.length&&S.waste.length){const x=colX(0)+cw/2,y=topY+ch/2,r=cw*.2;g.strokeStyle=C.ink2;g.lineWidth=Math.max(1.5,cw*.05);g.lineCap='round';
+    g.beginPath();g.arc(x,y,r,-.4,4.6);g.stroke();g.beginPath();const a=4.6,ex=x+Math.cos(a)*r,ey=y+Math.sin(a)*r;g.moveTo(ex-r*.5,ey-r*.25);g.lineTo(ex,ey);g.lineTo(ex-r*.15,ey+r*.5);g.stroke()}
+  const inB=new Set(bodies.filter(b=>b.on).map(b=>b.c)),still=[],fly=[],dr=[];
+  for(let c=0;c<52;c++){const t=T[c];if(!t||inB.has(c))continue;const r=R[c];
+    if(t.drag)dr.push(c);else if(r.wait>0||Math.abs(t.x-r.x)>.5||Math.abs(t.y-r.y)>.5||(r.f>0&&r.f<1))fly.push(c);else if(!t.cov)still.push(c)}
+  const byZ=(a,b)=>T[a].z-T[b].z;still.sort(byZ);fly.sort(byZ);dr.sort(byZ);
+  for(const c of [...still,...fly])card(g,c,R[c].x,R[c].y,R[c].f);
+  if(dr.length){g.save();g.shadowColor='rgba(0,0,0,.18)';g.shadowBlur=14;g.shadowOffsetY=6;for(const c of dr)card(g,c,R[c].x,R[c].y-2,1,1.04);g.restore()}
+  for(const b of bodies)if(b.on)card(g,b.c,b.x,b.y,1);
+  if(drag){const n=drag.s<W?S.tab[drag.s].length-drag.p:1,m=dropTarget(drag,n);if(m){const d=m.d>=F?{x:colX(3+m.d-F),y:topY}:S.tab[m.d].length?{x:colX(m.d),y:T[top(S.tab[m.d])].y}:{x:colX(m.d),y:tabY};
+    rr(g,d.x-2,d.y-2,cw+4,ch+4,rad+2);g.strokeStyle=C.blue;g.lineWidth=2.5;g.stroke()}}
+  if(hl){const a=.5+.5*Math.sin(hl.t*9),fade=Math.min(1,(2-hl.t)*3);g.save();g.globalAlpha=fade*(.45+.55*a);g.strokeStyle=C.yellow;g.lineWidth=3;g.shadowColor=C.yellow;g.shadowBlur=12;
+    for(const c of hl.ids){rr(g,R[c].x-1.5,R[c].y-1.5,cw+3,ch+3,rad+1.5);g.stroke()}rr(g,hl.dest.x-1.5,hl.dest.y-1.5,cw+3,ch+3,rad+1.5);g.setLineDash([5,4]);g.stroke();g.restore()}
+  for(const f of fx){const p=f.t/.7,e=1-Math.pow(1-p,3);g.save();g.globalAlpha=(1-p)*.9;g.strokeStyle=f.col;g.lineWidth=3*(1-p)+1;g.shadowColor=f.col;g.shadowBlur=16;
+    const s=e*cw*.25;rr(g,f.x-s,f.y-s,cw+s*2,ch+s*2,rad+s);g.stroke();
+    if(!RM)for(let i=0;i<6;i++){const a=i*1.047+.3,d=cw*.4+e*cw*.55;g.fillStyle=f.col;g.beginPath();g.arc(f.x+cw/2+Math.cos(a)*d,f.y+ch/2+Math.sin(a)*d*1.2,2*(1-p)+.5,0,7);g.fill()}g.restore()}
+  g.textAlign='center';g.textBaseline='middle';
+  for(const f of floats){const p=f.t/.9;g.globalAlpha=1-p*p;g.font='700 '+Math.max(13,cw*.34)+'px '+FONT;g.fillStyle=f.col;g.fillText(f.text,f.x,f.y-p*cw*.7)}g.globalAlpha=1}
+function card(g,c,x,y,f,sc=1){const r=R[c];if(r.sh)x+=Math.sin(r.sh*28)*4*r.sh;
+  const sx=Math.abs(Math.cos(f*Math.PI))*sc,im=f>.5?sprites[c]:back;if(!im)return;
+  g.save();g.translate(x+cw/2,y+ch/2);g.scale(Math.max(.02,sx),sc);g.drawImage(im,-cw/2-M,-ch/2-M,cw+M*2,ch+M*2);g.restore()}
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;update(dt);draw();requestAnimationFrame(loop)}
+resetRender(false);requestAnimationFrame(loop);
+window.__deck={get S(){return S},get state(){return state},get score(){return score},get movesN(){return movesN},hist:()=>hist.length,layout,moves,legal,deal,SEEDS,doMove,undoMove,newGame,solve,clone,geo:()=>({cw,ch,tabY,topY,colX:[0,1,2,3,4,5,6].map(colX)})};
+menu();
+}
+</script>
+</body>
+</html>

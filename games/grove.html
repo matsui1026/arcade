@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Grove</title>
+<meta name="claude:search" content="Grove はスマートフォン向けのゆったりした箱庭育成ゲーム。空に浮かぶ小さな島の庭（等角投影の 6×6 マスから 10×10 まで拡張）に 20 種の植物の種をまき、水をやり、育った花や野菜や果実を収穫してコインにし、新しい種・じょうろ・スプリンクラー・ミツバチの巣・池やベンチや灯りの飾り・島の拡張を買う。アプリを閉じている間も最大 8 時間分育ち、水が切れると成長が止まるだけで枯れない。昼夜と四季が移ろい、雨の日は水やり不要、同じ植物を 3 つ並べると収穫が倍、まれに色違いの花が咲き、訪れる小鳥の注文に応えるとボーナス。iOS 純正アプリ風のデザインでダークモードに対応した箱庭・ガーデニングゲーム。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かでやさしい。急かさない。ぽんと芽吹く音と、収穫のきらりとした和音。
+IDEA: 空に浮かぶ小さな庭を、植えて・水をやって・摘んで少しずつ広げる。並べ方（同種 3 列、ミツバチ、池、灯り）が育ちと実りを変える。
+PICTURE: 等角投影の浮島。芝の市松、耕した土、ゆれる花と蝶。空は朝・昼・夕焼け・星空へ移ろい、雨の筋、夜は灯りがともる。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。芝は green、土は orange を暗く混ぜた茶、水は cyan、色違いは yellow の星で示す。
+LAYOUT: 戻る → 大見出し（右にズームと一時停止）→ 成績行（コイン／図鑑／日数）→ 島のカード（季節と天気・小鳥の注文のチップ、下にヒント）→ 操作ボタン（種・肥料・お店・図鑑）
+*/
+.board{cursor:pointer}
+.chip{background:var(--glass);max-width:100%;overflow:hidden;text-overflow:ellipsis}#chipL{flex:none}#chipR{flex:0 1 auto}#chipR:empty{display:none}
+.chip svg{width:14px;height:14px;flex:none}
+.hint{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);background:var(--glass);padding:5px 12px;border-radius:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;bottom:12px}
+.ctl{gap:6px;white-space:nowrap;padding:0 6px;font-variant-numeric:tabular-nums;flex-direction:column;gap:2px;font-size:13px}
+.ctl span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ctl.on{background:var(--blue);color:#fff}.ctl.on svg{color:#fff}
+.ctl canvas{width:26px;height:26px}
+.board.shake{animation:shk .36s}
+@keyframes shk{25%{transform:translateX(-5px)}55%{transform:translateX(4px)}80%{transform:translateX(-2px)}}
+.buy{height:44px;min-width:70px;padding:0 12px;border:0;border-radius:22px;background:var(--blue);color:#fff;font:600 14px var(--font);white-space:nowrap;cursor:pointer;flex:none;font-variant-numeric:tabular-nums}
+.buy:disabled{background:var(--fill);color:var(--ink2);cursor:default}
+.buy.sub{background:var(--fill);color:var(--blue)}
+.row .k{overflow:hidden}
+.row .k small{white-space:normal}
+.ic{width:36px;height:36px;flex:none}
+.dex{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--card);border-radius:14px;padding:8px;margin-bottom:16px}
+.dx{position:relative;background:var(--card2);border-radius:10px;padding:4px 2px 6px;min-height:84px;display:flex;flex-direction:column;align-items:center;gap:1px}
+.dx canvas{width:100%;height:46px;display:block}
+.dx span{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.dx small{font-size:10px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.dx i{position:absolute;top:4px;right:4px;width:14px;height:14px}
+.bar{display:block;height:4px;border-radius:2px;background:var(--fill);margin:-6px 0 14px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green);border-radius:2px}
+@media(max-width:380px){.ctl{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.board.shake{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">箱庭</div><h1>Grove</h1></div>
+    <div class="actions">
+      <button class="icon" id="zoom" aria-label="拡大"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.5 10.5h6" /><path id="zoomPlus" d="M10.5 7.5v6"/></svg></button>
+      <button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button>
+    </div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sCoin">0</b><span>コイン</span></div>
+    <div class="stat"><b id="sDex">0</b><span>図鑑</span></div>
+    <div class="stat"><b id="sDay">1</b><span>日数</span></div>
+  </div>
+  <div class="board" id="board" aria-label="浮島の庭。タップで植える・水をやる・収穫。飾りはドラッグで移動">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint"></div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="bSeed"><canvas id="seedIc" width="52" height="52"></canvas><span id="lSeed">種</span></button>
+    <button class="ctl" id="bFert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 8h12l-1.2 11.5a1.5 1.5 0 0 1-1.5 1.5H8.7a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M8 8 9.5 4h5L16 8"/><path d="M12 11.5c-1.8 1.4-1.8 3.6 0 5 1.8-1.4 1.8-3.6 0-5z" fill="currentColor"/></svg><span id="lFert">肥料 0</span></button>
+    <button class="ctl" id="bShop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9h16l-1 11H5z"/><path d="M8.5 9V7a3.5 3.5 0 0 1 7 0v2"/></svg><span>お店</span></button>
+    <button class="ctl" id="bDex"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5z"/></svg><span>図鑑</span></button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='grove',SAVE='arcade-grove-save';
+const $=id=>document.getElementById(id);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let C=Kit.colors();const PC={};
+const parse=s=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(s||'');return m?[+m[1],+m[2],+m[3]]:[128,128,128]};
+const WHITE=[255,255,255],BLACK=[0,0,0];
+const rgb=n=>n==='white'?[250,250,246]:PC[n]||(PC[n]=parse(C[n]));
+Kit.onTheme(c=>{C=c;for(const k in PC)delete PC[k]});
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const rgba=(c,a=1)=>'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+a+')';
+const clamp=(v,a,b)=>v<a?a:v>b?b:v,rnd=(a,b)=>a+Math.random()*(b-a);
+const dark=()=>rgb('card')[0]<90;
+
+/* ---------- データ ---------- */
+const DAY=480,WMAX=90,MAXOFF=8*3600,GMAX=10;
+const SEAS=['春','夏','秋','冬'];
+/* 名前, 形, 色, 色違い, 段階, 成長秒, 種代, 売値, 解放, 旬(0-3), 再収穫, 説明 */
+const PL=[
+['デイジー','daisy','white','pink',3,30,2,6,0,0,0,'白い花びらの小さな花。はじめの一歩に。'],
+['カブ','turnip','white','purple',3,40,3,8,0,3,0,'冬に甘くなるまんまるの根。'],
+['チューリップ','tulip','red','yellow',4,60,5,15,40,0,0,'春の庭を彩るカップの花。'],
+['イチゴ','berry','red','white',4,75,12,6,90,0,1,'摘んでもまた実る。こまめに摘もう。'],
+['ニンジン','carrot','orange','purple',3,70,6,18,140,2,0,'ふさふさの葉の下にオレンジの根。'],
+['コムギ','wheat','yellow','orange',4,90,5,20,200,1,0,'金色に実ると風に波打つ。'],
+['ヒマワリ','sunflower','yellow','red',5,120,10,34,280,1,0,'夏の太陽を追いかける大輪。'],
+['ラベンダー','lavender','purple','pink',4,100,9,28,360,1,0,'よい香りの紫の穂。'],
+['トマト','tomato','red','yellow',5,150,20,14,460,1,1,'支柱をのぼり、何度も実る。'],
+['スズラン','bells','white','pink',4,140,14,40,600,0,0,'鈴のような小さな花が並ぶ。'],
+['キノコ','mush','red','blue',3,90,12,30,780,2,0,'雨の日にぐんぐん育つ。'],
+['バラ','rose','pink','blue',5,200,22,62,1000,0,0,'重なる花びらの気品ある花。'],
+['ブルーベリー','berry','indigo','pink',4,180,30,18,1300,1,1,'低い木に青い実がたわわに。'],
+['カボチャ','pumpkin','orange','white',5,260,28,85,1650,2,0,'どっしり大きな秋の実り。'],
+['サボテン','cactus','pink','yellow',4,240,24,70,2050,1,0,'水が長もちする。てっぺんに花。'],
+['ダリア','dahlia','orange','purple',5,300,36,110,2600,2,0,'幾重にも花びらを広げる華やかな花。'],
+['リンゴ','apple','red','yellow',5,360,70,40,3300,2,1,'小さな木。毎年のように赤い実。'],
+['メロン','melon','green','yellow',5,420,60,180,4200,1,0,'網目の模様が出たら食べごろ。'],
+['ツキミソウ','moon','yellow','cyan',4,300,45,140,5200,1,0,'夜に咲き、夜によく育つ。'],
+['ホシノハナ','star','cyan','pink',5,480,100,320,6800,3,0,'冬の夜空から落ちてきたという花。']
+].map((a,i)=>({i,n:a[0],k:a[1],c:a[2],sh:a[3],st:a[4],t:a[5],seed:a[6],sell:a[7],un:a[8],sea:a[9],re:!!a[10],d:a[11]}));
+const OBJ={
+  sprk:{n:'スプリンクラー',d:'周り 3×3 に自動で水やり',cost:k=>300+k*200,tool:1},
+  hive:{n:'ミツバチの巣',d:'周り 3×3 の成長が 1.5 倍',cost:k=>500+k*400,tool:1},
+  pond:{n:'池',d:'周り 3×3 の土が乾きにくい',cost:k=>150+k*100},
+  bench:{n:'ベンチ',d:'小鳥がよく訪れ、お礼が増える',cost:k=>120+k*80},
+  path:{n:'小道',d:'庭をつなぐ石の道',cost:()=>15},
+  lamp:{n:'灯り',d:'夜に光り、周りの夜の成長が速い',cost:k=>80+k*40}};
+const EXP=[600,1800,4500,10000];
+const CANC=[0,200,900];
+
+/* ---------- 状態 ---------- */
+const mkCell=()=>({p:-1,g:0,w:0,s:0,o:''});
+const DEF=()=>({v:1,coins:30,n:6,cells:Array.from({length:GMAX*GMAX},mkCell),un:PL.map(p=>p.un===0?1:0),sel:0,can:1,fert:2,inv:{},clock:DAY*.12,
+  rainT:0,rainCd:200,order:null,orderCd:70,dex:PL.map(()=>0),shy:PL.map(()=>0),harv:0,earned:0,last:Date.now()});
+function load(){try{const o=JSON.parse(Kit.store.get(SAVE,'null'));if(!o||o.v!==1)return DEF();const d=DEF();Object.assign(d,o);
+  d.cells=Array.from({length:GMAX*GMAX},(_,k)=>Object.assign(mkCell(),o.cells&&o.cells[k]||{}));d.un=PL.map((p,i)=>o.un&&o.un[i]?1:p.un===0?1:0);
+  d.dex=PL.map((_,i)=>o.dex&&o.dex[i]||0);d.shy=PL.map((_,i)=>o.shy&&o.shy[i]?1:0);d.inv=Object.assign({},o.inv);return d}catch(e){return DEF()}}
+let S=load();
+const save=()=>{Kit.store.set(SAVE,JSON.stringify(S))};
+const cell=(i,j)=>S.cells[j*GMAX+i];
+const inIsland=(i,j)=>i>=0&&j>=0&&i<S.n&&j<S.n;
+const dexN=()=>S.dex.filter(x=>x>0).length+S.shy.filter(x=>x).length;
+const objCount=t=>(S.inv[t]||0)+S.cells.filter(c=>c.o===t).length;
+
+/* ---------- 時間と成長 ---------- */
+const dayN=()=>Math.floor(S.clock/DAY)+1;
+const tday=()=>S.clock%DAY/DAY;
+const season=()=>Math.floor((dayN()-1)/3)%4;
+const isNight=()=>{const t=tday();return t>.72&&t<.95};
+const near=(i,j,t)=>{for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){if(!di&&!dj)continue;const x=i+di,y=j+dj;if(inIsland(x,y)&&cell(x,y).o===t)return true}return false};
+const stageOf=(p,g)=>Math.min(p.st-1,Math.floor(g/p.t*(p.st-1)+1e-9));
+const mature=c=>c.p>=0&&c.g>=PL[c.p].t;
+function rate(i,j,c){const p=PL[c.p];let r=1;if(near(i,j,'hive'))r*=1.5;if(p.sea===season())r*=1.25;
+  if(isNight()){if(near(i,j,'lamp'))r*=1.3;if(p.k==='moon')r*=1.6}if(p.k==='mush'&&S.rainT>0)r*=1.6;return r}
+const wetAuto=(i,j)=>S.rainT>0||near(i,j,'sprk');
+const drain=(i,j,c)=>(near(i,j,'pond')?.5:1)*(PL[c.p].k==='cactus'?1/3:1);
+let events=[];          /* 段階が進んだマス（演出用） */
+function tick(dt){S.clock+=dt;
+  if(S.rainT>0)S.rainT=Math.max(0,S.rainT-dt);else{S.rainCd-=dt;if(S.rainCd<=0){S.rainT=rnd(60,140);S.rainCd=rnd(320,700)}}
+  if(!S.order){S.orderCd-=dt*(S.cells.some(c=>c.o==='bench')?1.5:1);if(S.orderCd<=0)newOrder()}
+  for(let j=0;j<S.n;j++)for(let i=0;i<S.n;i++){const c=cell(i,j);if(c.p<0)continue;const p=PL[c.p];if(c.g>=p.t)continue;
+    let eff;if(wetAuto(i,j)){c.w=WMAX;eff=dt}else{const d=drain(i,j,c);eff=Math.min(dt,c.w/d);c.w=Math.max(0,c.w-dt*d)}
+    if(eff<=0)continue;const s0=stageOf(p,c.g);c.g=Math.min(p.t,c.g+eff*rate(i,j,c));const s1=stageOf(p,c.g);
+    if(s1>s0){if(s1===p.st-1&&Math.random()<.05)c.s=1;events.push([i,j,s1===p.st-1])}}}
+function advance(sec){let n=0;while(sec>1e-6){const d=Math.min(sec,10);tick(d);sec-=d;n++}return n}
+function newOrder(){const pool=PL.filter(p=>S.un[p.i]);const w=pool.map(p=>1+p.i*.3);let r=Math.random()*w.reduce((a,b)=>a+b,0),p=pool[0];
+  for(let k=0;k<pool.length;k++){r-=w[k];if(r<=0){p=pool[k];break}}
+  const q=p.re?3+(Math.random()*3|0):2+(Math.random()*3|0);const bonus=S.cells.some(c=>c.o==='bench')?1.2:1;
+  S.order={p:p.i,q,got:0,rw:Math.round((p.sell*q*1.8+25)*bonus)};S.orderCd=rnd(110,200);birdT=0}
+
+/* ---------- 行動 ---------- */
+let sess={harv:0,coins:0};
+function plant(i,j,pi){const c=cell(i,j),p=PL[pi];if(!S.un[pi]||c.p>=0||c.o)return{ok:0,why:'busy'};if(S.coins<p.seed)return{ok:0,why:'coin'};
+  S.coins-=p.seed;Object.assign(c,{p:pi,g:0,w:S.rainT>0?WMAX:0,s:0});return{ok:1}}
+function waterAt(i,j){const r=[[0,0]];if(S.can>=2)r.push([1,0],[-1,0],[0,1],[0,-1]);if(S.can>=3)r.push([1,1],[-1,1],[1,-1],[-1,-1]);let n=0;
+  for(const[a,b]of r){const x=i+a,y=j+b;if(!inIsland(x,y))continue;const c=cell(x,y);if(c.p<0||mature(c))continue;if(c.w<WMAX-1)n++;c.w=WMAX}return n}
+function lineBonus(i,j){const p=cell(i,j).p;const run=(di,dj)=>{let n=1;for(const s of[1,-1]){let x=i+di*s,y=j+dj*s;while(inIsland(x,y)&&cell(x,y).p===p){n++;x+=di*s;y+=dj*s}}return n};
+  return run(1,0)>=3||run(0,1)>=3}
+function harvest(i,j){const c=cell(i,j);if(!mature(c))return null;const p=PL[c.p],line=lineBonus(i,j),qty=line?2:1,sh=c.s;
+  const coins=p.sell*qty*(sh?3:1);const isNew=!S.dex[p.i],shNew=sh&&!S.shy[p.i];
+  S.dex[p.i]+=qty;if(sh)S.shy[p.i]=1;S.coins+=coins;S.harv+=qty;S.earned+=coins;sess.harv+=qty;sess.coins+=coins;
+  let ord=null;if(S.order&&S.order.p===p.i){S.order.got=Math.min(S.order.q,S.order.got+qty);if(S.order.got>=S.order.q){ord=S.order.rw;S.coins+=ord;S.earned+=ord;sess.coins+=ord;S.order=null}}
+  if(p.re){c.g=p.t*(p.st-2)/(p.st-1);c.s=0}else Object.assign(c,{p:-1,g:0,w:c.w,s:0});
+  Kit.best(ID,dexN());return{coins,qty,line,sh,isNew,shNew,ord,p}}
+function fertilize(i,j){const c=cell(i,j);if(c.p<0||mature(c)||S.fert<=0)return false;const p=PL[c.p];S.fert--;
+  const s0=stageOf(p,c.g);c.g=Math.min(p.t,c.g+p.t*.4);const s1=stageOf(p,c.g);if(s1>s0){if(s1===p.st-1&&Math.random()<.05)c.s=1;events.push([i,j,s1===p.st-1])}return true}
+function unlock(pi){const p=PL[pi];if(S.un[pi]||S.coins<p.un)return false;S.coins-=p.un;S.un[pi]=1;S.sel=pi;return true}
+function buyObj(t){const k=objCount(t),c=OBJ[t].cost(k);if(S.coins<c)return false;S.coins-=c;S.inv[t]=(S.inv[t]||0)+1;return true}
+function placeObj(t,i,j){const c=cell(i,j);if(!inIsland(i,j)||c.p>=0||c.o||!(S.inv[t]>0))return false;c.o=t;S.inv[t]--;return true}
+function moveObj(i,j,x,y){const a=cell(i,j);if(!a.o)return false;if(!inIsland(x,y)){S.inv[a.o]=(S.inv[a.o]||0)+1;a.o='';return'stored'}
+  const b=cell(x,y);if(b.p>=0||b.o)return false;b.o=a.o;a.o='';return true}
+function expand(){const k=S.n-6;if(k>=EXP.length||S.coins<EXP[k])return false;S.coins-=EXP[k];S.n++;return true}
+function buyCan(){if(S.can>=3||S.coins<CANC[S.can])return false;S.coins-=CANC[S.can];S.can++;return true}
+function buyFert(){if(S.coins<60)return false;S.coins-=60;S.fert+=3;return true}
+
+/* ---------- 画面 ---------- */
+const board=$('board');let zoom=0,pan={x:0,y:0},Lay={};
+let view={w:300,h:300};view=Kit.canvas($('cv'),()=>layout());
+function layout(){const W=view.w,H=view.h,N=S.n;const k=N*.5+.5+N*.2;
+  const tw0=Math.min((W-16)/N,(H-120)/k,74);const z=zoom?1.75:1,tw=tw0*z,th=tw/2;
+  const totalH=N*th+th*.5+N*th*.4;const cx=W/2+pan.x,top=(H-totalH)/2+22*(zoom?0:1)+pan.y+th*.2;
+  Lay={tw,th,cx,top,N,lim:{x:Math.max(0,(N*tw-W)/2+20),y:Math.max(0,(totalH-H)/2+40)}}}
+const cpos=(i,j)=>({x:Lay.cx+(i-j)*Lay.tw/2,y:Lay.top+(i+j+1)*Lay.th/2});
+function pick(x,y){const u=(x-Lay.cx)/(Lay.tw/2),v=(y-Lay.top)/(Lay.th/2);return{i:Math.floor((v+u)/2),j:Math.floor((v-u)/2)}}
+let tNow=0,parts=[],pops=[],flies=[],drops=[],stars=[],clouds=[],bounce={},cursor=null,drag=null,mode='',placing='',birdT=0,lastSave=0;
+for(let k=0;k<60;k++)stars.push({x:Math.random(),y:Math.random()*.6,r:rnd(.5,1.6),p:rnd(0,6)});
+for(let k=0;k<4;k++)clouds.push({x:Math.random(),y:rnd(.08,.4),s:rnd(.7,1.3),v:rnd(.004,.01)});
+for(let k=0;k<3;k++)flies.push({x:rnd(0,300),y:rnd(0,300),tx:0,ty:0,t:0,c:['pink','yellow','cyan'][k],ph:rnd(0,6)});
+function skyCols(){const t=tday(),D=dark();const day=mix(rgb('cyan'),rgb('card'),D?.55:.45),day2=mix(rgb('cyan'),rgb('card'),D?.8:.85);
+  const dusk=mix(rgb('orange'),rgb('pink'),.4),dusk2=mix(rgb('indigo'),rgb('purple'),.4);const nt=mix(rgb('indigo'),BLACK,D?.75:.6),nt2=mix(rgb('indigo'),BLACK,D?.55:.35);
+  let a,b,night=0,sun=0;
+  if(t<.06){const f=t/.06;a=mix(nt,day,f);b=mix(dusk,day2,f);night=1-f}
+  else if(t<.58){a=day;b=day2}
+  else if(t<.72){const f=(t-.58)/.14;a=mix(day,dusk2,f);b=mix(day2,dusk,Math.min(1,f*1.6));sun=Math.sin(f*Math.PI);night=f*.4}
+  else if(t<.95){const f=Math.min(1,(t-.72)/.05);a=mix(dusk2,nt,f);b=mix(dusk,nt2,f);night=.4+.6*f}
+  else{const f=(t-.95)/.05;a=mix(nt,nt,f);b=mix(nt2,dusk,f);night=1-f*.3}
+  if(S.rainT>0){const g=mix(rgb('grey'),rgb('card'),.3);a=mix(a,g,.5);b=mix(b,g,.5)}return{a,b,night,sun}}
+function grassCol(alt){const s=season();const base=[rgb('green'),mix(rgb('green'),rgb('mint'),.25),mix(rgb('green'),rgb('orange'),.45),mix(rgb('green'),WHITE,.62)][s];
+  return mix(base,alt?BLACK:WHITE,alt?.07:.04)}
+const soil=w=>mix(mix(rgb('orange'),rgb('red'),.25),BLACK,.48+w*.18);
+function diamond(c,x,y,tw,th){c.beginPath();c.moveTo(x,y-th/2);c.lineTo(x+tw/2,y);c.lineTo(x,y+th/2);c.lineTo(x-tw/2,y);c.closePath()}
+function drawIsland(c,night){const{tw,th,N}=Lay;const L=cpos(0,N-1),R=cpos(N-1,0),B=cpos(N-1,N-1),D=th*.55;
+  const lx=L.x-tw/2,ly=L.y,rx=R.x+tw/2,ry=R.y,bx=B.x,by=B.y+th/2;
+  /* 影 */
+  c.fillStyle=rgba(BLACK,.08);c.beginPath();c.ellipse(bx,by+N*th*.55,N*tw*.28,th*.6,0,0,7);c.fill();
+  /* 下の岩 */
+  const ug=c.createLinearGradient(0,by,0,by+N*th*.45);ug.addColorStop(0,rgba(mix(soil(0),BLACK,.15)));ug.addColorStop(1,rgba(mix(rgb('grey'),BLACK,.45)));
+  c.fillStyle=ug;c.beginPath();c.moveTo(lx,ly+D);c.lineTo(bx,by+D);c.lineTo(rx,ry+D);c.quadraticCurveTo(rx-tw*.6,ry+N*th*.3,bx+tw*.4,by+N*th*.42);c.lineTo(bx-tw*.2,by+N*th*.46);c.quadraticCurveTo(lx+tw*.5,ly+N*th*.32,lx,ly+D);c.fill();
+  /* 側面 */
+  c.fillStyle=rgba(soil(.3));c.beginPath();c.moveTo(lx,ly);c.lineTo(bx,by);c.lineTo(bx,by+D);c.lineTo(lx,ly+D);c.fill();
+  c.fillStyle=rgba(soil(.55));c.beginPath();c.moveTo(bx,by);c.lineTo(rx,ry);c.lineTo(rx,ry+D);c.lineTo(bx,by+D);c.fill();
+  c.fillStyle=rgba(grassCol(1));c.beginPath();c.moveTo(lx,ly);c.lineTo(bx,by);c.lineTo(rx,ry);c.lineTo(rx,ry+D*.28);c.lineTo(bx,by+D*.28);c.lineTo(lx,ly+D*.28);c.fill();
+  /* 地面 */
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const q=cpos(i,j),ce=cell(i,j);
+    diamond(c,q.x,q.y,tw+.6,th+.3);c.fillStyle=rgba(ce.o==='path'?mix(rgb('grey'),rgb('card'),.25):grassCol((i+j)%2));c.fill();
+    if(ce.p>=0){const wet=mature(ce)?.4:ce.w>0||wetAuto(i,j)?1:0;diamond(c,q.x,q.y,tw*.78,th*.78);c.fillStyle=rgba(soil(wet*.6));c.fill();
+      c.strokeStyle=rgba(soil(.9),.35);c.lineWidth=1;for(let k=-1;k<=1;k++){c.beginPath();c.moveTo(q.x-tw*.18+k*tw*.12,q.y-th*.06-k*th*.12);c.lineTo(q.x+tw*.12+k*tw*.12,q.y+th*.12-k*th*.12);c.stroke()}}
+    if(ce.o==='path'){c.fillStyle=rgba(mix(rgb('grey'),WHITE,.35));for(const[a,b,r]of[[-.18,-.02,.13],[.12,-.08,.1],[.04,.12,.12],[-.02,-.18,.08]]){c.beginPath();c.ellipse(q.x+a*tw,q.y+b*tw,r*tw*.9,r*tw*.5,0,0,7);c.fill()}}
+    if(ce.o==='pond'){c.fillStyle=rgba(mix(rgb('cyan'),rgb('blue'),.3));c.beginPath();c.ellipse(q.x,q.y,tw*.36,th*.36,0,0,7);c.fill();
+      c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=1.2;c.beginPath();c.ellipse(q.x+Math.sin(tNow)*tw*.05,q.y,tw*.14*(1+tNow%2*.3),th*.1*(1+tNow%2*.3),0,0,7);c.stroke()}}
+  if(S.rainT<=0&&!night){c.fillStyle='rgba(255,255,255,.07)';c.beginPath();c.moveTo(lx,ly);c.lineTo(cpos(0,0).x,cpos(0,0).y-th/2);c.lineTo(rx,ry);c.lineTo(bx,by);c.closePath();c.fill()}}
+/* 植物の描画（x,y は地面の中心、u は大きさの単位） */
+function leaf(c,x,y,l,a,col){c.save();c.translate(x,y);c.rotate(a);c.fillStyle=col;c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(l*.5,-l*.32,l,0);c.quadraticCurveTo(l*.5,l*.32,0,0);c.fill();c.restore()}
+function petals(c,x,y,n,r,w,col,rot=0){c.fillStyle=col;for(let k=0;k<n;k++){const a=rot+k/n*Math.PI*2;c.beginPath();c.ellipse(x+Math.cos(a)*r*.55,y+Math.sin(a)*r*.55*.8,r*.55,w,a,0,7);c.fill()}}
+function drawPlant(c,pi,x,y,u,st,sh,t,night){const p=PL[pi],n=p.st,f=st/(n-1),M=st===n-1,pc=rgba(rgb(sh?p.sh:p.c)),G=rgba(mix(rgb('green'),BLACK,.12)),G2=rgba(mix(rgb('green'),WHITE,.15));
+  c.save();c.translate(x,y);const sw=Math.sin(t*1.7+x*.05)*.07*(.3+f);
+  if(st===0&&p.k!=='apple'){c.fillStyle=rgba(soil(.1));c.beginPath();c.ellipse(0,0,u*.16,u*.07,0,0,7);c.fill();c.rotate(sw);leaf(c,0,-u*.08,u*.2,-2.4,G2);leaf(c,0,-u*.08,u*.2,-.7,G2);c.restore();return}
+  const stem=(h,col=G,w=Math.max(1.2,u*.05))=>{c.strokeStyle=col;c.lineWidth=w;c.lineCap='round';c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(sw*h*2,-h*.5,sw*h*3,-h);c.stroke();return{x:sw*h*3,y:-h}};
+  const bud=(q,r)=>{c.fillStyle=G2;c.beginPath();c.ellipse(q.x,q.y,r*.6,r,0,0,7);c.fill();c.fillStyle=pc;c.beginPath();c.ellipse(q.x,q.y-r*.4,r*.4,r*.55,0,0,7);c.fill()};
+  switch(p.k){
+  case'daisy':case'dahlia':case'rose':case'moon':case'star':case'tulip':{const h=u*(.35+.55*f)*(p.k==='rose'?.8:1);leaf(c,0,-h*.25,u*.3,-2.6,G);leaf(c,0,-h*.35,u*.3,-.5,G);const q=stem(h);
+    if(!M){if(st>=n-2)bud(q,u*.12);break}
+    if(p.k==='daisy'){petals(c,q.x,q.y,10,u*.24,u*.06,pc);c.fillStyle=rgba(rgb('yellow'));c.beginPath();c.arc(q.x,q.y,u*.08,0,7);c.fill()}
+    else if(p.k==='tulip'){c.fillStyle=pc;c.beginPath();c.moveTo(q.x-u*.16,q.y-u*.22);c.lineTo(q.x-u*.06,q.y-u*.1);c.lineTo(q.x,q.y-u*.26);c.lineTo(q.x+u*.06,q.y-u*.1);c.lineTo(q.x+u*.16,q.y-u*.22);c.quadraticCurveTo(q.x+u*.18,q.y+u*.04,q.x,q.y+u*.04);c.quadraticCurveTo(q.x-u*.18,q.y+u*.04,q.x-u*.16,q.y-u*.22);c.fill()}
+    else if(p.k==='rose'){for(let k=3;k>=1;k--){c.fillStyle=rgba(mix(rgb(sh?p.sh:p.c),k%2?BLACK:WHITE,k%2?.12:.1));c.beginPath();c.arc(q.x,q.y,u*.07*k,0,7);c.fill()}
+      c.strokeStyle=rgba(mix(rgb(sh?p.sh:p.c),BLACK,.3));c.lineWidth=1;c.beginPath();c.arc(q.x,q.y,u*.1,.5,4);c.stroke()}
+    else if(p.k==='dahlia'){petals(c,q.x,q.y,14,u*.3,u*.07,rgba(mix(rgb(sh?p.sh:p.c),BLACK,.12)),.2);petals(c,q.x,q.y,10,u*.2,u*.06,pc);c.fillStyle=rgba(rgb('yellow'));c.beginPath();c.arc(q.x,q.y,u*.06,0,7);c.fill()}
+    else if(p.k==='moon'||p.k==='star'){if(night){const g=c.createRadialGradient(q.x,q.y,0,q.x,q.y,u*.6);g.addColorStop(0,rgba(rgb(sh?p.sh:p.c),.55));g.addColorStop(1,rgba(rgb(sh?p.sh:p.c),0));c.fillStyle=g;c.beginPath();c.arc(q.x,q.y,u*.6,0,7);c.fill()}
+      if(p.k==='moon'){petals(c,q.x,q.y,4,u*.3,u*.13,pc,.6);c.fillStyle='rgba(255,255,255,.7)';c.beginPath();c.arc(q.x,q.y,u*.05,0,7);c.fill()}
+      else{c.fillStyle=pc;c.beginPath();for(let k=0;k<10;k++){const a=k/10*Math.PI*2-Math.PI/2+t*.3,r=k%2?u*.11:u*.28;c.lineTo(q.x+Math.cos(a)*r,q.y+Math.sin(a)*r)}c.fill();c.fillStyle='rgba(255,255,255,.85)';c.beginPath();c.arc(q.x,q.y,u*.05,0,7);c.fill()}}
+    break}
+  case'sunflower':{const h=u*(.4+.85*f);leaf(c,0,-h*.3,u*.34,-2.7,G);leaf(c,0,-h*.5,u*.3,-.4,G);const q=stem(h,G,Math.max(1.6,u*.07));
+    if(M){petals(c,q.x,q.y,14,u*.36,u*.07,pc);c.fillStyle=rgba(mix(rgb('orange'),BLACK,.5));c.beginPath();c.arc(q.x,q.y,u*.13,0,7);c.fill()}else if(st>=n-2)bud(q,u*.14);break}
+  case'lavender':{for(const a of[-.25,0,.25]){c.save();c.rotate(a+sw);const h=u*(.3+.5*f);c.strokeStyle=G;c.lineWidth=Math.max(1,u*.04);c.beginPath();c.moveTo(0,0);c.lineTo(0,-h);c.stroke();
+      if(st>=n-2){c.fillStyle=M?pc:G2;for(let k=0;k<5;k++){c.beginPath();c.ellipse(0,-h+k*u*.06,u*.045,u*.035,0,0,7);c.fill()}}c.restore()}break}
+  case'bells':{leaf(c,0,0,u*.42,-1.9,G);leaf(c,0,0,u*.42,-1.25,G2);const q=stem(u*(.3+.35*f));if(st>=n-2){c.strokeStyle=G;c.lineWidth=1.2;c.beginPath();c.moveTo(q.x,q.y);c.quadraticCurveTo(q.x+u*.25,q.y-u*.06,q.x+u*.3,q.y+u*.12);c.stroke();
+      c.fillStyle=M?pc:G2;for(let k=0;k<4;k++){const bx=q.x+u*.07*(k+1),by=q.y+u*.02*k*k*.6+u*.04;c.beginPath();c.arc(bx,by,u*.05,Math.PI,0);c.lineTo(bx+u*.05,by+u*.035);c.lineTo(bx-u*.05,by+u*.035);c.fill()}}break}
+  case'turnip':case'carrot':{const s=.5+.5*f;if(M){c.fillStyle=pc;if(p.k==='turnip'){c.beginPath();c.arc(0,-u*.06,u*.14,0,7);c.fill();c.strokeStyle=rgba(rgb('grey'),.8);c.lineWidth=1;c.stroke();c.fillStyle=rgba(rgb(sh?'purple':'pink'),.6);c.beginPath();c.arc(0,-u*.12,u*.1,Math.PI,0);c.fill()}
+      else{c.beginPath();c.moveTo(-u*.09,-u*.04);c.lineTo(u*.09,-u*.04);c.lineTo(0,u*.06);c.fill()}}
+    c.rotate(sw);for(const a of[-2.3,-1.9,-1.57,-1.2,-.8])leaf(c,0,-u*.08,u*(p.k==='carrot'?.42:.34)*s,a,a===-1.57?G2:G);break}
+  case'wheat':{const col=M?pc:rgba(mix(rgb('green'),rgb('yellow'),f*.5));for(const[a,b]of[[-.3,0],[-.12,-.04],[.05,.02],[.2,-.02],[.32,.03]]){c.save();c.translate(a*u*.5,b*u);c.rotate(sw*1.3+a*.4);const h=u*(.35+.55*f);
+      c.strokeStyle=col;c.lineWidth=Math.max(1,u*.035);c.beginPath();c.moveTo(0,0);c.lineTo(0,-h);c.stroke();if(st>=n-2){c.fillStyle=col;for(let k=0;k<4;k++){c.beginPath();c.ellipse(-u*.03,-h+k*u*.06,u*.03,u*.045,-.4,0,7);c.ellipse(u*.03,-h+k*u*.06+u*.02,u*.03,u*.045,.4,0,7);c.fill()}}c.restore()}break}
+  case'berry':{const r=u*(.16+.18*f);c.fillStyle=G;c.beginPath();c.arc(-r*.5,-r*.6,r*.7,0,7);c.arc(r*.5,-r*.6,r*.7,0,7);c.arc(0,-r*1.1,r*.75,0,7);c.fill();
+    c.fillStyle=G2;c.beginPath();c.arc(-r*.2,-r*1.25,r*.35,0,7);c.fill();
+    if(st>=n-2){const fc=M?pc:'rgba(255,255,255,.9)';c.fillStyle=fc;for(const[a,b]of[[-.6,-.5],[.5,-.7],[0,-1.2],[.2,-.3],[-.3,-1]]){c.beginPath();c.arc(a*r,b*r,u*(M?.06:.04),0,7);c.fill()}}break}
+  case'tomato':{const h=u*(.35+.6*f);c.strokeStyle=rgba(soil(0));c.lineWidth=Math.max(1.5,u*.05);c.beginPath();c.moveTo(u*.08,0);c.lineTo(u*.08,-h-u*.08);c.stroke();
+    for(let k=0;k<3+st;k++)leaf(c,u*.08,-h*(k+1)/(4+st),u*.22,k%2?-.4+sw:-2.7+sw,k%2?G:G2);
+    if(st>=n-2){c.fillStyle=M?pc:G2;for(const[a,b]of[[-.08,.35],[.2,.55],[-.02,.75]]){c.beginPath();c.arc(u*a,-h*b,u*.075,0,7);c.fill()}}break}
+  case'mush':{const s=.45+.55*f;for(const[a,b,z]of[[0,0,1],[-.2,.05,.6],[.2,.06,.5]].slice(0,st+1)){const r=u*.2*s*z,x0=a*u,y0=b*u;
+      c.fillStyle=rgba(mix(WHITE,rgb('orange'),.15));c.fillRect(x0-r*.3,y0-r*1.1,r*.6,r*1.1);c.fillStyle=pc;c.beginPath();c.ellipse(x0,y0-r*1.1,r,r*.7,0,Math.PI,0);c.fill();
+      c.fillStyle='rgba(255,255,255,.85)';c.beginPath();c.arc(x0-r*.35,y0-r*1.4,r*.13,0,7);c.arc(x0+r*.3,y0-r*1.55,r*.1,0,7);c.fill()}break}
+  case'pumpkin':case'melon':{for(const a of[-2.8,-.3,-1.9,-1])leaf(c,0,-u*.04,u*(.22+.2*f),a+sw,a<-1.5?G:G2);
+    if(st>=2){const r=u*(.08+.14*(st-1)/(n-2))*(M?1:.8);const fc=M?rgb(sh?p.sh:p.c):mix(rgb('green'),rgb('yellow'),.2);
+      c.fillStyle=rgba(p.k==='melon'?mix(fc,rgb('mint'),.3):fc);c.beginPath();c.ellipse(u*.06,-r*.8,r*1.15,r*.9,0,0,7);c.fill();
+      c.strokeStyle=rgba(p.k==='melon'?WHITE:mix(fc,BLACK,.25),p.k==='melon'?.55:1);c.lineWidth=1;
+      if(p.k==='melon'&&M){for(let k=-2;k<=2;k++){c.beginPath();c.moveTo(u*.06+k*r*.4-r*.3,-r*1.5);c.lineTo(u*.06+k*r*.4+r*.3,-r*.1);c.stroke();c.beginPath();c.moveTo(u*.06+k*r*.4+r*.3,-r*1.5);c.lineTo(u*.06+k*r*.4-r*.3,-r*.1);c.stroke()}}
+      else if(p.k==='pumpkin')for(const k of[-.45,0,.45]){c.beginPath();c.ellipse(u*.06+k*r,-r*.8,r*.35,r*.85,0,0,7);c.stroke()}
+      c.strokeStyle=G;c.lineWidth=2;c.beginPath();c.moveTo(u*.06,-r*1.7);c.lineTo(u*.1,-r*2);c.stroke()}break}
+  case'cactus':{const h=u*(.25+.45*f),w=u*.13;c.fillStyle=G;c.beginPath();c.roundRect(-w,-h,w*2,h,w);c.fill();
+    if(st>=2){c.beginPath();c.roundRect(w*.6,-h*.7,w*1.2,w*.8,w*.4);c.roundRect(w*1.2,-h*.95,w*.8,h*.35,w*.4);c.fill()}
+    c.strokeStyle=G2;c.lineWidth=1;c.beginPath();c.moveTo(0,-h+3);c.lineTo(0,-2);c.stroke();
+    if(M){petals(c,0,-h,6,u*.16,u*.05,pc)}break}
+  case'apple':{const h=u*(.25+.5*f),r=u*(.12+.26*f);c.strokeStyle=rgba(mix(soil(0),WHITE,.1));c.lineWidth=Math.max(2,u*.08);c.beginPath();c.moveTo(0,0);c.lineTo(0,-h);c.stroke();
+    c.fillStyle=G;c.beginPath();c.arc(sw*r-r*.5,-h-r*.2,r*.7,0,7);c.arc(sw*r+r*.5,-h-r*.2,r*.7,0,7);c.arc(sw*r,-h-r*.8,r*.8,0,7);c.fill();c.fillStyle=G2;c.beginPath();c.arc(sw*r-r*.25,-h-r*1,r*.35,0,7);c.fill();
+    if(st>=n-2){c.fillStyle=M?pc:'rgba(255,255,255,.9)';for(const[a,b]of[[-.6,-.1],[.5,-.3],[0,-.9],[.3,-1.2],[-.4,-.7]]){c.beginPath();c.arc(sw*r+a*r,-h+b*r,u*(M?.07:.04),0,7);c.fill()}}break}}
+  c.restore()}
+function drawObj(c,t,x,y,u,night,ghost){c.save();c.translate(x,y);if(ghost)c.globalAlpha=.7;
+  const wood=rgba(mix(soil(0),WHITE,.15)),wood2=rgba(soil(.3));
+  if(t==='sprk'){c.fillStyle=rgba(rgb('grey'));c.fillRect(-u*.04,-u*.35,u*.08,u*.35);c.fillStyle=rgba(rgb('blue'));c.beginPath();c.ellipse(0,-u*.36,u*.12,u*.06,0,0,7);c.fill();
+    if(!ghost){c.strokeStyle=rgba(rgb('cyan'),.55);c.lineWidth=1.2;for(let k=0;k<6;k++){const a=k/6*Math.PI*2+tNow*1.4;c.beginPath();c.moveTo(0,-u*.38);c.quadraticCurveTo(Math.cos(a)*u*.4,-u*.6,Math.cos(a)*u*.62,Math.sin(a)*u*.3-u*.1);c.stroke()}}}
+  else if(t==='hive'){c.fillStyle=wood2;c.fillRect(-u*.03,-u*.3,u*.06,u*.3);c.fillStyle=rgba(rgb('yellow'));for(let k=0;k<3;k++){c.beginPath();c.ellipse(0,-u*.36-k*u*.1,u*(.2-k*.04),u*.07,0,0,7);c.fill()}
+    c.fillStyle=rgba(mix(rgb('orange'),BLACK,.4));c.beginPath();c.arc(0,-u*.34,u*.04,0,7);c.fill();
+    if(!ghost&&!night&&S.rainT<=0)for(let k=0;k<3;k++){const a=tNow*2.2+k*2.1;const bx=Math.cos(a)*u*.4,by=-u*.45+Math.sin(a*1.7)*u*.15;c.fillStyle=rgba(rgb('yellow'));c.beginPath();c.ellipse(bx,by,u*.04,u*.03,0,0,7);c.fill();c.fillStyle='rgba(255,255,255,.7)';c.beginPath();c.ellipse(bx,by-u*.03,u*.03,u*.015,0,0,7);c.fill()}}
+  else if(t==='bench'){c.fillStyle=wood2;for(const a of[-.28,.28]){c.fillRect(a*u-u*.025,-u*.18,u*.05,u*.18)}c.fillStyle=wood;c.beginPath();c.moveTo(-u*.36,-u*.2);c.lineTo(u*.36,-u*.2);c.lineTo(u*.3,-u*.12);c.lineTo(-u*.42,-u*.12);c.fill();
+    c.fillRect(-u*.36,-u*.42,u*.72,u*.07);c.fillRect(-u*.36,-u*.32,u*.72,u*.06)}
+  else if(t==='lamp'){c.fillStyle=rgba(mix(rgb('grey'),BLACK,.3));c.fillRect(-u*.025,-u*.6,u*.05,u*.6);c.fillStyle=night?rgba(rgb('yellow')):rgba(mix(rgb('yellow'),WHITE,.5));c.beginPath();c.roundRect(-u*.07,-u*.74,u*.14,u*.16,u*.04);c.fill();
+    c.fillStyle=rgba(mix(rgb('grey'),BLACK,.3));c.beginPath();c.moveTo(-u*.1,-u*.74);c.lineTo(u*.1,-u*.74);c.lineTo(0,-u*.82);c.fill()}
+  else if((t==='pond'||t==='path')&&ghost){diamond(c,0,0,Lay.tw*.8,Lay.th*.8);c.fillStyle=rgba(rgb(t==='pond'?'cyan':'grey'));c.fill()}
+  c.restore()}
+function drawBird(c,x,y,u,t){c.save();c.translate(x,y+Math.sin(t*3)*u*.03);const col=rgb('orange');c.fillStyle=rgba(col);c.beginPath();c.ellipse(0,0,u*.2,u*.16,0,0,7);c.fill();
+  c.fillStyle=rgba(mix(col,WHITE,.5));c.beginPath();c.ellipse(u*.04,u*.05,u*.12,u*.08,0,0,7);c.fill();c.fillStyle=rgba(mix(col,BLACK,.2));c.beginPath();c.ellipse(-u*.07,-u*.01,u*.1,u*.06,-.4+Math.sin(t*9)*.3,0,7);c.fill();
+  c.fillStyle=rgba(BLACK,.8);c.beginPath();c.arc(u*.1,-u*.05,u*.025,0,7);c.fill();c.fillStyle=rgba(rgb('yellow'));c.beginPath();c.moveTo(u*.18,-u*.03);c.lineTo(u*.27,0);c.lineTo(u*.18,u*.02);c.fill();c.restore()}
+function draw(dt){const c=view.ctx,W=view.w,H=view.h;layout();const sk=skyCols(),night=isNight();
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,rgba(sk.a));g.addColorStop(1,rgba(sk.b));c.fillStyle=g;c.fillRect(0,0,W,H);
+  if(sk.night>.3){for(const s of stars){c.fillStyle='rgba(255,255,255,'+((sk.night-.3)*(.5+.5*Math.sin(tNow*2+s.p)))+')';c.beginPath();c.arc(s.x*W,s.y*H,s.r,0,7);c.fill()}
+    c.fillStyle='rgba(255,255,255,'+(sk.night*.9)+')';c.beginPath();c.arc(W*.8,H*.16,13,0,7);c.fill();c.fillStyle=rgba(sk.a);c.beginPath();c.arc(W*.8+6,H*.16-4,11,0,7);c.fill()}
+  else if(S.rainT<=0){const t=tday(),sx=W*(.1+.8*Math.min(1,t/.7)),sy=H*(.32-Math.sin(Math.min(1,t/.7)*Math.PI)*.2);const sg=c.createRadialGradient(sx,sy,0,sx,sy,40);
+    sg.addColorStop(0,rgba(sk.sun>0?rgb('orange'):mix(rgb('yellow'),WHITE,.4),.95));sg.addColorStop(.35,rgba(rgb('yellow'),.4));sg.addColorStop(1,rgba(rgb('yellow'),0));c.fillStyle=sg;c.beginPath();c.arc(sx,sy,40,0,7);c.fill()}
+  for(const cl of clouds){cl.x+=cl.v*dt*(S.rainT>0?2:1);if(cl.x>1.2)cl.x=-.2;const x=cl.x*W,y=cl.y*H,s=cl.s*(S.rainT>0?1.5:1)*20;c.fillStyle=S.rainT>0?rgba(mix(rgb('grey'),rgb('card'),.2),.8):'rgba(255,255,255,'+(.55-sk.night*.4)+')';
+    c.beginPath();c.arc(x,y,s,0,7);c.arc(x+s*1.1,y+s*.2,s*.8,0,7);c.arc(x-s*1.1,y+s*.25,s*.7,0,7);c.fill()}
+  drawIsland(c,night);const u=Lay.tw;
+  const N=S.n;for(let d=0;d<2*N-1;d++)for(let i=Math.max(0,d-N+1);i<=Math.min(d,N-1);i++){const j=d-i,ce=cell(i,j),q=cpos(i,j);if(drag&&drag.moving&&drag.i===i&&drag.j===j)continue;
+    const b=bounce[i+','+j];let sc=1;if(b){b.t+=dt;sc=1+Math.sin(Math.min(1,b.t/.45)*Math.PI*2.5)*.22*Math.exp(-b.t*4)*(RM?.3:1);if(b.t>.8)delete bounce[i+','+j]}
+    c.save();c.translate(q.x,q.y+Lay.th*.05);c.scale(2-sc,sc);
+    if(ce.o)drawObj(c,ce.o,0,0,u,night);
+    if(ce.p>=0){const p=PL[ce.p],st=stageOf(p,ce.g);drawPlant(c,ce.p,0,0,u,st,ce.s,tNow,night);
+      if(st===p.st-1){if(ce.s){c.fillStyle=rgba(rgb('yellow'),.6+.4*Math.sin(tNow*5));star5(c,u*.22,-u*.55,u*.07)}}
+      else if(ce.w<=0&&!wetAuto(i,j)){c.fillStyle=rgba(rgb('cyan'));c.globalAlpha=.75+.25*Math.sin(tNow*4);c.beginPath();c.moveTo(u*.24,-u*.42);c.quadraticCurveTo(u*.32,-u*.3,u*.24,-u*.26);c.quadraticCurveTo(u*.16,-u*.3,u*.24,-u*.42);c.fill();c.globalAlpha=1}}
+    c.restore()}
+  /* カーソルとドラッグ */
+  if(cursor&&inIsland(cursor.i,cursor.j)){const q=cpos(cursor.i,cursor.j);diamond(c,q.x,q.y,Lay.tw*.94,Lay.th*.94);c.strokeStyle=rgba(rgb('blue'));c.lineWidth=2.5;c.stroke()}
+  if(placing&&!Kit.sheetOpen()){for(let j=0;j<N;j++)for(let i=0;i<N;i++){const ce=cell(i,j);if(ce.p<0&&!ce.o){const q=cpos(i,j);diamond(c,q.x,q.y,Lay.tw*.5,Lay.th*.5);c.fillStyle=rgba(rgb('blue'),.18+.1*Math.sin(tNow*4));c.fill()}}}
+  if(drag&&drag.moving){const h=pick(drag.x,drag.y),ok=inIsland(h.i,h.j)&&cell(h.i,h.j).p<0&&!cell(h.i,h.j).o;
+    if(inIsland(h.i,h.j)){const q=cpos(h.i,h.j);diamond(c,q.x,q.y,Lay.tw*.9,Lay.th*.9);c.fillStyle=rgba(rgb(ok?'blue':'red'),.25);c.fill()}
+    drawObj(c,cell(drag.i,drag.j).o,drag.x,drag.y+Lay.th*.2,u,night,1)}
+  /* 夜の帳と灯り */
+  if(sk.night>0){c.fillStyle=rgba(mix(rgb('indigo'),BLACK,.6),sk.night*.32);c.fillRect(0,0,W,H);
+    if(sk.night>.3){c.globalCompositeOperation='lighter';for(let j=0;j<N;j++)for(let i=0;i<N;i++){const ce=cell(i,j);const q=cpos(i,j);
+      if(ce.o==='lamp'){const lg=c.createRadialGradient(q.x,q.y-u*.66,0,q.x,q.y-u*.4,u*1.3);lg.addColorStop(0,rgba(rgb('yellow'),.5*sk.night));lg.addColorStop(1,rgba(rgb('yellow'),0));c.fillStyle=lg;c.beginPath();c.arc(q.x,q.y-u*.4,u*1.3,0,7);c.fill()}
+      else if(ce.p>=0&&(PL[ce.p].k==='moon'||PL[ce.p].k==='star')&&mature(ce)){const lg=c.createRadialGradient(q.x,q.y-u*.5,0,q.x,q.y-u*.5,u*.5);lg.addColorStop(0,rgba(rgb(ce.s?PL[ce.p].sh:PL[ce.p].c),.4*sk.night));lg.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=lg;c.beginPath();c.arc(q.x,q.y-u*.5,u*.5,0,7);c.fill()}}
+      c.globalCompositeOperation='source-over';for(let k=0;k<8;k++){const x=W*(.5+.4*Math.sin(tNow*.3+k*1.7)),y=H*(.5+.25*Math.cos(tNow*.4+k*2.3));c.fillStyle=rgba(rgb('yellow'),.5*sk.night*(.5+.5*Math.sin(tNow*3+k)));c.beginPath();c.arc(x,y,1.6,0,7);c.fill()}}}
+  /* 小鳥 */
+  if(S.order){birdT=Math.min(1,birdT+dt*1.5);const R=cpos(S.n-1,0);const bx=Math.min(view.w-22,R.x+Lay.tw*.3),by=R.y-Lay.th*.6-(1-birdT)*60;drawBird(c,bx,by,Math.max(u,40),tNow);Lay.bird={x:bx,y:by}}else Lay.bird=null;
+  /* 蝶 */
+  const fl=[];if(!night&&S.rainT<=0&&season()!==3)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const ce=cell(i,j);if(ce.p>=0&&stageOf(PL[ce.p],ce.g)>=PL[ce.p].st-1)fl.push(cpos(i,j))}
+  flies.forEach((b,k)=>{if(!fl.length||k>=1+Math.floor(fl.length/4))return;b.t-=dt;if(b.t<=0){const q=fl[Math.random()*fl.length|0];b.tx=q.x;b.ty=q.y-u*.5;b.t=rnd(2,5)}
+    b.x+=(b.tx-b.x)*Math.min(1,dt*1.2);b.y+=(b.ty-b.y)*Math.min(1,dt*1.2)+Math.sin(tNow*5+b.ph)*.6;const fw=Math.abs(Math.sin(tNow*14+b.ph));
+    c.fillStyle=rgba(rgb(b.c));c.beginPath();c.ellipse(b.x-4*fw,b.y,4.5*fw+.5,3.5,-.3,0,7);c.ellipse(b.x+4*fw,b.y,4.5*fw+.5,3.5,.3,0,7);c.fill();c.fillStyle=rgba(BLACK,.5);c.fillRect(b.x-.6,b.y-3,1.2,6)});
+  /* 雨 */
+  if(S.rainT>0){c.strokeStyle=rgba(mix(rgb('cyan'),WHITE,.4),.55);c.lineWidth=1.2;if(drops.length<(RM?40:110))drops.push({x:Math.random()*W*1.2,y:-10,v:rnd(380,520)});c.beginPath();
+    drops=drops.filter(d=>{d.y+=d.v*dt;d.x-=d.v*dt*.18;c.moveTo(d.x,d.y);c.lineTo(d.x+3,d.y-14);return d.y<H});c.stroke()}else drops=[];
+  /* 粒とポップ */
+  parts=parts.filter(p=>{p.l-=dt;if(p.l<=0)return false;p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;c.fillStyle=rgba(rgb(p.c),Math.min(1,p.l*2));c.beginPath();c.arc(p.x,p.y,p.r,0,7);c.fill();return true});
+  c.textAlign='center';pops=pops.filter(p=>{p.l-=dt;if(p.l<=0)return false;p.y-=26*dt;c.font='700 '+p.s+'px -apple-system,system-ui,sans-serif';c.lineWidth=3;c.strokeStyle=rgba(rgb('card'),.85*Math.min(1,p.l*2));c.strokeText(p.t,p.x,p.y);
+    c.fillStyle=rgba(rgb(p.c),Math.min(1,p.l*2));c.fillText(p.t,p.x,p.y);return true})}
+function star5(c,x,y,r){c.beginPath();for(let k=0;k<10;k++){const a=k/10*Math.PI*2-Math.PI/2,rr=k%2?r*.45:r;c.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}c.fill()}
+function burst(x,y,col,n=10,sp=120){if(RM)n=Math.ceil(n/3);for(let k=0;k<n;k++){const a=rnd(0,Math.PI*2),v=rnd(sp*.3,sp);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-sp*.6,g:300,l:rnd(.5,.9),r:rnd(1.5,3),c:col})}}
+const pop=(x,y,t,c='ink',s=15)=>pops.push({x,y,t,c,s,l:1.1});
+const shake=()=>{board.classList.remove('shake');void board.offsetWidth;board.classList.add('shake');Kit.buzz(25)};
+
+/* ---------- 操作 ---------- */
+function tapCell(i,j){if(!inIsland(i,j)){if(placing){placing='';hud()}return}const c=cell(i,j),q=cpos(i,j),key=i+','+j;cursor=cursor&&{i,j};
+  if(placing){if(placeObj(placing,i,j)){bounce[key]={t:0};burst(q.x,q.y,'blue',8,80);Kit.chord([523,784],.1,'triangle',.06,.06);if(!(S.inv[placing]>0))placing='';save()}else{shake();Kit.tone(200,.12,'triangle',.06)}hud();return}
+  if(c.o){bounce[key]={t:0};Kit.tone(440,.06,'triangle',.05);Kit.toast(OBJ[c.o].n+'：'+OBJ[c.o].d);return}
+  if(mode==='fert'){if(fertilize(i,j)){bounce[key]={t:0};burst(q.x,q.y-10,'green',12,100);Kit.chord([392,523,659],.1,'sine',.06,.05);if(S.fert<=0)mode='';save()}else{shake();Kit.toast(c.p<0?'肥料は育っている植物に':'もう育ちきっています')}hud();return}
+  if(mature(c)){const r=harvest(i,j);bounce[key]={t:0};burst(q.x,q.y-Lay.tw*.3,r.sh?'yellow':r.p.c==='white'?'green':r.p.c,r.sh?22:12,140);
+    pop(q.x,q.y-Lay.tw*.5,'+'+r.coins,r.sh?'orange':'ink',r.line||r.sh?18:15);if(r.line)pop(q.x,q.y-Lay.tw*.5-20,'3 つ並び ×2','green',12);
+    Kit.chord(r.sh?[784,988,1175,1568]:[659,880],.11,'sine',.07,.05);Kit.buzz(12);
+    if(r.shNew)Kit.toast('色違いの'+r.p.n+'を発見');else if(r.isNew)Kit.toast(r.p.n+'を図鑑に登録');
+    if(r.ord){setTimeout(()=>{Kit.toast('小鳥の注文をかなえた　+'+r.ord);Kit.chord([523,659,784,1047],.14,'sine',.07,.08)},r.isNew||r.shNew?1700:0);const B=Lay.bird||q;pop(B.x,B.y-20,'+'+r.ord,'orange',18);burst(B.x,B.y,'orange',16,120)}
+    save();hud();return}
+  if(c.p>=0){const n=waterAt(i,j);for(let k=0;k<(RM?3:9);k++)parts.push({x:q.x+rnd(-12,12),y:q.y-Lay.tw*.6,vx:rnd(-20,20),vy:rnd(0,40),g:500,l:.5,r:2,c:'cyan'});
+    Kit.tone(n?700:520,.07,'sine',.05);if(n)setTimeout(()=>Kit.tone(880,.06,'sine',.04),60);bounce[key]={t:.3};save();hud();return}
+  const r=plant(i,j,S.sel);if(r.ok){bounce[key]={t:0};burst(q.x,q.y,'orange',6,60);Kit.tone(330,.08,'triangle',.07);setTimeout(()=>Kit.tone(495,.08,'triangle',.05),70);save()}
+  else{shake();Kit.tone(180,.14,'triangle',.06);if(r.why==='coin')Kit.toast(PL[S.sel].n+'の種は '+PL[S.sel].seed+' コイン')}hud()}
+const ptr=e=>{const r=board.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+board.addEventListener('pointerdown',e=>{if(Kit.sheetOpen())return;e.preventDefault();const p=ptr(e);layout();
+  if(Lay.bird&&Math.hypot(p.x-Lay.bird.x,p.y-Lay.bird.y)<30){orderSheet();return}
+  const h=pick(p.x,p.y);drag={x0:p.x,y0:p.y,x:p.x,y:p.y,i:h.i,j:h.j,obj:inIsland(h.i,h.j)&&!!cell(h.i,h.j).o&&!placing,moving:false,panning:false,px:pan.x,py:pan.y};
+  try{board.setPointerCapture(e.pointerId)}catch(_){}});
+board.addEventListener('pointermove',e=>{if(!drag)return;const p=ptr(e);drag.x=p.x;drag.y=p.y;const d=Math.hypot(p.x-drag.x0,p.y-drag.y0);
+  if(d>10&&!drag.moving&&!drag.panning){if(drag.obj){drag.moving=true;Kit.tone(380,.05,'triangle',.04)}else if(zoom)drag.panning=true}
+  if(drag.panning){pan.x=clamp(drag.px+p.x-drag.x0,-Lay.lim.x,Lay.lim.x);pan.y=clamp(drag.py+p.y-drag.y0,-Lay.lim.y,Lay.lim.y)}});
+board.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;
+  if(d.moving){const h=pick(d.x,d.y);const r=moveObj(d.i,d.j,h.i,h.j);if(r===true){bounce[h.i+','+h.j]={t:0};Kit.tone(520,.07,'triangle',.06)}else if(r==='stored'){Kit.toast('しまいました。お店の持ち物から置けます');Kit.tone(300,.08)}else{shake()}save();hud();return}
+  if(!d.panning)tapCell(d.i,d.j)});
+board.addEventListener('pointercancel',()=>{drag=null});
+board.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;const k=e.key;const mv={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[k];
+  if(mv){e.preventDefault();if(!cursor)cursor={i:0,j:0};else{cursor.i=clamp(cursor.i+mv[0],0,S.n-1);cursor.j=clamp(cursor.j+mv[1],0,S.n-1)}}
+  else if((k===' '||k==='Enter')&&cursor){e.preventDefault();tapCell(cursor.i,cursor.j)}
+  else if(k==='z'||k==='Z')toggleZoom();else if(k==='Escape'||k==='p')pause()});
+function toggleZoom(){zoom=zoom?0:1;pan={x:0,y:0};$('zoom').setAttribute('aria-label',zoom?'縮小':'拡大');$('zoomPlus').style.display=zoom?'none':'';Kit.tone(zoom?620:480,.06,'sine',.05)}
+$('zoom').addEventListener('click',toggleZoom);
+
+/* ---------- HUD ---------- */
+let shownCoins=S.coins;
+function hud(){$('sCoin').textContent=Math.round(shownCoins).toLocaleString();$('sDex').textContent=dexN()+'/'+PL.length*2;$('sDay').textContent=dayN()+'日目';
+  const ph=tday()<.06?'朝':tday()<.58?'昼':tday()<.72?'夕方':tday()<.95?'夜':'明け方';
+  $('chipL').innerHTML=Kit.esc(SEAS[season()]+'・'+ph+(S.rainT>0?'・雨':''));
+  $('chipR').innerHTML=S.order?'<svg viewBox="0 0 16 16"><ellipse cx="8" cy="9" rx="6" ry="5" fill="var(--orange)"/><path d="M13 8l3 1-3 1z" fill="var(--yellow)"/></svg>'+Kit.esc(PL[S.order.p].n+' '+S.order.got+'/'+S.order.q):'';
+  $('lSeed').textContent=PL[S.sel].n;$('lFert').textContent='肥料 '+S.fert;$('bFert').classList.toggle('on',mode==='fert');$('bSeed').classList.toggle('on',false);
+  let h='空いた芝をタップして種をまく';const any=S.cells.some((c,k)=>c.p>=0);
+  if(placing)h=OBJ[placing].n+'を置く場所をタップ';else if(mode==='fert')h='肥料をあげる植物をタップ';
+  else if(S.cells.some((c,k)=>inIsland(k%GMAX,k/GMAX|0)&&mature(c)))h='実った植物をタップして収穫';
+  else if(S.cells.some((c,k)=>c.p>=0&&!mature(c)&&c.w<=0&&!wetAuto(k%GMAX,k/GMAX|0)))h='しずくの印は水切れ。タップで水やり';
+  else if(any)h=S.rainT>0?'雨の日は水やり不要':'育つのを待とう。並べ方で実りが変わる';
+  $('hint').textContent=h}
+function drawSeedIcon(){const cv=$('seedIc'),c=cv.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,52,52);drawPlant(c,S.sel,26,49,30,PL[S.sel].st-1,0,0,false)}
+
+/* ---------- シート ---------- */
+let sheetRet=()=>{};
+function paintIcons(){document.querySelectorAll('#kit-sheet canvas[data-p]').forEach(cv=>{const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,3);if(!r.width)return;cv.width=r.width*d;cv.height=r.height*d;
+  const c=cv.getContext('2d');c.setTransform(d,0,0,d,0,0);const pi=+cv.dataset.p,u=Math.min(r.width*.8,r.height*.62);
+  if(cv.dataset.k==='0'){c.globalAlpha=.25;c.filter='grayscale(1) brightness(.4)'}drawPlant(c,pi,r.width/2,r.height*.92,u,PL[pi].st-1,cv.dataset.s==='1',0,false)})}
+function sheet(o){const w=$('kit-sheet');const keep=o.keep&&w&&w.classList.contains('on')?w.querySelector('.sheet').scrollTop:0;Kit.sheet(o);if(keep)w.querySelector('.sheet').scrollTop=keep;requestAnimationFrame(paintIcons)}
+const fmtT=s=>s<60?s+'秒':(s%60?Math.floor(s/60)+'分'+s%60+'秒':s/60+'分');
+function seeds(ret,keep){if(ret)sheetRet=ret;const rows=PL.filter(p=>S.un[p.i]).map(p=>'<div class="row"><canvas class="ic" data-p="'+p.i+'"></canvas><span class="k">'+Kit.esc(p.n)+'<small>'+fmtT(p.t)+'・売値 '+p.sell+(p.re?'・再収穫':'')+'・旬 '+SEAS[p.sea]+'</small></span>'+
+    (S.sel===p.i?'<button class="buy sub" disabled>選択中</button>':'<button class="buy" data-act="sel:'+p.i+'" aria-label="'+Kit.esc(p.n)+'を選ぶ">種 '+p.seed+'</button>')+'</div>').join('');
+  const locked=PL.filter(p=>!S.un[p.i]).length;
+  sheet({keep,title:'種を選ぶ',text:'選んだ種は空いた芝をタップしてまきます。旬の季節は 1.25 倍の速さで育ちます。いまは'+SEAS[season()]+'。',body:'<div class="list">'+rows+'</div>'+(locked?'<p class="cap">ほかに '+locked+' 種の種がお店で解放できます</p>':''),
+    primary:{label:'閉じる',on:()=>sheetRet()},secondary:locked?{label:'お店へ',on:()=>shop(sheetRet)}:null})}
+const OI={sprk:'<path d="M18 30V16" stroke="var(--grey)" stroke-width="3"/><ellipse cx="18" cy="15" rx="6" ry="3" fill="var(--blue)"/><path d="M8 14q4-8 10-4M28 14q-4-8-10-4M5 20q4-12 13-9M31 20q-4-12-13-9" fill="none" stroke="var(--cyan)" stroke-width="1.6"/>',
+  hive:'<ellipse cx="18" cy="24" rx="10" ry="4" fill="var(--yellow)"/><ellipse cx="18" cy="19" rx="8" ry="3.5" fill="var(--yellow)"/><ellipse cx="18" cy="14" rx="6" ry="3" fill="var(--yellow)"/><circle cx="18" cy="22" r="1.8" fill="var(--orange)"/>',
+  pond:'<ellipse cx="18" cy="20" rx="14" ry="8" fill="var(--cyan)"/><ellipse cx="16" cy="19" rx="5" ry="2.4" fill="none" stroke="#fff" stroke-width="1.4"/>',
+  bench:'<rect x="6" y="12" width="24" height="3" rx="1" fill="var(--orange)"/><rect x="6" y="17" width="24" height="3" rx="1" fill="var(--orange)"/><rect x="5" y="22" width="26" height="3" rx="1" fill="var(--orange)"/><path d="M9 25v6M27 25v6" stroke="var(--grey)" stroke-width="2.4"/>',
+  path:'<ellipse cx="12" cy="14" rx="6" ry="3.5" fill="var(--grey)"/><ellipse cx="24" cy="19" rx="6" ry="3.5" fill="var(--grey)"/><ellipse cx="14" cy="25" rx="6" ry="3.5" fill="var(--grey)"/>',
+  lamp:'<path d="M18 32V14" stroke="var(--grey)" stroke-width="2.4"/><rect x="14" y="7" width="8" height="8" rx="2" fill="var(--yellow)"/><circle cx="18" cy="11" r="9" fill="var(--yellow)" opacity=".25"/>',
+  can:'<path d="M9 14h13v13a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2z" fill="var(--blue)"/><path d="M22 18l8-7" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"/><path d="M9 17c-3 0-4 5-1 7" fill="none" stroke="var(--blue)" stroke-width="2.4"/><circle cx="31" cy="15" r="1.2" fill="var(--cyan)"/><circle cx="32" cy="19" r="1.2" fill="var(--cyan)"/>',
+  fert:'<path d="M9 12h18l-2 18H11z" fill="var(--green)"/><path d="M18 16c-3 2-3 6 0 8 3-2 3-6 0-8z" fill="#fff"/>',
+  isle:'<path d="M18 6l14 7-14 7-14-7z" fill="var(--green)"/><path d="M4 13l14 7v4L4 17zM32 13l-14 7v4l14-7z" fill="var(--orange)"/><path d="M8 19l10 12 10-12" fill="var(--grey)" opacity=".7"/>'};
+const svgI=k=>'<svg class="ic" viewBox="0 0 36 36">'+OI[k]+'</svg>';
+const btn=(act,cost,lbl)=>'<button class="buy" data-act="'+act+'"'+(S.coins<cost?' disabled':'')+' aria-label="'+Kit.esc(lbl)+'を '+cost+' コインで買う">'+cost.toLocaleString()+'</button>';
+function shop(ret,keep){if(ret)sheetRet=ret;let b='<p class="cap">種</p><div class="list">';
+  const lk=PL.filter(p=>!S.un[p.i]);b+=lk.slice(0,4).map(p=>'<div class="row"><canvas class="ic" data-p="'+p.i+'" data-k="0"></canvas><span class="k">'+Kit.esc(p.n)+'<small>'+fmtT(p.t)+'・売値 '+p.sell+'・旬 '+SEAS[p.sea]+'</small></span>'+btn('un:'+p.i,p.un,p.n+'の種')+'</div>').join('')||'<div class="row"><span class="k">すべての種を解放しました</span></div>';
+  b+='</div><p class="cap">道具</p><div class="list">';
+  b+='<div class="row">'+svgI('can')+'<span class="k">じょうろ Lv'+S.can+'<small>'+['','1 マスに水','十字 5 マスに水','3×3 に水'][S.can]+(S.can<3?' → '+['','','十字 5 マス','3×3'][S.can+1]:'')+'</small></span>'+(S.can>=3?'<button class="buy" disabled>最大</button>':btn('can',CANC[S.can],'じょうろの強化'))+'</div>';
+  b+='<div class="row">'+svgI('fert')+'<span class="k">肥料 ×3<small>1 回で成長が 4 割すすむ・所持 '+S.fert+'</small></span>'+btn('fert',60,'肥料')+'</div>';
+  for(const t of['sprk','hive'])b+='<div class="row">'+svgI(t)+'<span class="k">'+OBJ[t].n+'<small>'+OBJ[t].d+'</small></span>'+btn('obj:'+t,OBJ[t].cost(objCount(t)),OBJ[t].n)+'</div>';
+  b+='</div><p class="cap">飾り</p><div class="list">';
+  for(const t of['pond','bench','lamp','path'])b+='<div class="row">'+svgI(t)+'<span class="k">'+OBJ[t].n+'<small>'+OBJ[t].d+'</small></span>'+btn('obj:'+t,OBJ[t].cost(objCount(t)),OBJ[t].n)+'</div>';
+  b+='</div><p class="cap">島</p><div class="list"><div class="row">'+svgI('isle')+'<span class="k">島を広げる<small>いま '+S.n+'×'+S.n+(S.n<10?' → '+(S.n+1)+'×'+(S.n+1):'・最大')+'</small></span>'+(S.n>=10?'<button class="buy" disabled>最大</button>':btn('exp',EXP[S.n-6],'島の拡張'))+'</div></div>';
+  const inv=Object.keys(OBJ).filter(t=>S.inv[t]>0);if(inv.length)b+='<p class="cap">持ち物（置いていない飾りと道具）</p><div class="list">'+inv.map(t=>'<div class="row">'+svgI(t)+'<span class="k">'+OBJ[t].n+'<small>'+S.inv[t]+' 個</small></span><button class="buy sub" data-act="place:'+t+'">置く</button></div>').join('')+'</div>';
+  sheet({keep,title:'お店',text:'所持コイン '+S.coins.toLocaleString()+'。置いた飾りや道具はドラッグで動かせます。島の外へ出すとしまえます。',body:b,primary:{label:'閉じる',on:()=>sheetRet()}})}
+function dex(ret){if(ret)sheetRet=ret;const n=dexN(),T=PL.length*2;
+  const body='<span class="bar"><i style="width:'+(n/T*100)+'%"></i></span><div class="dex">'+PL.map(p=>{const k=S.dex[p.i]>0;
+    return '<div class="dx" aria-label="'+(k?Kit.esc(p.n):'未発見')+'"><canvas data-p="'+p.i+'" data-k="'+(k?1:0)+'" data-s="'+(S.shy[p.i]?1:0)+'"></canvas><span>'+(k?Kit.esc(p.n):'？？？')+'</span><small>'+(k?'収穫 '+S.dex[p.i]:'未発見')+'</small>'+
+      (S.shy[p.i]?'<i><svg viewBox="0 0 24 24" fill="var(--yellow)"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5L2.5 9.3l6.6-.8z"/></svg></i>':'')+'</div>'}).join('')+'</div>'+
+    Kit.list([['植物',S.dex.filter(x=>x).length+' / '+PL.length+' 種'],['色違い',S.shy.filter(x=>x).length+' / '+PL.length+' 種'],['収穫した数',S.harv.toLocaleString()]]);
+  sheet({title:'図鑑',text:n+' / '+T+' を発見。実ったときに、まれに色違い（星の印）が咲きます。',body,primary:{label:'閉じる',on:()=>sheetRet()}})}
+function orderSheet(){if(!S.order)return;const o=S.order,p=PL[o.p];
+  sheet({title:'小鳥の注文',text:p.n+'を '+o.q+' つ届けてほしいそうです。収穫するとそのまま届きます。',body:'<div class="list"><div class="row"><canvas class="ic" data-p="'+p.i+'"></canvas><span class="k">'+Kit.esc(p.n)+'<small>'+(S.un[p.i]?'種は選択済みにできます':'お店で解放できます')+'</small></span><b>'+o.got+' / '+o.q+'</b></div></div>'+Kit.list([['お礼',o.rw+' コイン']]),
+    primary:{label:'引き受ける',on:()=>{if(S.un[p.i]){S.sel=p.i;drawSeedIcon();hud()}}},secondary:{label:'今回は断る',on:()=>{S.order=null;S.orderCd=60;save();hud()}}})}
+document.addEventListener('click',e=>{const b=e.target.closest('#kit-sheet [data-act]');if(!b||b.disabled)return;const[a,v]=b.dataset.act.split(':');let ok=false;
+  if(a==='sel'){S.sel=+v;Kit.tone(620,.06);drawSeedIcon();save();hud();seeds(null,1);return}
+  if(a==='place'){placing=v;mode='';Kit.hideSheet();hud();return}
+  if(a==='un'){ok=unlock(+v);if(ok){Kit.toast(PL[+v].n+'の種を解放');drawSeedIcon()}}
+  else if(a==='can'){ok=buyCan();if(ok)Kit.toast('じょうろが Lv'+S.can+' になった')}
+  else if(a==='fert')ok=buyFert();
+  else if(a==='obj'){ok=buyObj(v);if(ok){placing=v;mode='';save();hud();Kit.chord([660,880,1175],.1,'sine',.06,.06);Kit.hideSheet();return}}
+  else if(a==='exp'){ok=expand();if(ok){save();hud();Kit.hideSheet();Kit.chord([523,659,784,1047],.16,'sine',.07,.09);celebrate();return}}
+  if(ok){Kit.chord([660,880,1175],.1,'sine',.06,.06);save();hud();shop(null,1)}});
+function celebrate(){layout();const q=cpos(S.n-1,S.n-1);for(let k=0;k<4;k++)setTimeout(()=>burst(rnd(view.w*.2,view.w*.8),rnd(view.h*.3,view.h*.6),['green','yellow','pink','cyan'][k],14,150),k*150);
+  sheet({title:'島が広がった',text:'庭が '+S.n+'×'+S.n+' になりました。新しい芝に種をまこう。',body:Kit.list([['マスの数',S.n*S.n+' マス',1],['次の拡張',S.n<10?EXP[S.n-6].toLocaleString()+' コイン':'最大です']]),primary:{label:'庭へ',on:()=>{}}})}
+let away=0;
+function pause(){if(Kit.sheetOpen())return;save();
+  Kit.sheet({title:'ひと休み',text:'庭は時間とともに育ち続けます。アプリを閉じても最大 8 時間分育ちます。',body:Kit.list([['今回の収穫',sess.harv+' 個'],['今回のコイン','+'+sess.coins.toLocaleString()],['季節・日数',SEAS[season()]+'・'+dayN()+'日目']])+Kit.soundRow(),
+    primary:{label:'庭へ戻る',on:()=>{}},secondary:{label:'遊び方を見る',on:menu}})}
+const LG=[['<circle cx="18" cy="18" r="16" fill="var(--orange)"/><path d="M18 26v-8M18 19c-5 0-7-3-7-6 4 0 7 2 7 6zM18 21c4 0 6-2 6-5-3 0-6 2-6 5z" fill="#fff" stroke="#fff" stroke-width="1.6"/>','植える','空いた芝をタップ。種は下の「種」で選ぶ'],
+  ['<circle cx="18" cy="18" r="16" fill="var(--cyan)"/><path d="M18 9c-4 6-6 9-6 12a6 6 0 0 0 12 0c0-3-2-6-6-12z" fill="#fff"/>','水やり','育ち中の植物をタップ。水が切れると止まるだけで枯れない'],
+  ['<circle cx="18" cy="18" r="16" fill="var(--green)"/><circle cx="18" cy="18" r="4" fill="var(--yellow)"/><g fill="#fff"><circle cx="18" cy="10" r="4"/><circle cx="26" cy="18" r="4"/><circle cx="18" cy="26" r="4"/><circle cx="10" cy="18" r="4"/></g>','収穫','実ったらタップ。同じ植物を縦か横に 3 つ並べると 2 倍'],
+  ['<circle cx="18" cy="18" r="16" fill="var(--indigo)"/><path d="M11 22l7-11 7 11z" fill="#fff"/><path d="M18 22v6" stroke="#fff" stroke-width="2"/>','飾り','お店で買って置く。ドラッグで移動。巣・池・灯りは周りに効く'],
+  ['<circle cx="18" cy="18" r="16" fill="var(--orange)" opacity=".85"/><ellipse cx="17" cy="19" rx="7" ry="6" fill="#fff"/><path d="M23 18l5 2-5 2z" fill="var(--yellow)"/>','小鳥の注文','頼まれた植物を収穫して届けるとお礼のコイン']];
+function menu(){const n=dexN();
+  Kit.sheet({title:'Grove',text:'空に浮かぶ小さな島の庭。種をまき、水をやり、実りを摘んでコインに。新しい種や飾りを買い、島を広げていこう。昼と夜、四季がめぐり、雨の日は水やりお休み。',
+    body:'<p class="cap">遊び方</p><div class="list">'+LG.map(r=>'<div class="row"><svg class="ic" viewBox="0 0 36 36">'+r[0]+'</svg><span class="k">'+r[1]+'<small>'+r[2]+'</small></span></div>').join('')+'</div>'+
+      Kit.list([['図鑑',n+' / '+PL.length*2,0],['コイン',S.coins.toLocaleString()],['島の広さ',S.n+'×'+S.n]].concat(away>60?[['留守のあいだ',fmtT(Math.round(away/60)*60)+' 育った',1]]:[]))+Kit.soundRow(),
+    primary:{label:'庭へ',on:()=>{}},secondary:{label:'図鑑を見る',on:()=>dex(menu)}})}
+$('pause').addEventListener('click',()=>{if(!Kit.sheetOpen())pause()});Kit.onHide(()=>{save();pause()});
+$('bSeed').addEventListener('click',()=>{placing='';mode='';hud();seeds(()=>{})});
+$('bFert').addEventListener('click',()=>{placing='';if(S.fert<=0){mode='';Kit.toast('肥料はお店で買えます');shake()}else mode=mode==='fert'?'':'fert';Kit.tone(560,.05,'triangle',.05);hud()});
+$('bShop').addEventListener('click',()=>{placing='';mode='';hud();shop(()=>{})});
+$('bDex').addEventListener('click',()=>dex(()=>{}));
+
+/* ---------- ループ ---------- */
+let sim=false,lastFrame=performance.now(),nowFn=()=>Date.now();
+function catchUp(){const now=nowFn();let el=(now-S.last)/1000;S.last=now;if(!(el>0))return 0;el=Math.min(el,MAXOFF);advance(el);return el}
+function frame(t){const rdt=Math.min(.1,(t-lastFrame)/1000||0);lastFrame=t;tNow+=rdt;
+  if(!sim){catchUp();for(const[i,j,m]of events){if(!inIsland(i,j))continue;const q=cpos(i,j);bounce[i+','+j]={t:0};if(!Kit.sheetOpen()){burst(q.x,q.y-Lay.tw*.3,m?'yellow':'green',m?8:4,m?90:50);Kit.tone(m?880:620+Math.random()*120,.07,'sine',.035)}}events=[];
+    if(t-lastSave>4000){lastSave=t;save()}}
+  shownCoins+=(S.coins-shownCoins)*Math.min(1,rdt*8);if(Math.abs(S.coins-shownCoins)<.5)shownCoins=S.coins;
+  draw(rdt);if(Math.floor(t/250)!==Math.floor((t-rdt*1000)/250))hud();requestAnimationFrame(frame)}
+away=catchUp();events=[];
+if(Kit.best(ID)<dexN())Kit.best(ID,dexN());
+layout();hud();drawSeedIcon();Kit.onTheme(()=>{drawSeedIcon()});requestAnimationFrame(frame);
+menu();
+
+/* 自動テスト用の窓口 */
+window.__grove={PL,OBJ,EXP,CANC,DAY,WMAX,MAXOFF,tick,advance,plant,waterAt,harvest,fertilize,unlock,buyObj,placeObj,moveObj,expand,buyCan,buyFert,lineBonus,rate,stageOf,mature,dexN,load,save,catchUp,cell,cpos,layout,tapCell,hud,newOrder,
+  get S(){return S},set S(v){S=v},get mode(){return mode},get placing(){return placing},set sim(v){sim=v},set nowFn(f){nowFn=f},season,isNight,DEF,toggleZoom,get Lay(){return Lay}};
+}
+</script>
+</body>
+</html>

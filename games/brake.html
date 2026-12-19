@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Brake</title>
+<meta name="claude:search" content="Brake はスマートフォン向けの電車運転ゲーム。右側のマスコン（レバー）を上下に動かして加速とブレーキを切り替え、5 つの駅で停止位置の目印ぴったりに止める。止まった位置のずれ、到着時刻、制限速度の守り方で得点が決まり、合計点を記録する。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 運転台。ブレーキが効いていく手応え。
+IDEA: ブレーキは早めに弱く、最後は少し緩める。
+PICTURE: 横から見た線路と駅、右端に縦長のレバー。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（駅/得点/残り）→ 盤。
+*/
+
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">電車運転・ぴったり停車</div><h1>Brake</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sSta">1/5</b><span>駅</span></div>
+    <div class="stat"><b id="sScore">0</b><span>得点</span></div>
+    <div class="stat"><b id="sRem">-</b><span>停止位置まで</span></div>
+  </div>
+  <div class="board" id="board" aria-label="電車運転。右のレバーを上で加速、下でブレーキ。停止位置の目印に止める">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">制限 - km/h</div><div class="chip" id="chipR">定刻 -</div></div>
+    <div class="hint" id="hint">右のレバーを上下に動かす。上が加速、下がブレーキ</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='brake';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const NST=5,NOTCH=[3,2,1,0,-1,-2,-3,-4,-5,-6],NL=['P3','P2','P1','N','B1','B2','B3','B4','B5','EB'];
+const STN=['あおば','みなと','さくら台','中央','かわべ','ひばり野','東町','しらかば','港口','終点'];
+let state='menu',st=0,score=0,x=0,v=0,notch=0,secs=[],dest=0,limitList=[],tStart=0,tNow=0,target=0,over=0,stopT=0,lastRes=null,msg=null,last,sched=0,doors=0;
+const kmh=v=>v*3.6;
+function setupStation(){const len=Math.round(430+st*60+Math.random()*180);dest=x+len;
+  /* 制限速度の区間 */limitList=[];let p=x;const base=[85,90,95,100,105][st];limitList.push({at:x,lim:base});
+  const n=1+Math.floor(Math.random()*2);for(let i=0;i<n;i++){const a=x+len*(.25+i*.3+Math.random()*.1);limitList.push({at:a,lim:[45,55,60,65][Math.floor(Math.random()*4)]});limitList.push({at:a+120+Math.random()*80,lim:base})}
+  limitList.sort((a,b)=>a.at-b.at);
+  /* 定刻：ほどよい運転でちょうど間に合う時間 */let tt=0,vv=v;for(let s=x;s<dest;s+=1){const L=Math.min(limAt(s),limAt(s+150))/3.6*.86;const rem=dest-s;const vb=Math.sqrt(2*.55*rem);const tgt=Math.min(L,vb);vv=Math.max(2,Math.min(tgt,vv+ (tgt>vv?.7:-.9)*(1/Math.max(vv,1))));tt+=1/vv}
+  sched=tt+10;target=tNow+sched;over=0;stopT=0;doors=0;hud()}
+function limAt(s){let l=limitList.length?limitList[0].lim:90;for(const o of limitList)if(o.at<=s)l=o.lim;return l}
+function nextLimit(){for(const o of limitList)if(o.at>x)return o;return null}
+function start(){Kit.hideSheet();st=0;score=0;x=0;v=0;notch=-6;tNow=0;state='play';lastRes=null;msg={t:STN[1]+'まで',until:performance.now()+1400};setupStation()}
+function step(dt){tNow+=dt;const n=NOTCH[notch];
+  let a=0;if(n>0)a=n*.36*Math.max(.15,1-v/34);else if(n<0)a=n===-6?-1.5:n*.19;a-=.025+v*v*.00025;
+  if(v<=0&&a<0){v=0}else{v=Math.max(0,v+a*dt)}x+=v*dt;
+  const lim=limAt(x);if(kmh(v)>lim+2){over+=dt;if(Math.random()<dt*2)Kit.tone(1760,.05,'square',.02)}
+  const rem=dest-x;
+  if(rem<-5){/* オーバーラン */finishStation(true);return}
+  if(v===0&&rem<12){stopT+=dt;if(stopT>.8)finishStation(false)}else stopT=0;
+  if(v>0&&n>0&&Math.random()<dt*v*.1)Kit.tone(110+v*6,.04,'sine',.015);
+  hud()}
+function finishStation(overrun){const rem=dest-x;const err=Math.abs(rem);const late=tNow-target;
+  let ps=0,pt=0,po=Math.round(over*30);let grade;
+  if(overrun){ps=0;pt=0;grade='オーバーラン'}else{ps=Math.round(Math.max(0,600-err*120)+(err<.3?200:0));pt=Math.round(Math.max(0,300-Math.max(0,Math.abs(late)-2)*15));grade=err<.3?'ぴったり':err<1?'とても上手':err<3?'上手':'もう少し'}
+  const got=Math.max(0,ps+pt-po);score+=got;lastRes={grade,err:overrun?null:rem,late,ps,pt,po,got};doors=1;
+  Kit.chord(overrun?[220,180]:err<.3?[784,988,1175,1568]:[659,784],.12,'triangle',.06);if(!overrun&&err<.3)Kit.buzz(30);
+  state='station';hud();
+  setTimeout(()=>{if(state!=='station')return;const lastSt=st>=NST-1;
+    const body=Kit.list([['停止位置',overrun?'オーバーラン':(rem>=0?'手前 ':'行き過ぎ ')+err.toFixed(2)+' m',err<.3&&!overrun],['停止の得点',ps+' 点'],['時刻',(Math.abs(late)<2?'定刻':late>0?Math.round(late)+' 秒遅れ':Math.round(-late)+' 秒早着')+'・'+pt+' 点'],['制限速度超過',po?'−'+po+' 点':'なし'],['合計',score+' 点',true]]);
+    if(!lastSt)Kit.sheet({title:STN[st+1]+'駅・'+grade,text:'この駅の得点は '+got+' 点です。',body,primary:{label:'発車する',on:()=>{st++;if(overrun)x=dest;state='play';notch=3;doors=0;setupStation();msg={t:STN[st+1]+'まで',until:performance.now()+1400}}},secondary:{label:'最初から',on:start}});
+    else{state='over';const nb=Kit.best(ID,score);Kit.sheet({title:nb?'ベスト更新':'運転終了',text:'終点に着きました。5 駅の合計です。',body:Kit.list([['合計',score+' 点',nb],['最後の停止',overrun?'オーバーラン':err.toFixed(2)+' m'],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}},900)}
+/* ---- 入力：レバー ---- */
+const board=$('board');let drag=null;
+function leverRect(){const w=view.w,h=view.h;return{x:w-62,y:58,w:50,h:h-120}}
+function notchFromY(y){const r=leverRect();return Math.max(0,Math.min(NOTCH.length-1,Math.round((y-r.y)/r.h*(NOTCH.length-1))))}
+function setNotch(i){if(i===notch)return;notch=i;Kit.tone(i<3?520:i===3?440:300+i*8,.03,'square',.03);Kit.buzz(8);hud()}
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;const b=board.getBoundingClientRect();const px=e.clientX-b.left,py=e.clientY-b.top;const r=leverRect();
+  e.preventDefault();if(px>r.x-30){drag=e.pointerId;board.setPointerCapture&&board.setPointerCapture(e.pointerId);setNotch(notchFromY(py))}
+  else setNotch(Math.max(0,Math.min(NOTCH.length-1,notch+(py<view.h/2?-1:1))))});
+board.addEventListener('pointermove',e=>{if(drag!==e.pointerId||state!=='play')return;const b=board.getBoundingClientRect();setNotch(notchFromY(e.clientY-b.top))});
+const up=e=>{if(drag===e.pointerId)drag=null};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='ArrowUp'){setNotch(Math.max(0,notch-1));e.preventDefault()}else if(e.key==='ArrowDown'){setNotch(Math.min(NOTCH.length-1,notch+1));e.preventDefault()}else if(e.key==='p'||e.key==='Escape')pause()});
+/* ---- 描画 ---- */
+function draw(){const w=view.w,h=view.h,dk=isDark();ctx.clearRect(0,0,w,h);
+  const sky=ctx.createLinearGradient(0,0,0,h*.6);sky.addColorStop(0,dk?'#0b1830':'#8fc8ff');sky.addColorStop(1,dk?'#1d2c44':'#dff0ff');ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+  const rem=dest-x;const pxm=rem<0?9:Math.max(2.2,Math.min(10,300/Math.max(rem,1)*.6+1.6));const tx=(w-70)*.42,gy=h*.5;
+  const X=s=>tx+(s-x)*pxm;
+  /* 遠景 */ctx.fillStyle=dk?'#22304a':'#b6d7c0';for(let i=-1;i<8;i++){const p=((i*140-x*.6)%1120+1120)%1120-140;ctx.beginPath();ctx.moveTo(p,gy-10);ctx.lineTo(p+70,gy-60-((i*37)%40));ctx.lineTo(p+140,gy-10);ctx.fill()}
+  ctx.fillStyle=dk?'#2a3a2a':'#86b86a';ctx.fillRect(0,gy-10,w,h-gy+10);
+  /* ホーム */const pf0=dest-70,pf1=dest+12;if(X(pf0)<w&&X(pf1)>0){ctx.fillStyle=dk?'#5b5e66':'#c7c7cc';ctx.fillRect(X(pf0),gy-28,(pf1-pf0)*pxm,18);ctx.fillStyle='#ffcc00';ctx.fillRect(X(pf0),gy-28,(pf1-pf0)*pxm,3);
+    ctx.fillStyle=dk?'#3a3a3c':'#8e8e93';for(let s=pf0;s<pf1;s+=20)ctx.fillRect(X(s),gy-70,3,42);ctx.fillRect(X(pf0),gy-72,(pf1-pf0)*pxm,5);
+    /* 駅名板 */const sx=X(dest-35);ctx.fillStyle='#fff';ctx.fillRect(sx-36,gy-66,72,20);ctx.strokeStyle='#0a84ff';ctx.lineWidth=2;ctx.strokeRect(sx-36,gy-66,72,20);ctx.fillStyle='#1c1c1e';ctx.font=FONT(700,11);ctx.textAlign='center';ctx.fillText(STN[st+1],sx,gy-52)}
+  /* 停止位置目標 */const sm=X(dest);ctx.fillStyle='#ff3b30';ctx.fillRect(sm-1.5,gy-46,3,36);ctx.beginPath();ctx.moveTo(sm-12,gy-58);ctx.lineTo(sm+12,gy-58);ctx.lineTo(sm,gy-44);ctx.fill();ctx.fillStyle='#fff';ctx.font=FONT(800,9);ctx.textAlign='center';ctx.fillText('停',sm,gy-50);
+  /* 制限標識 */for(const o of limitList){const sx=X(o.at);if(sx<-20||sx>w+20)continue;ctx.fillStyle=dk?'#8e8e93':'#636366';ctx.fillRect(sx-1,gy-48,2,38);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(sx,gy-56,11,0,7);ctx.fill();ctx.strokeStyle='#ff3b30';ctx.lineWidth=2.5;ctx.stroke();ctx.fillStyle='#1c1c1e';ctx.font=FONT(800,10);ctx.fillText(o.lim,sx,gy-52)}
+  /* 線路 */ctx.fillStyle=dk?'#3a2f28':'#8a6e5a';ctx.fillRect(0,gy-8,w,10);const sp=Math.max(6,2.2*pxm);ctx.fillStyle=dk?'#4a3b30':'#6e5444';for(let p=((-x*pxm)%sp+sp)%sp;p<w;p+=sp)ctx.fillRect(p,gy-8,Math.max(2,sp*.35),10);ctx.fillStyle='#aeaeb2';ctx.fillRect(0,gy-10,w,3);
+  /* 電車（固定位置、先頭が tx） */const len=20*pxm;ctx.fillStyle=dk?'#d1d1d6':'#f2f2f7';const by=gy-40;ctx.beginPath();ctx.roundRect?ctx.roundRect(tx-len*3,by,len*3,30,6):ctx.rect(tx-len*3,by,len*3,30);ctx.fill();
+  ctx.fillStyle='#0a84ff';ctx.fillRect(tx-len*3,by+18,len*3,4);ctx.fillStyle=dk?'#1c1c1e':'#5ac8fa';for(let c=0;c<3;c++)for(let wdw=0;wdw<4;wdw++){const wx=tx-len*(3-c)+len*.12+wdw*len*.22;if(wx<-40)continue;ctx.fillRect(wx,by+5,len*.14,9)}
+  ctx.fillStyle=dk?'#1c1c1e':'#2c2c2e';ctx.fillRect(tx-6,by+4,5,12);ctx.fillStyle='#ffd60a';ctx.fillRect(tx-3,by+22,3,3);
+  if(doors){ctx.fillStyle='#34c759';for(let c=0;c<3;c++)ctx.fillRect(tx-len*(3-c)+len*.45,by+3,len*.1,24)}
+  /* 計器 */const pad=12;ctx.fillStyle=dk?'rgba(28,28,30,.85)':'rgba(255,255,255,.88)';ctx.beginPath();ctx.roundRect?ctx.roundRect(pad,pad,w-90,40,12):ctx.rect(pad,pad,w-90,40);ctx.fill();
+  const lim=limAt(x);const ov=kmh(v)>lim+2;ctx.textAlign='left';ctx.fillStyle=ov?'#ff3b30':(dk?'#fff':'#1c1c1e');ctx.font=FONT(800,24);ctx.fillText(Math.round(kmh(v)),pad+10,pad+29);ctx.font=FONT(600,11);ctx.fillStyle=dk?'#98989d':'#6e6e73';ctx.fillText('km/h',pad+52,pad+29);
+  const nl=nextLimit();ctx.fillText('制限 '+lim+(nl&&nl.at-x<400?' → '+nl.lim+'（'+Math.round(nl.at-x)+' m 先）':''),pad+88,pad+18);
+  ctx.fillText('あと '+(rem>=0?(rem>100?Math.round(rem):rem.toFixed(1)):'−'+(-rem).toFixed(1))+' m',pad+88,pad+33);
+  /* レバー */const r=leverRect();ctx.fillStyle=dk?'rgba(28,28,30,.85)':'rgba(255,255,255,.88)';ctx.beginPath();ctx.roundRect?ctx.roundRect(r.x-6,r.y-14,r.w+12,r.h+28,14):ctx.rect(r.x-6,r.y-14,r.w+12,r.h+28);ctx.fill();
+  for(let i=0;i<NOTCH.length;i++){const y=r.y+i/(NOTCH.length-1)*r.h;const on=i===notch;ctx.fillStyle=on?(NOTCH[i]>0?'#34c759':NOTCH[i]<0?(NOTCH[i]===-6?'#ff3b30':'#ff9f0a'):'#8e8e93'):(dk?'#636366':'#aeaeb2');ctx.font=FONT(on?800:600,on?13:10);ctx.textAlign='center';ctx.fillText(NL[i],r.x+r.w/2,y+4)}
+  const hy=r.y+notch/(NOTCH.length-1)*r.h;ctx.strokeStyle=NOTCH[notch]>0?'#34c759':NOTCH[notch]<0?'#ff9f0a':'#8e8e93';ctx.lineWidth=2.5;ctx.beginPath();ctx.roundRect?ctx.roundRect(r.x-2,hy-11,r.w+4,22,8):ctx.rect(r.x-2,hy-11,r.w+4,22);ctx.stroke();
+  /* 停止位置メーター */{const py=gy+34,pw=w-90,ph=h-py-14;if(ph>70){ctx.fillStyle=dk?'rgba(28,28,30,.85)':'rgba(255,255,255,.88)';ctx.beginPath();ctx.roundRect?ctx.roundRect(pad,py,pw,ph,14):ctx.rect(pad,py,pw,ph);ctx.fill();
+    ctx.textAlign='left';ctx.fillStyle=dk?'#98989d':'#6e6e73';ctx.font=FONT(600,12);ctx.fillText('停止位置まで',pad+14,py+22);
+    ctx.fillStyle=rem<-.3?'#ff3b30':Math.abs(rem)<.3?'#34c759':(dk?'#fff':'#1c1c1e');ctx.font=FONT(800,34);ctx.fillText((rem>=0?(rem>100?Math.round(rem):rem.toFixed(1)):'−'+(-rem).toFixed(1))+' m',pad+14,py+60);
+    const n=NOTCH[notch];const dec=n<0?(n===-6?1.5:-n*.19)+.025:0;const pred=dec>0?v*v/(2*dec):null;
+    const span=rem>300?Math.min(1200,rem*1.15):300>rem*1.3?Math.max(20,rem*1.6,pred?pred*1.2:0):rem*1.3;const bx=pad+14,bw=pw-28,byy=py+ph-34;
+    ctx.fillStyle=dk?'#3a3a3c':'#e5e5ea';ctx.fillRect(bx,byy,bw,10);const tgx=bx+Math.min(1,Math.max(0,rem/span))*bw;
+    ctx.fillStyle='#ff3b30';ctx.fillRect(tgx-1.5,byy-8,3,26);ctx.font=FONT(700,10);ctx.textAlign='center';ctx.fillText('停止位置',tgx,byy+30);
+    if(pred!==null&&v>0){const px=bx+Math.min(1,pred/span)*bw;ctx.fillStyle=pred>rem+.3?'#ff9f0a':'#0a84ff';ctx.beginPath();ctx.moveTo(px,byy-2);ctx.lineTo(px-6,byy-12);ctx.lineTo(px+6,byy-12);ctx.fill();ctx.fillText('このまま止まる位置',Math.min(bx+bw-40,Math.max(bx+40,px)),byy-16)}
+    ctx.fillStyle=dk?'#0a84ff':'#0a84ff';ctx.fillRect(bx-3,byy-6,4,22)}}
+  if(msg&&performance.now()<msg.until){ctx.fillStyle=dk?'#fff':'#1c1c1e';ctx.font=FONT(800,22);ctx.textAlign='center';ctx.fillText(msg.t,(w-70)/2,h*.3)}
+  if(state==='station'&&lastRes){ctx.fillStyle=lastRes.grade==='ぴったり'?'#34c759':lastRes.grade==='オーバーラン'?'#ff3b30':(dk?'#fff':'#1c1c1e');ctx.font=FONT(800,30);ctx.textAlign='center';ctx.fillText(lastRes.grade,(w-70)/2,h*.3)}}
+function hud(){setT('sSta',Math.min(NST,st+1)+'/'+NST);setT('sScore',score);const rem=dest-x;setT('sRem',state==='menu'?'-':(rem>=0?(rem>100?Math.round(rem):rem.toFixed(1)):'−'+(-rem).toFixed(1))+' m');
+  setT('chipL','制限 '+(state==='menu'?'-':limAt(x))+' km/h');const left=target-tNow;setT('chipR','定刻まで '+(state==='menu'?'-':(left>=0?Math.ceil(left)+' 秒':Math.ceil(-left)+' 秒遅れ')));
+  $('hint').style.opacity=state==='play'&&st===0&&x<120?1:0}
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state==='play')step(dt);draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Brake',text:'電車を運転して、5 つの駅で停止位置の目印にぴったり止めます。',
+  body:Kit.list([['レバーを上へ','加速（P1〜P3）'],['レバーを下へ','ブレーキ（B1〜B5、EB）'],['目印から 0.3 m 以内','ぴったり ボーナス'],['5 m 行き過ぎ','オーバーラン'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'出発する',on:start}})}
+let resume=null;function pause(){if(state!=='play')return;state='paused';Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+dest=700;limitList=[{at:0,lim:85}];last=performance.now();requestAnimationFrame(frame);menu();
+window.__brake={start,end(){if(state==='play'){st=NST-1;x=dest;v=0;finishStation(false)}},
+  auto(i){if(Kit.sheetOpen()){if(state==='station'&&i%40===0)document.getElementById('kit-sh-go').click();return}if(state!=='play')return;
+    const rem=dest-x;const need=v*v/(2*Math.max(.1,rem-.05));const lim=Math.min(limAt(x),nextLimit()&&nextLimit().at-x<(v*v-(nextLimit().lim/3.6)**2)/(2*.5)+20?nextLimit().lim:999)/3.6;
+    let n;if(need>.55)n=need>.95?-5:need>.75?-4:-3;else if(rem<.3)n=-2;else if(need>.3)n=need>.42?-3:-2;else if(v>lim*.97)n=-2;else if(v<lim*.9)n=3;else n=0;
+    setNotch(NOTCH.indexOf(n))},
+  get s(){return{state,st,score,rem:+(dest-x).toFixed(2),v:+kmh(v).toFixed(1),notch:NL[notch],last:lastRes}}};
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Disc</title>
+<meta name="claude:search" content="Disc はスマートフォン向けのディスクゴルフ。林の中の 9 ホールを、なるべく少ない投数で回る。画面を後ろへ引いて離すと投げ、引いた長さで飛距離が決まる。左カーブ・まっすぐ・右カーブを選ぶと、木を回り込むように曲げられる。風と池もある。ホールごとの投数で点が決まり、合計点を競う。みんなで遊ぶ（スコア勝負）にも対応。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 林を抜ける風と、チェーンが鳴る音。
+IDEA: 真っすぐ投げられない場所でも、曲げれば届く。木の間を読むゴルフ。
+PICTURE: 上から見た芝生の林。ティー、木、池、ゴールのバスケット。投げる前に曲がる軌道が点線で見える。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。ディスクは橙、バスケットは灰と黄。
+LAYOUT: 戻る → 大見出し → 成績行（ホール/打数/点）→ コース → 曲がり方の切り替え。
+*/
+.controls .seg3{display:flex;gap:8px;width:100%}
+.controls .seg3 .ctl{flex:1;font-size:15px;font-weight:600}
+.controls .seg3 .ctl[aria-pressed=true]{background:var(--blue);color:#fff}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ディスクゴルフ</div><h1>Disc</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sHole">1/9</b><span>ホール</span></div>
+    <div class="stat"><b id="sThrow">0</b><span>打数</span></div>
+    <div class="stat"><b id="sScore">0</b><span>点</span></div>
+  </div>
+  <div class="board" id="board" aria-label="ディスクゴルフのコース。後ろへ引いて離すと投げる">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">風 0 m/s</div><div class="chip" id="chipR">あと 0 m</div></div>
+    <div class="hint" id="hint">画面を後ろへ引いて離すと投げる。引くほど遠くへ飛ぶ</div>
+  </div>
+  <div class="controls"><div class="seg3" role="group" aria-label="曲がり方">
+    <button class="ctl" data-c="-1" aria-pressed="false">左カーブ</button>
+    <button class="ctl" data-c="0" aria-pressed="true">まっすぐ</button>
+    <button class="ctl" data-c="1" aria-pressed="false">右カーブ</button>
+  </div></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='disc',HOLES=9,MAXT=8;
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+let state='menu',hole=0,throws=0,score=0,card=[],H,disc,fly,aim=null,curve=0,last,msg=null;
+/* ---- コース ---- */
+function makeHole(n){const R=Kit.rng('disc'+n);const len=n===8?118:42+Math.floor(R()*46)+n*2;const par=len<62?3:len<100?4:5;
+  const W=40,tee={x:20,y:len+4},bk={x:8+R()*24,y:6};
+  const trees=[],ponds=[];
+  if(n>=2&&R()<.55){const y=len*.35+R()*len*.3;ponds.push({x:R()<.5?6+R()*10:24+R()*10,y,rx:7+R()*6,ry:4+R()*3})}
+  const nt=5+Math.floor(R()*4)+Math.min(6,n);
+  let guard=0;while(trees.length<nt&&guard++<400){const t={x:2+R()*36,y:10+R()*(len-14),r:1.3+R()*1.7};
+    if(Math.hypot(t.x-bk.x,t.y-bk.y)<6||Math.hypot(t.x-tee.x,t.y-tee.y)<7)continue;
+    if(trees.some(o=>Math.hypot(o.x-t.x,o.y-t.y)<o.r+t.r+2.5))continue;
+    if(ponds.some(p=>((t.x-p.x)/(p.rx+2))**2+((t.y-p.y)/(p.ry+2))**2<1))continue;trees.push(t)}
+  /* 真正面をふさぐ木を 1 本（中盤以降） */
+  if(n>=1){const k=.45+R()*.2;const t={x:tee.x+(bk.x-tee.x)*k+(R()-.5)*3,y:tee.y+(bk.y-tee.y)*k,r:2.2+R()*.8};if(!ponds.some(p=>((t.x-p.x)/(p.rx+2))**2+((t.y-p.y)/(p.ry+2))**2<1))trees.push(t)}
+  const wa=R()*Math.PI*2,ws=n<1?0:R()*(1+n*.2);
+  return{n,len,par,W,H:len+10,tee,bk,trees,ponds,wind:{x:Math.cos(wa)*ws,y:Math.sin(wa)*ws,s:ws}}}
+/* ---- 飛行 ---- */
+const MAXD=86,MAXP=.42; /* 画面高さに対する引きの最大割合 */
+function plan(dist,ang,cv,wind){const T=1+dist/34,v=dist/T;return{T,t:0,vx:Math.cos(ang)*v,vy:Math.sin(ang)*v,cv,wind,hMax:.8+dist*.035,dist}}
+function flyStep(f,p,dt,useWind){f.t+=dt;const k=f.t/f.T;const sp=Math.hypot(f.vx,f.vy);
+  if(f.cv){const a=f.cv*(2.4+f.dist*.12)*k*k/(f.T*.5);const nx=-f.vy/sp,ny=f.vx/sp;f.vx+=nx*a*dt;f.vy+=ny*a*dt}
+  if(useWind){f.vx+=f.wind.x*.4*dt;f.vy+=f.wind.y*.4*dt}
+  const s2=Math.hypot(f.vx,f.vy);if(s2>0){f.vx*=sp/s2;f.vy*=sp/s2}
+  p.x+=f.vx*dt;p.y+=f.vy*dt;p.z=4*f.hMax*k*(1-k);return k>=1}
+function preview(wd){if(!aim)return[];const f=plan(aim.d,aim.a,curve,H.wind);const p={x:disc.x,y:disc.y,z:0},pts=[];let i=0;
+  while(i++<400){const done=flyStep(f,p,1/30,!!wd);if(i%2===0)pts.push({x:p.x,y:p.y});if(done)break;if(H.trees.some(t=>Math.hypot(p.x-t.x,p.y-t.y)<t.r+.25))break}return pts}
+/* ---- 進行 ---- */
+function start(){Kit.hideSheet();hole=0;score=0;card=[];state='play';loadHole();hud()}
+function loadHole(){H=makeHole(hole);camT=null;throws=0;disc={x:H.tee.x,y:H.tee.y,z:0,px:H.tee.x,py:H.tee.y,trail:[]};fly=null;aim=null;
+  setCurve(0);Kit.toast('ホール '+(hole+1)+'　パー '+H.par+'　'+H.len+' m')}
+function throwDisc(){if(!aim||aim.d<.4||state!=='play'||fly)return;throws++;disc.px=disc.x;disc.py=disc.y;disc.trail=[];
+  fly=plan(aim.d,aim.a,curve,H.wind);fly.slide=0;aim=null;Kit.tone(300+Math.random()*60,.08,'triangle',.06);Kit.buzz(8);hud()}
+function land(){fly=null;disc.z=0;
+  if(H.ponds.some(p=>((disc.x-p.x)/p.rx)**2+((disc.y-p.y)/p.ry)**2<1)){throws++;Kit.toast('池に落ちました（+1 打）');Kit.tone(160,.25,'sine',.07);disc.x=disc.px;disc.y=disc.py;return check()}
+  if(disc.x<0||disc.x>H.W||disc.y<0||disc.y>H.H){throws++;Kit.toast('コースの外です（+1 打）');Kit.tone(160,.2,'sine',.07);disc.x=disc.px;disc.y=disc.py;return check()}
+  if(Math.hypot(disc.x-H.bk.x,disc.y-H.bk.y)<1.1)return holeOut();check()}
+function check(){if(throws>=MAXT){Kit.toast(MAXT+' 打を超えたので次のホールへ');setTimeout(()=>finishHole(),900);state='wait'}hud()}
+function holeOut(){disc.x=H.bk.x;disc.y=H.bk.y;Kit.chord([1568,1760,2093,1760,2349],.05,'triangle',.05,.04);Kit.buzz([10,30,10]);
+  const d=throws-H.par;const nm=throws===1?'ホールインワン':d<=-3?'アルバトロス':d===-2?'イーグル':d===-1?'バーディー':d===0?'パー':d===1?'ボギー':'+'+d;
+  msg={t:nm,until:performance.now()+1400};state='wait';setTimeout(finishHole,1300)}
+function pts(th,par){return th>=MAXT&&th>par+3?0:Math.max(0,(4+par-th))*100+(th===1?300:0)}
+function finishHole(){const won=Math.hypot(disc.x-H.bk.x,disc.y-H.bk.y)<1.2;const th=won?throws:MAXT+1;const p=won?pts(th,H.par):0;
+  card.push({par:H.par,th,p});score+=p;hud();hole++;if(hole>=HOLES)return over();state='play';loadHole();hud()}
+function over(){state='over';hud();if(window.Net&&Net.on&&Net.info&&Net.info.me>=0){Net.score(score,true);Net.waitRank();return}
+  const nb=Kit.best(ID,score);const tot=card.reduce((a,c)=>a+c.th,0),par=card.reduce((a,c)=>a+c.par,0);
+  Kit.chord([523,659,784,1047],.14,'triangle',.07);
+  Kit.sheet({title:nb?'ベスト更新':'9 ホール終了',text:'合計 '+tot+' 打（パー '+par+'、'+(tot-par>0?'+':'')+(tot-par)+'）でした。',
+    body:Kit.list(card.map((c,i)=>['ホール '+(i+1)+'（パー '+c.par+'）',(c.th>MAXT?'—':c.th+' 打')+'　'+c.p+' 点']).concat([['合計',score+' 点',nb],['ベスト',Kit.best(ID)+' 点']])),
+    primary:{label:'もう一度',on:start}})}
+/* ---- 入力 ---- */
+const board=$('board');let drag=null;
+function setCurve(c){curve=c;document.querySelectorAll('.seg3 .ctl').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.c===c)))}
+document.querySelectorAll('.seg3 .ctl').forEach(b=>b.addEventListener('click',()=>{setCurve(+b.dataset.c);Kit.tone(560,.04,'triangle',.05)}));
+board.addEventListener('pointerdown',e=>{if(state!=='play'||fly)return;e.preventDefault();drag={x:e.clientX,y:e.clientY};aim=null;try{board.setPointerCapture(e.pointerId)}catch(_){}});
+board.addEventListener('pointermove',e=>{if(!drag)return;const dx=drag.x-e.clientX,dy=drag.y-e.clientY;const L=Math.hypot(dx,dy);const mx=view.h*MAXP;
+  if(L<8){aim=null;return}const r=Math.min(1,L/mx);aim={a:Math.atan2(dy,dx),d:Math.max(1,Math.pow(r,1.5)*MAXD),r}});
+const up=()=>{if(!drag)return;drag=null;throwDisc()};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',()=>{drag=null;aim=null});
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==='Escape')pause();if(e.key==='1')setCurve(-1);if(e.key==='2')setCurve(0);if(e.key==='3')setCurve(1)});
+/* ---- 描画 ---- */
+let sc=1,ox=0,oy=0,camT=null;
+function W2S(x,y){return[ox+x*sc,oy+y*sc]}
+function draw(){const w=view.w,h=view.h;ctx.clearRect(0,0,w,h);const dk=/\d+/.exec(C.card||'');const dark=dk&&+dk[0]<100;
+  ctx.fillStyle=dark?'#1d2a1a':'#7cbf5e';ctx.fillRect(0,0,w,h);if(!H)return;
+  sc=w/H.W;ox=0;const visH=h/sc;let tgt=Math.max(0,Math.min(H.H-visH,disc.y-visH*.72));if(visH>=H.H)tgt=(H.H-visH)/2;if(camT===null||Math.abs(camT-tgt)>200)camT=tgt;camT+=(tgt-camT)*.08;oy=-camT*sc;
+  ctx.fillStyle=dark?'#24361f':'#8fd16c';ctx.fillRect(ox,oy,H.W*sc,H.H*sc);
+  /* フェアウェイ */
+  ctx.strokeStyle=dark?'rgba(140,200,110,.10)':'rgba(255,255,255,.18)';ctx.lineWidth=12*sc;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(...W2S(H.tee.x,H.tee.y));ctx.quadraticCurveTo(...W2S((H.tee.x+H.bk.x)/2+6,H.H/2),...W2S(H.bk.x,H.bk.y));ctx.stroke();
+  for(const p of H.ponds){const[x,y]=W2S(p.x,p.y);ctx.fillStyle=dark?'#0c3558':'#4aa8e8';ctx.beginPath();ctx.ellipse(x,y,p.rx*sc,p.ry*sc,0,0,7);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=2;ctx.stroke()}
+  /* ティー */
+  {const[x,y]=W2S(H.tee.x,H.tee.y);ctx.fillStyle=dark?'#55504a':'#c9c2b6';ctx.beginPath();ctx.roundRect(x-1.6*sc,y-2.4*sc,3.2*sc,4.8*sc,.6*sc);ctx.fill()}
+  /* 木の影→木 */
+  for(const t of H.trees){const[x,y]=W2S(t.x,t.y);ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.arc(x+.6*sc,y+.8*sc,t.r*sc,0,7);ctx.fill()}
+  for(const t of H.trees){const[x,y]=W2S(t.x,t.y);ctx.fillStyle=dark?'#1f5d2c':'#2f8a3e';ctx.beginPath();ctx.arc(x,y,t.r*sc,0,7);ctx.fill();ctx.fillStyle=dark?'#2c7a3b':'#46a854';ctx.beginPath();ctx.arc(x-t.r*.25*sc,y-t.r*.3*sc,t.r*.6*sc,0,7);ctx.fill()}
+  /* バスケット */
+  {const[x,y]=W2S(H.bk.x,H.bk.y);ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.arc(x+.4*sc,y+.6*sc,1.1*sc,0,7);ctx.fill();ctx.fillStyle=C.grey;ctx.beginPath();ctx.arc(x,y,1.1*sc,0,7);ctx.fill();
+    ctx.strokeStyle=C.yellow;ctx.lineWidth=Math.max(2,.3*sc);ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,.35*sc,0,7);ctx.fill()}
+  /* 予測線 */
+  if(aim&&!fly){const pts=preview();ctx.setLineDash([4,5]);ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(...W2S(disc.x,disc.y));for(const p of pts)ctx.lineTo(...W2S(p.x,p.y));ctx.stroke();ctx.setLineDash([]);
+    const e=pts[pts.length-1];if(e){const[x,y]=W2S(e.x,e.y);ctx.strokeStyle='#fff';ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.stroke();ctx.fillStyle='#fff';ctx.font='600 13px -apple-system,system-ui,sans-serif';ctx.textAlign='center';ctx.fillText(Math.round(aim.d)+' m',x,y-10)}}
+  /* 軌跡 */
+  ctx.fillStyle='rgba(255,255,255,.55)';for(const p of disc.trail){const[x,y]=W2S(p.x,p.y);ctx.beginPath();ctx.arc(x,y,1.5,0,7);ctx.fill()}
+  /* ディスク */
+  {const[x,y]=W2S(disc.x,disc.y);const z=disc.z||0;const r=Math.max(5,.55*sc)*(1+z*.06);
+    ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(x+z*sc*.25,y+z*sc*.35,r,r*.8,0,0,7);ctx.fill();
+    ctx.fillStyle=C.orange;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y,r*.6,0,7);ctx.stroke()}
+  {const[x,y]=W2S(H.bk.x,H.bk.y);if(y<8){ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.roundRect(x-34,6,68,24,12);ctx.fill();ctx.fillStyle='#fff';ctx.font='600 12px -apple-system,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('▲ '+Math.round(Math.hypot(disc.x-H.bk.x,disc.y-H.bk.y))+' m',x,18)}}
+  /* 風 */
+  if(H.wind.s>.1){const x=w-34,y=48,a=Math.atan2(H.wind.y,H.wind.x);ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.strokeStyle='#fff';ctx.fillStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-12,0);ctx.lineTo(8,0);ctx.stroke();ctx.beginPath();ctx.moveTo(14,0);ctx.lineTo(5,-6);ctx.lineTo(5,6);ctx.fill();ctx.restore()}
+  if(msg&&performance.now()<msg.until){ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(0,h*.4,w,64);ctx.fillStyle='#fff';ctx.font='800 30px -apple-system,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(msg.t,w/2,h*.4+32)}}
+/* ---- 更新 ---- */
+function step(dt){if(!fly)return;const done=flyStep(fly,disc,dt,true);if(Math.random()<.6)disc.trail.push({x:disc.x,y:disc.y});
+  for(const t of H.trees){const d=Math.hypot(disc.x-t.x,disc.y-t.y);if(d<t.r+.3){const nx=(disc.x-t.x)/d,ny=(disc.y-t.y)/d;disc.x=t.x+nx*(t.r+.3);disc.y=t.y+ny*(t.r+.3);
+    Kit.tone(140,.08,'square',.05);Kit.buzz(10);const s=Math.hypot(fly.vx,fly.vy)*.15;fly=null;slide={vx:nx*s,vy:ny*s};return}}
+  if(Math.hypot(disc.x-H.bk.x,disc.y-H.bk.y)<1.1&&(disc.z<1.6||fly.t/fly.T>.75)){fly=null;return holeOut()}
+  if(done){const s=.18;slide={vx:fly.vx*s,vy:fly.vy*s};fly=null}}
+let slide=null;
+function slideStep(dt){if(!slide)return;disc.x+=slide.vx*dt;disc.y+=slide.vy*dt;slide.vx*=1-dt*3;slide.vy*=1-dt*3;
+  for(const t of H.trees){const d=Math.hypot(disc.x-t.x,disc.y-t.y);if(d<t.r+.3){disc.x=t.x+(disc.x-t.x)/d*(t.r+.3);disc.y=t.y+(disc.y-t.y)/d*(t.r+.3);slide.vx*=-.3;slide.vy*=-.3}}
+  if(Math.hypot(disc.x-H.bk.x,disc.y-H.bk.y)<1.1){slide=null;return holeOut()}
+  if(Math.hypot(slide.vx,slide.vy)<.3){slide=null;land()}}
+const L$={};const setT=(id,v)=>{if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+function hud(){setT('sHole',Math.min(HOLES,hole+1)+'/'+HOLES);setT('sThrow',String(throws));setT('sScore',String(score));
+  if(H){setT('chipL',H.wind.s<.1?'無風':'風 '+H.wind.s.toFixed(1)+' m/s');setT('chipR','パー '+H.par+'・あと '+Math.round(Math.hypot(disc.x-H.bk.x,disc.y-H.bk.y))+' m')}
+  else setT('chipR','ベスト '+Kit.best(ID)+' 点');
+  $('hint').style.opacity=state==='play'&&hole===0&&throws===0?1:0;
+  if(window.Net&&Net.on&&state!=='over')Net.score(score)}
+function frame(now){const dt=Math.min(.04,(now-last)/1000||0);last=now;if(state==='play'||state==='wait'){if(fly)step(dt);else if(slide)slideStep(dt)}draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Disc',text:'林の中の 9 ホールを回るディスクゴルフです。少ない投数でバスケットに入れるほど点が高くなります。',
+  body:Kit.list([['後ろへ引いて離す','投げる（引くほど遠く）'],['左カーブ・右カーブ','終わりぎわに曲がる。木を回り込める'],['池・コースの外','1 打加えて投げ直し'],['点','パーで 400、1 打少ないごとに +100'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'スタート',on:start}})}
+function pause(){if(state!=='play'||fly)return;state='paused';drag=null;aim=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['ホール',(hole+1)+' / '+HOLES],['点',score+'']])+Kit.soundRow(),
+  primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+if(window.Net)Net.init({game:ID,title:'Disc',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__disc={start,end(){if(state!=='over'){while(hole<HOLES){card.push({par:3,th:MAXT+1,p:0});hole++}over()}},
+  auto(i){if(state!=='play'||fly||slide)return;if(i%20)return;const dx=H.bk.x-disc.x,dy=H.bk.y-disc.y,d=Math.hypot(dx,dy);
+    let best=null;for(const c of[0,-1,1])for(const da of[-.25,-.12,0,.12,.25])for(const k of[.6,.8,1]){setCurve(c);aim={a:Math.atan2(dy,dx)+da,d:Math.min(MAXD,d*k)};const p=preview(1);const e=p[p.length-1]||disc;const r=Math.hypot(e.x-H.bk.x,e.y-H.bk.y)+(H.ponds.some(q=>((e.x-q.x)/q.rx)**2+((e.y-q.y)/q.ry)**2<1.3)?99:0);if(!best||r<best.r)best={r,c,a:aim.a,d:aim.d}}
+    setCurve(best.c);aim={a:best.a,d:best.d};throwDisc()},
+  get s(){return{state,hole,throws,score,card:card.map(c=>c.th).join(',')}}};
+}
+</script>
+</body>
+</html>

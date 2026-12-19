@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Draw</title>
+<meta name="claude:search" content="Draw はスマートフォン向けの早撃ち反射ゲーム。「かまえ」のあと画面が変わった瞬間にタップし、反応の速さを競います。2〜8 人で別々の端末から同時に 5 回勝負ができ、ひとりなら平均タイムの自己ベストをめざします。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 夕暮れの荒野、風の音だけが鳴る一瞬の勝負。
+IDEA: 「かまえ」で待ち、合図が出た瞬間にタップ。早すぎるとお手つき。
+PICTURE: 画面いっぱいの色が合図になる。待ちは深い茜色、合図は鮮やかな緑。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。数字は大きくタビュラー。
+LAYOUT: 戻る → 大見出し → 今回・平均・ベスト → 合図の盤 → みんなの結果 → メニュー・スタート。
+*/
+.pad{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;transition:background .08s;cursor:pointer;user-select:none;-webkit-user-select:none}
+.pad .big{font:800 clamp(40px,14vw,72px)/1 var(--display,system-ui);font-variant-numeric:tabular-nums}
+.pad .sub{font-size:15px;color:var(--ink2)}
+.pad.wait{background:#7a2e2a;color:#fff}.pad.wait .sub{color:rgba(255,255,255,.75)}
+.pad.fire{background:var(--green);color:#fff}.pad.fire .sub{color:rgba(255,255,255,.85)}
+.pad.foul{background:var(--orange);color:#fff}.pad.foul .sub{color:rgba(255,255,255,.85)}
+.res{background:var(--card);border-radius:14px;padding:6px 14px}
+.res[hidden]{display:none}
+.res .r{display:grid;grid-template-columns:1fr auto 3.2em;gap:10px;padding:7px 0;font-size:14px;align-items:center}
+.res .r+.r{border-top:.5px solid var(--sep)}
+.res .r b{font-variant-numeric:tabular-nums;text-align:right}
+.res .r .pt{color:var(--ink2);text-align:right}
+.res .r.win b{color:var(--green)}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">早撃ち</div><h1>Draw</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLast">—</b><span>今回</span></div>
+    <div class="stat"><b id="sRound">0/5</b><span>回</span></div>
+    <div class="stat"><b id="sBest">—</b><span>ベスト平均</span></div>
+  </div>
+  <div class="board" id="board">
+    <div class="pad" id="pad" role="button" aria-label="合図が出たらタップ"><div class="big" id="big">Draw</div><div class="sub" id="sub">スタートを押すとはじまります</div></div>
+  </div>
+  <div class="res" id="res" hidden></div>
+  <div class="controls">
+    <button class="ctl" id="menuB"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>メニュー</button>
+    <button class="ctl" id="go"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span id="goL">スタート</span></button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='draw',ROUNDS=5,FOUL=9999,MAXW=2000;
+const $=id=>document.getElementById(id);
+const store=Kit.store;
+let best=+store.get('arcade-draw-fastavg',0)||0,plays=+store.get('arcade-draw-plays',0)||0;
+/* 1 回分の流れ：ready（かまえ 0.9 秒）→ wait（ランダム）→ fire（合図）→ 結果。時間はすべて自分の端末で測る */
+let ph='idle',tFire=0,myMs=0,timers=[],round=0,times=[],cur=null;
+let online=false,mySeat=-1,info=null,hs=null,hostTimer=0,hostRoundAt=0,lastKey='';
+const fmt=ms=>ms>=FOUL?'お手つき':ms>=MAXW?'—':Math.round(ms)+' ms';
+function clearT(){timers.forEach(clearTimeout);timers=[]}
+function pad(cls,big,sub){const p=$('pad');p.className='pad'+(cls?' '+cls:'');$('big').textContent=big;$('sub').textContent=sub||''}
+function arm(delay,done){clearT();ph='ready';myMs=0;pad('','かまえ…','画面が緑になったらタップ');Kit.tone(330,.12,'triangle',.05);
+  timers.push(setTimeout(()=>{ph='wait';pad('wait','かまえ','まだ押さない')},900));
+  timers.push(setTimeout(()=>{ph='fire';tFire=performance.now();pad('fire','撃て！','');Kit.tone(1046.5,.09,'square',.06);Kit.buzz(20);
+    timers.push(setTimeout(()=>{if(ph==='fire'){ph='shot';myMs=MAXW;pad('foul','おそい','2 秒を過ぎました');done(myMs)}},MAXW))},900+delay));
+  cur=done}
+function press(){if(ph==='ready'||ph==='wait'){clearT();ph='shot';myMs=FOUL;pad('foul','お手つき','合図の前に押しました');Kit.tone(150,.2,'square',.05);Kit.buzz([30,40,30]);cur&&cur(myMs)}
+  else if(ph==='fire'){clearT();ph='shot';myMs=performance.now()-tFire;pad('fire',Math.round(myMs)+' ms','');Kit.chord([880,1174.66],.07,'sine',.06,.04);cur&&cur(myMs)}}
+$('pad').addEventListener('pointerdown',e=>{e.preventDefault();press()});
+/* ---------- ひとり ---------- */
+function soloStart(){if(online){if(Net.info&&Net.info.host)Net.rematch();else Kit.toast('ホストが次の勝負を始めます');return}Kit.hideSheet();round=0;times=[];soloNext()}
+function soloNext(){round++;hud();arm(800+Math.random()*2600,ms=>{times.push(ms);hud();
+  timers.push(setTimeout(()=>{if(round<ROUNDS)soloNext();else soloEnd()},1300))})}
+function soloEnd(){ph='idle';const ok=times.filter(t=>t<MAXW),fouls=times.filter(t=>t>=FOUL).length,avg=ok.length===ROUNDS?Math.round(ok.reduce((a,b)=>a+b,0)/ROUNDS):0;
+  plays++;store.set('arcade-draw-plays',plays);const isNew=avg&&(!best||avg<best);if(isNew){best=avg;store.set('arcade-draw-fastavg',best)}hud();
+  pad('',avg?avg+' ms':'—',avg?'5 回の平均':'お手つきや 2 秒以上があると平均は記録されません');
+  Kit.sheet({title:isNew?'自己ベスト':avg?'平均 '+avg+' ms':'もう一度',text:fouls?'お手つきが '+fouls+' 回ありました。':'',
+    body:Kit.list(times.map((t,i)=>[(i+1)+' 回目',fmt(t)]).concat([['平均',avg?avg+' ms':'—',isNew],['ベスト平均',best?best+' ms':'まだなし']])),
+    primary:{label:'もう一度',on:soloStart},secondary:{label:'メニュー',on:menu}})}
+function hud(){$('sLast').textContent=myMs?(myMs>=FOUL?'×':myMs>=MAXW?'—':Math.round(myMs)):'—';$('sRound').textContent=Math.min(round,ROUNDS)+'/'+ROUNDS;$('sBest').textContent=best?best:'—';$('goL').textContent=online?'もう一度':'スタート'}
+function menu(){if(online){Net.open();return}
+  Kit.sheet({title:'Draw',text:'「かまえ」のあと、画面が緑に変わった瞬間にタップします。早すぎるとお手つき。5 回の平均タイムが記録です。',
+    body:'<p class="cap2">別々の端末で友だちと遊ぶときは、右上の「みんなで」から部屋を作ります。合図はそれぞれの端末で出て、反応の速さもそれぞれの端末で測るので、通信の遅れは勝負に影響しません。</p>'+Kit.list([['ベスト平均',best?best+' ms':'まだなし'],['遊んだ回数',plays+' 回']])+Kit.soundRow(),
+    primary:{label:'スタート',on:soloStart}})}
+$('menuBtn').addEventListener('click',menu);$('menuB').addEventListener('click',menu);$('go').addEventListener('click',soloStart);
+/* ---------- オンライン：ホストが「何回目・待ち時間」を配り、各自の反応時間を集めて点をつける ---------- */
+function seatName(i){const s=info&&info.seats[i];return s?(s.me?'あなた':s.n):'?'}
+function showRes(st){const el=$('res');if(!online||!st){el.hidden=true;return}el.hidden=false;
+  const last=st.last||[],w=st.w;
+  el.innerHTML=info.seats.map((s,i)=>'<div class="r'+(w===i?' win':'')+'"><span>'+Kit.esc(seatName(i)+(s.on?'':'（退出）'))+'</span><b>'+(last[i]?fmt(last[i]):'…')+'</b><span class="pt">'+(st.sc[i]||0)+' 点</span></div>').join('')}
+function onDraw(st){if(!st||!info)return;const k=st.k+':'+st.r;round=st.r;
+  if(st.ph==='arm'&&k!==lastKey){lastKey=k;const kk=st.k,rr=st.r;arm(st.d,ms=>{if(mySeat>=0)Net.input({k:kk,r:rr,ms:Math.round(ms)})})}
+  if(st.ph==='res'||st.ph==='done'){if(ph==='ready'||ph==='wait'||ph==='fire'){clearT();ph='shot';pad('foul','時間切れ','')}}
+  if(st.ph==='res'&&st.w>=0){const s=info.seats[st.w];pad(st.w===mySeat?'fire':'',st.w===mySeat?'あなたの勝ち':seatName(st.w),fmt(st.last[st.w])+(st.w===mySeat?'':' で取りました'))}
+  else if(st.ph==='res')pad('foul','引き分け','だれも取れませんでした');
+  if(st.ph==='done'&&k+':done'!==lastKey){lastKey=k+':done';ph='idle';const sc=st.sc,top=Math.max(...sc),win=sc.map((v,i)=>v===top?i:-1).filter(i=>i>=0);
+    pad('',win.length>1?'引き分け':win[0]===mySeat?'あなたの勝ち':seatName(win[0])+' の勝ち',top+' 点');
+    setTimeout(()=>Kit.sheet({title:win.length>1?'引き分け':win[0]===mySeat?'あなたの勝ち':seatName(win[0])+' の勝ち',text:'5 回勝負の結果です。1 回ごとに一番速かった人が 1 点。',
+      body:Kit.list(info.seats.map((s,i)=>[seatName(i),sc[i]+' 点',win.includes(i)])),primary:Net.info&&Net.info.host?{label:'もう一度',on:()=>Net.rematch()}:{label:'閉じる',on:()=>{}},secondary:{label:'部屋',on:()=>Net.open()}}),700)}
+  showRes(st);hud()}
+function hostSet(st){hs=st;Net.state(st);onDraw(st)}
+function hostRound(r){hostRoundAt=performance.now();hostSet({k:hs.k,r,ph:'arm',d:800+Math.floor(Math.random()*2600),sc:hs.sc,last:[],w:-1})}
+function hostTick(){if(!online||!Net.info||!Net.info.host||!hs)return;const now=performance.now();
+  if(hs.ph==='arm'){const ins=Net.inputs(),last=info.seats.map((s,i)=>{const v=ins[i];return v&&v.k===hs.k&&v.r===hs.r?Math.max(1,v.ms|0):0});
+    const all=last.every((v,i)=>v||!info.seats[i].on),late=now-hostRoundAt>900+hs.d+MAXW+2500;
+    if(all||late){let w=-1,bm=MAXW;last.forEach((v,i)=>{if(v&&v<bm){bm=v;w=i}});const sc=hs.sc.slice();if(w>=0)sc[w]++;
+      hostSet(Object.assign({},hs,{ph:'res',last:last.map(v=>v||MAXW),w,sc}));hostRoundAt=now}
+    else if(JSON.stringify(last)!==JSON.stringify(hs.last))hostSet(Object.assign({},hs,{last}))}
+  else if(hs.ph==='res'&&now-hostRoundAt>2600){if(hs.r>=ROUNDS)hostSet(Object.assign({},hs,{ph:'done'}));else hostRound(hs.r+1)}}
+Net.init({game:ID,title:'Draw',min:2,max:8,mode:'live',
+  onStart(i){online=true;info=i;mySeat=i.me;Kit.hideSheet();clearT();ph='idle';myMs=0;round=0;lastKey='';pad('','Draw',i.host?'まもなく始まります':'ホストの合図を待っています');showRes(null);hud();
+    clearInterval(hostTimer);hostTimer=0;
+    if(i.host){hs={k:(Math.random()*1e9|0)+1,r:0,sc:i.seats.map(()=>0)};hostTimer=setInterval(hostTick,100);setTimeout(()=>{if(hs&&hs.r===0)hostRound(1)},800)}},
+  onState(st,i){info=i;mySeat=i.me;onDraw(st)},
+  onPeers(i){if(!online)return;info=i;mySeat=i.me;hud()},
+  onLobby(){if(online){clearT();ph='idle';pad('','Draw','待合室に戻りました');clearInterval(hostTimer);hostTimer=0}},
+  onLeave(){online=false;info=null;clearInterval(hostTimer);hostTimer=0;clearT();ph='idle';showRes(null);pad('','Draw','スタートを押すとはじまります');hud();menu()}});
+window.__draw={get ph(){return ph},press,get round(){return round},get hs(){return hs},get myMs(){return myMs}};
+hud();if(!plays)menu();
+}
+</script>
+</body>
+</html>

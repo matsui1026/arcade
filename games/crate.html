@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Crate</title>
+<meta name="claude:search" content="Crate はスマートフォン向けの押し出しパズル（倉庫番タイプ）。丸い小さなロボットを動かして色付きのガラスキューブを押し、すべての光る円に乗せればクリア。箱は押せても引けない。スワイプ・盤面タップ・矢印キーで動き、タップした床へは箱を押さない最短経路で自動移動する。やさしい・ふつう・むずかしい各 20 面の全 60 ステージは、箱を逆向きに引いて作り、押し回数最小のソルバーで解けることを検証済みで、最小押し回数が星の基準になる。元に戻す（無制限）、やり直し、角に詰まった箱を赤く示すデッドロック表示を備え、iOS 純正アプリ風のデザインでダークモードにも対応する。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かな倉庫で、小さなロボットが黙々と働く。言葉は少なく、ガラスの擦れる音と灯る光で語る。
+IDEA: 押せるが引けない。一手ずつ先を読み、すべてのガラスキューブを光る円へ運ぶ。最小押し回数が常に目標として見えている。
+PICTURE: 上から見た柔らかな立体。淡い格子の床、厚みのある角丸の壁、色付きのガラスキューブ、光る円、白い丸ロボット。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。箱は blue/purple/teal/pink のガラス、ゴールは orange と yellow の光、詰みは red。
+LAYOUT: 戻る → 大見出し → 成績行（ステージ／手数／押し） → 倉庫カード → 戻す・やり直し
+*/
+.chip svg{width:14px;height:14px}
+.chip .on{fill:var(--yellow)}.chip .off{fill:var(--ink3)}
+.board.shake{animation:shk .36s}
+@keyframes shk{20%{transform:translateX(-6px)}45%{transform:translateX(5px)}70%{transform:translateX(-3px)}}
+.sgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.sg{height:60px;border:0;border-radius:12px;background:var(--card);color:var(--ink);font:600 17px/1 var(--display);font-variant-numeric:tabular-nums;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;transition:transform .12s}
+.sg:active{transform:scale(.95)}
+.sg.cur{box-shadow:inset 0 0 0 2px var(--blue)}
+.sg:disabled{color:var(--ink3);cursor:default}
+.sg .st{display:flex;gap:1px}.sg .st svg{width:11px;height:11px}
+.sg .on{fill:var(--yellow)}.sg .off{fill:var(--fill)}
+.sg .lk{width:13px;height:13px;fill:var(--ink3)}
+.big-st{display:flex;justify-content:center;gap:10px;margin:2px 0 16px}
+.big-st svg{width:46px;height:46px}.big-st .on{fill:var(--yellow)}.big-st .off{fill:var(--fill)}
+.big-st svg{animation:pop .5s cubic-bezier(.3,1.6,.5,1) both}.big-st svg:nth-child(2){animation-delay:.12s}.big-st svg:nth-child(3){animation-delay:.24s}
+@keyframes pop{from{transform:scale(.2);opacity:0}}
+.ctl{white-space:nowrap;gap:6px}
+.lg{width:28px;height:28px;flex:none}
+.row .tx{flex:1}
+#sStage{letter-spacing:-.01em}
+@media(prefers-reduced-motion:reduce){.board.shake,.big-st svg{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">押し出しパズル</div><h1>Crate</h1></div>
+    <div class="actions">
+      <button class="icon" id="levels" aria-label="ステージ選択"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg></button>
+      <button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button>
+    </div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sStage">1-1</b><span>ステージ</span></div>
+    <div class="stat"><b id="sMoves">0</b><span>手数</span></div>
+    <div class="stat"><b id="sPush">0</b><span>押し</span></div>
+  </div>
+  <div class="board" id="board">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint">スワイプで動いて箱を押そう。床をタップするとそこまで歩く</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="undo" aria-label="元に戻す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>戻す</button>
+    <button class="ctl" id="reset" aria-label="やり直し"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>やり直し</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='crate',NST=60,PER=20,$=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/*LOGIC-BEGIN*/
+const Soko=(()=>{
+/* 盤面ロジック：プレイ・デッドロック判定・ソルバー・テストが同じ関数を使う */
+const OUT=0,FLOOR=1,WALL=2;
+function parse(src){const rows=src.split('|'),h=rows.length,w=Math.max(...rows.map(r=>r.length));
+  const t=new Uint8Array(w*h),g=new Uint8Array(w*h),boxes=[];let p=-1;
+  rows.forEach((r,y)=>{for(let x=0;x<w;x++){const ch=r[x]||'-',i=y*w+x;
+    t[i]=ch==='-'?OUT:ch==='#'?WALL:FLOOR;if('.*+'.includes(ch))g[i]=1;if('$*'.includes(ch))boxes.push(i);if('@+'.includes(ch))p=i}});
+  return{w,h,t,g,boxes,p,goals:g.reduce((a,v,i)=>(v&&a.push(i),a),[])}}
+const off=(L,d)=>[-L.w,1,L.w,-1][d];
+const free=(L,occ,i)=>L.t[i]===FLOOR&&!occ[i];
+const occOf=(L,boxes)=>{const o=new Uint8Array(L.t.length);for(const b of boxes)o[b]=1;return o};
+/* 押さずに歩ける範囲の BFS。prev から経路を復元できる */
+function reach(L,occ,p){const N=L.t.length,prev=new Int32Array(N).fill(-2);prev[p]=-1;const q=[p];
+  for(let k=0;k<q.length;k++){const c=q[k];for(let d=0;d<4;d++){const n=c+off(L,d);if(prev[n]===-2&&free(L,occ,n)){prev[n]=c;q.push(n)}}}
+  return{prev,cells:q}}
+function path(L,boxes,p,to){if(to===p)return[];const occ=occOf(L,boxes);if(!free(L,occ,to))return null;const r=reach(L,occ,p);if(r.prev[to]===-2)return null;
+  const ds=[];let c=to;while(c!==p){const pr=r.prev[c];ds.push([-L.w,1,L.w,-1].indexOf(c-pr));c=pr}return ds.reverse()}
+/* 1 歩。動けなければ null、押したら box（配列の添字）と from/to */
+function step(L,boxes,p,d){const n=p+off(L,d);if(L.t[n]!==FLOOR)return null;const bi=boxes.indexOf(n);
+  if(bi<0)return{p:n,box:-1};const n2=n+off(L,d);if(L.t[n2]!==FLOOR||boxes.includes(n2))return null;
+  const nb=boxes.slice();nb[bi]=n2;return{p:n,box:bi,from:n,to:n2,boxes:nb}}
+const solved=(L,boxes)=>boxes.every(b=>L.g[b]);
+/* 動かせなくなった箱（ゴール外）：角に詰まった箱と、壁・箱の 2×2 の塊 */
+function dead(L,boxes){const occ=occOf(L,boxes),W=i=>L.t[i]!==FLOOR,out=new Set();
+  for(const b of boxes){if(L.g[b])continue;if((W(b-L.w)||W(b+L.w))&&(W(b-1)||W(b+1)))out.add(b)}
+  for(const b of boxes)for(const[dx,dy]of[[0,0],[-1,0],[0,-1],[-1,-1]]){const a=b+dx+dy*L.w,q=[a,a+1,a+L.w,a+L.w+1];
+    if(q.every(i=>W(i)||occ[i])&&q.some(i=>occ[i]&&!L.g[i]))q.forEach(i=>{if(occ[i])out.add(i)})}
+  return out}
+const canon=(L,boxes,p)=>{const r=reach(L,occOf(L,boxes),p);let m=p;for(const c of r.cells)if(c<m)m=c;return{m,r}};
+const key=(bs,m)=>String.fromCharCode(...bs,m);
+/* 押し回数が最小の解（押しを辺とする BFS）。{pushes, moves:[方向...]} か null */
+function solve(L,boxes0,p0,limit=2e6){const b0=boxes0.slice().sort((a,b)=>a-b),c0=canon(L,b0,p0);
+  const seen=new Map(),Q=[{b:b0,p:p0}];seen.set(key(b0,c0.m),{par:-1});const info=[{par:-1}];
+  const deadSq=simpleDead(L);
+  for(let k=0;k<Q.length;k++){const s=Q[k];if(solved(L,s.b))return build(L,Q,info,k,boxes0,p0);
+    if(Q.length>limit)return null;const occ=occOf(L,s.b),r=reach(L,occ,s.p);
+    for(let i=0;i<s.b.length;i++)for(let d=0;d<4;d++){const b=s.b[i],o=off(L,d),from=b-o,to=b+o;
+      if(r.prev[from]===-2||!free(L,occ,to)||deadSq[to])continue;
+      const nb=s.b.slice();nb[i]=to;nb.sort((a,b)=>a-b);if(dead(L,[to].concat(nb.filter(x=>x!==to))).has(to)&&!L.g[to])continue;
+      const c=canon(L,nb,b),kk=key(nb,c.m);if(seen.has(kk))continue;seen.set(kk,1);Q.push({b:nb,p:b});info.push({par:k,from,box:b,d})}}
+  return null}
+/* ゴールへ押し出せないマス（壁沿いの角など）。ソルバーの枝刈り専用 */
+function simpleDead(L){const N=L.t.length,ok=new Uint8Array(N);const q=[];for(const g of L.goals){ok[g]=1;q.push(g)}
+  for(let k=0;k<q.length;k++){const c=q[k];for(let d=0;d<4;d++){const o=off(L,d),n=c+o,pl=n+o;if(L.t[n]===FLOOR&&L.t[pl]===FLOOR&&!ok[n]){ok[n]=1;q.push(n)}}}
+  const D=new Uint8Array(N);for(let i=0;i<N;i++)D[i]=L.t[i]===FLOOR&&!ok[i]?1:0;return D}
+function build(L,Q,info,k,boxes0,p0){const ch=[];while(info[k].par>=0){ch.push(info[k]);k=info[k].par}ch.reverse();
+  let bs=boxes0.slice(),p=p0;const moves=[];
+  for(const e of ch){const pa=path(L,bs,p,e.from);moves.push(...pa,e.d);const i=bs.indexOf(e.box);bs[i]=e.box+off(L,e.d);p=e.box}
+  return{pushes:ch.length,moves}}
+/* 手順を最初から再生して検証する */
+function replay(L,moves){let bs=L.boxes.slice(),p=L.p,pushes=0;for(const d of moves){const r=step(L,bs,p,d);if(!r)return null;p=r.p;if(r.box>=0){bs=r.boxes;pushes++}}
+  return{ok:solved(L,bs),pushes,boxes:bs,p}}
+return{OUT,FLOOR,WALL,parse,off,reach,path,step,solved,dead,solve,replay,simpleDead,occOf}})();
+/* 全 60 面：[盤面, 最小押し回数]。逆向きに箱を引く生成器で作り、押し回数最小の BFS ソルバーで検証済み */
+const LEVELS=[
+["-######|##    #|#     #|#     #|#@. $##|#     #|##    #|-######",4],
+["#####|#   #|# $@###|##    #|#     #|#   .##|#    #|######",5],
+["########|# @    #|#     ##|#  #  .#|# $#   #|##     #|-##   ##|--#####",7],
+["#####|#.@ ####|##     #|#      #|#    $ #|#    ###|#    #|######",7],
+["--###|--#@#|###$####|#     .#|# $ ####|#  .#|#####",8],
+["######|#    ##|#  $  ##|#. $ . #|#@     #|#      #|########",5],
+["#####|#  .###|#  $  #|##$  @#|-#    #|-# . ##|-#####",8],
+["########|# .@ $ #|# $    #|#   #  #|#    ###|#   . #|####  #|---####",8],
+["---####|---#  #|####  #|#.    #|#  $ ##|#   $#|##.@ #|-#####",10],
+["--#####|--#. @#|###$###|#     #|# $  .#|#     #|#######",8],
+["######|# #  #|# #. #|#  $$##|# .@  #|##    #|-# ####|-###",8],
+["#######|#  # @#|#. #$ #|#   $ #|#   ###|###.#|--###",10],
+["-######|-# @# #|##$$  #|#     #|#  .  #|#     #|### . #|--#####",8],
+["--####|--#. #|### $##|# @ $ #|#     #|##.  ##|-#####",10],
+["-#####|-#   #|-#  .##|##$ $@#|#.  ###|#   #|#####",9],
+["-######|-#   .#|##  # #|#@$ # #|## $  #|-#    #|-### .#|---####",9],
+["######|#.   ##|#     #|##   $##|###@ $ #|#      #|###.   #|--######",12],
+["-######|-#    #|##$#$ #|#  # .#|#    @#|#   . #|####  #|---####",9],
+["--#####|--#   #|###$ $##|#      #|### @  #|-#.. ###|-#####",9],
+["########|# #@   #|# $ $ ##|# ##   #|#     .#|#      #|# . ####|#####",12],
+["#######|#     ##|#   $$@#|#   # *#|#   #  #|## .   #|-# .####|-## #|--###",12],
+["#########|# .     #|# $  # $#|#    #  #|#  . #  #|#   #  .#|#   # $ #|######@##|-----###",15],
+["--####|--#. ##|###   ###|# ..$ # #|#  $  $@#|####  ###|---# ##|---###",13],
+["######|#    ####|#   .#  #|# $  @ ##|##$    .#|##  .   #|# $   # #|##      #|-########",17],
+["-#####|##.  ####|# .  #  #|# . $$  #|##     ##|-##   $@#|--##   ##|---#####",16],
+["######|#.   #|#  $####|#  $ $ #|#.     #|#      #|#    . #|## @####|-####",15],
+["---####|#### .#|# .   ##|#   #  #|# $ ## #|#    $$#|#   #@.#|##  ####|-####",15],
+["#######|#@ .  ###|# $*##  #|###   $ #|-#    # #|-#    . #|-##  #  #|--#######",16],
+["#######|#  $ .###|#  $    #|##$     #|#     @ #|###.  ###|--#    ##|--## .  #|---######",16],
+["#######|# #   ##|# $.   ##|# $$    #|#  #   .#|#@##    #|#       #|###  .  #|--#######",15],
+["#######|#   # #|#* $. #|# ##$ ###|# @#   .#|#       #|#       #|#    #  #|#########",15],
+["--#######|--#     #|###$  ###|#  .$$  #|#       #|#       #|# .    @#|#  ##.  #|#########",14],
+["#########|#    #  #|#  $  $ #|#@     .#|#       #|#      $#|#.  .#  #|#### # ##|---#####",14],
+["########|#   # .#|# #  . #|# $$   #|#      #|#      #|####$# #|---#@#.#|---#####",18],
+["#######|#  # @##|#   $$ #|#      ##|# #     #|#.  .$###|#  .  #|#######",15],
+["#######|#     #|# .  $##|#   $$ #|#      #|###   @#|#   .  #|##.    #|-#######",15],
+["-########|-#      #|-# $ $$ #|##    ###|#       #|#.  .  @#|#      .#|#      ##|########",16],
+["#########|#   # . #|#      ##|# $ #   #|###     #|#@$$## .#|#   .#  #|#########",25],
+["######|#    ####|#    #  #|#.$##@# #|#$    $ #|#       #|#### . .#|---#    #|---######",24],
+["-#####|-#   ####|##  # @ #|#  ##$  #|#     $##|#       #|#    * ##|#.. #  #|########",27],
+["--########|--# ##@  #|### $ $$##|#. .    ##|#  #     #|#  #     #|##.   ####|-#    #|-######",21],
+["---#######|####     #|#        #|#  .     #|# ## $   #|#  ## ## #|#   * #  #|#.  #$ ###|#   # @  #|##########",21],
+["#########|#       ##|#    #$$ #|#   #    #|#        #|#@   # $##|##..     #|-#    . ##|-#       #|-#########",21],
+["--#####|--#   ####|--#  $ $ #|### @  $ #|#  .     #|#   #   ##|##      ##|-#    #  #|-#  .. ###|-#######",22],
+["---######|####*.$ #|# $@$   #|#       #|# #     #|#       #|#.#     #|###   . #|--# #  ##|--######",21],
+["########|#  ##  ###|# $..    #|#@ * ##  #|#  $#    #|### #   .#|# $      #|#        #|#### #####|---###",23],
+["---#####|-###   #|##.#   ##|#   #$$ #|#    $  #|#   #   #|# .   # #|#.      #|##    @##|-#######",24],
+["#########|#  .  $@##|# $$ # # #|#        #|#      # #|#  # .   #|# $# # # #|##       #|-#  .  . #|-#########",27],
+["-#####|-#   ####|##@##   #|#  #    #|#   $$$ #|#.    ###|# .  $#|###.. #|--#####",25],
+["-########|## #.   #|# $@$ $ #|#   #   #|#       #|##      #|#       #|#..     #|#   #   #|#########",24],
+["########|#      #|# $#   #|# $ ## ##|#     $@##|#      # #|#.    #  #|#    .   #|###    . #|--########",23],
+["-########|-#      #|##$   $$#|#    ## ##|#       @#|#   .    #|#        #|#   .    #|# # .    #|##########",21],
+["-########|-#      #|##$$### #|# $ #   #|#@$.    #|#       #|#### . ##|--#.    #|--#.  ###|--#####",23],
+["-#######|-#     ###|##$$* $  #|#    #   #|#    #   #|# #  @ # #|#  .    ##|#     .. #|### #    #|--########",21],
+["-#########|-#    #  #|-#   .$  #|##  ## $ #|#   # $ ##|#      # #|#@    #  #|#     ..##|#########",30],
+["-######|##    ###|#  ##$# #|# $$  $@#|#      ##|#     .#|#  . . #|#      ##|#      .#|#########",25],
+["-#########|##@ #    #|# $$ $ # #|#    ### #|#     #  #|#    #  .#|#    .  ##|#   .    #|## ##    #|-#########",25],
+["######|#    ##|# $ $@###|#  $ $ .#|#   #   #|#    #..#|#   #   #|#    .  #|######  #|-----####",33],
+["--#######|###@ ## ##|# $ $  $ #|#  #$    #|#.##    .#|# #      #|#   .   ##|#       #|#   .####|######",33],
+["#######|# ##  #|# $@$ ##|#   $  #|#    #$##|#       #|#.    # #|#    .  #|###.  .##|--######",31]];
+/*LOGIC-END*/
+const T=Soko,TAU=Math.PI*2,TIERS=['やさしい','ふつう','むずかしい'];
+const STAR='<path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/>';
+const stars3=n=>[0,1,2].map(i=>'<svg viewBox="0 0 24 24" class="'+(i<n?'on':'off')+'">'+STAR+'</svg>').join('');
+const A=(c,al)=>{const v=(c||'rgb(0,0,0)').match(/[\d.]+/g);return'rgba('+v[0]+','+v[1]+','+v[2]+','+al+')'};
+const label=i=>(Math.floor(i/PER)+1)+'-'+(i%PER+1);
+const starFor=(push,min)=>push<=min?3:push<=min+Math.max(2,Math.ceil(min*.2))?2:1;
+
+/* 成績：ステージごとの最少手数と星 */
+let rec;try{rec=JSON.parse(Kit.store.get('arcade-crate-rec','[]'))}catch(e){rec=[]}
+if(!Array.isArray(rec))rec=[];for(let i=0;i<NST;i++){const r=rec[i];rec[i]=r&&r.s?{s:+r.s||0,m:+r.m||0}:null}
+const saveRec=()=>Kit.store.set('arcade-crate-rec',JSON.stringify(rec));
+const clearedN=()=>rec.filter(Boolean).length,totalStars=()=>rec.reduce((a,r)=>a+(r?r.s:0),0);
+const unlocked=i=>i%PER===0||!!rec[i-1]||!!rec[i];
+const nextIn=t=>{for(let i=t*PER;i<(t+1)*PER;i++)if(!rec[i])return i;return t*PER+PER-1};
+let tier=Math.min(2,Math.max(0,+Kit.store.get('arcade-crate-tier',0)||0));
+let deadOn=Kit.store.get('arcade-crate-dead','1')!=='0';
+
+let state='menu',stageI=0,L=null,boxes=[],p=0,face=2,moves=0,pushes=0,hist=[],queue=[],anim=null,deadSet=new Set(),parts=[],pops=[],rings=[],beams=null,litPrev=new Set();
+let cs=40,ox=0,oy=0;
+const view=Kit.canvas($('cv'),layout);
+function layout(){if(!L)return;const w=view.w,h=view.h,top=56,bot=40,pad=14;
+  cs=Math.floor(Math.min((w-pad*2)/L.w,(h-top-bot)/(L.h+.2),64));ox=Math.round((w-cs*L.w)/2);oy=Math.round(top+(h-top-bot-cs*L.h)/2)}
+const cx=i=>ox+(i%L.w+.5)*cs,cy=i=>oy+((i/L.w|0)+.5)*cs;
+
+function load(i){stageI=i;Kit.store.set('arcade-crate-cur',i);L=T.parse(LEVELS[i][0]);L.min=LEVELS[i][1];
+  boxes=L.boxes.slice();p=L.p;face=2;moves=0;pushes=0;hist=[];queue=[];anim=null;parts=[];pops=[];rings=[];beams=null;
+  litPrev=new Set(boxes.filter(b=>L.g[b]));updDead(false);layout();state='play';
+  $('hint').textContent=i===0?'スワイプで動いて箱を押そう。床をタップするとそこまで歩く':i<3?'箱は押せるけど引けない。壁際に寄せすぎないように':'光る円すべてに箱を乗せよう';$('hint').style.opacity=1;hud()}
+function startStage(i){tier=Math.floor(i/PER);Kit.store.set('arcade-crate-tier',tier);load(i);Kit.tone(520,.08,'triangle',.05)}
+function hud(){$('sStage').textContent=label(stageI);$('sMoves').textContent=moves;$('sPush').textContent=pushes;
+  $('chipL').textContent=TIERS[Math.floor(stageI/PER)]+(rec[stageI]?' · 最少 '+rec[stageI].m+' 手':'');
+  $('chipR').textContent='目標 押し '+L.min;$('undo').disabled=!hist.length}
+
+/* 1 歩進める。押したら摩擦音と揺れ */
+const snap=()=>({p,boxes:boxes.slice(),moves,pushes,face});
+function doStep(d,record){const r=T.step(L,boxes,p,d);face=d;
+  if(!r){if(!anim||anim.kind!=='bump')anim={kind:'bump',t0:performance.now(),dur:150,d};Kit.tone(150,.06,'triangle',.06);Kit.buzz(6);queue=[];return false}
+  if(record)hist.push(snap());const from=p;p=r.p;moves++;
+  const dur=RM?60:r.box>=0?150:105;anim={kind:'move',t0:performance.now(),dur,from,to:p,d,box:r.box,bFrom:r.from,bTo:r.to};
+  if(r.box>=0){boxes=r.boxes;pushes++;friction();if(L.g[r.to])onGoal(r.to);updDead(true)}
+  $('hint').style.opacity=0;hud();return true}
+function friction(){const f=70+Math.random()*25;Kit.tone(f,.16,'sawtooth',.045);Kit.tone(f*2.6,.07,'square',.018);setTimeout(()=>Kit.tone(f*.9,.08,'sawtooth',.03),60);Kit.buzz(8)}
+function onGoal(b){rings.push({i:b,t:performance.now()});Kit.chord([660,990],.16,'sine',.07,.05);burst(cx(b),cy(b),[C.yellow,C.orange],RM?0:12)}
+function updDead(fb){const prev=deadSet;deadSet=deadOn?T.dead(L,boxes):new Set();
+  if(fb&&[...deadSet].some(b=>!prev.has(b))){Kit.tone(170,.22,'sawtooth',.045);Kit.buzz([20,40,20]);shake();$('hint').textContent='赤い箱はもう動かせません。「戻す」で戻ろう';$('hint').style.opacity=1}}
+function input(d){if(state!=='play')return;if(anim&&anim.kind==='move'){if(queue.length<2)queue.push({d,rec:true});return}queue=[];doStep(d,true)}
+function walkTo(cell){if(state!=='play'||anim&&anim.kind==='move')return false;const pa=T.path(L,boxes,p,cell);if(!pa||!pa.length)return false;
+  hist.push(snap());queue=pa.map(d=>({d,rec:false}));const q=queue.shift();doStep(q.d,false);Kit.tone(700,.04,'sine',.03);return true}
+function undo(){if(state!=='play'||!hist.length)return;const h=hist.pop();({p,moves,pushes,face}=h);boxes=h.boxes;anim=null;queue=[];updDead(false);Kit.tone(480,.05,'triangle',.05);hud()}
+function reset(){if(state!=='play'||!moves)return;hist.push(snap());boxes=L.boxes.slice();p=L.p;face=2;moves=0;pushes=0;anim=null;queue=[];updDead(false);Kit.tone(360,.08,'triangle',.05);hud()}
+function shake(){if(RM)return;const b=$('board');b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake')}
+$('undo').onclick=undo;$('reset').onclick=reset;
+
+/* 入力：スワイプ／タップ（方向・押す・自動移動）／キー */
+let ptr=null;const bd=$('board');
+bd.addEventListener('pointerdown',e=>{ptr={x:e.clientX,y:e.clientY,id:e.pointerId,done:false}});
+const swipe=(e,th)=>{if(!ptr||ptr.done||e.pointerId!==ptr.id)return false;const dx=e.clientX-ptr.x,dy=e.clientY-ptr.y;
+  if(Math.hypot(dx,dy)<th)return false;ptr.done=true;input(Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?2:0));return true};
+bd.addEventListener('pointermove',e=>swipe(e,24));
+bd.addEventListener('pointerup',e=>{if(ptr&&!ptr.done&&e.pointerId===ptr.id&&!swipe(e,16))tap(e);ptr=null});
+bd.addEventListener('pointercancel',()=>{ptr=null});
+function tap(e){if(state!=='play'||!L)return;const r=bd.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  const gx=Math.floor((x-ox)/cs),gy=Math.floor((y-oy)/cs);const px=p%L.w,py=p/L.w|0;
+  if(gx===px&&gy===py)return;
+  if(gx>=0&&gy>=0&&gx<L.w&&gy<L.h){const c=gy*L.w+gx;
+    if(Math.abs(gx-px)+Math.abs(gy-py)===1){input(gx>px?1:gx<px?3:gy>py?2:0);return}
+    if(walkTo(c))return}
+  const dx=x-cx(p),dy=y-cy(p);input(Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?2:0))}
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;const k={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3,w:0,d:1,s:2,a:3}[e.key];
+  if(k!==undefined){e.preventDefault();input(k)}else if(e.key==='z'||e.key==='Backspace')undo();else if(e.key==='r')reset();else if(e.key==='Escape')pause()});
+
+/* クリア */
+function cleared(){state='clear';const st=starFor(pushes,L.min),old=rec[stageI];let better=false,bestM=false;
+  if(!old||st>old.s||moves<old.m){bestM=!old||moves<old.m;better=!old||st>old.s;rec[stageI]={s:Math.max(st,old?old.s:0),m:old?Math.min(old.m,moves):moves};saveRec()}
+  const n=clearedN();Kit.best(ID,n);
+  const last=stageI%PER===PER-1;
+  Kit.sheet({title:'ステージ '+label(stageI)+' クリア',
+    text:pushes<=L.min?'最小の押し回数で運びきりました。':'最小は押し '+L.min+' 回。もっと少ない押し方があります。',
+    body:'<div class="big-st">'+stars3(st)+'</div>'+Kit.list([['手数',moves+(bestM&&old?'（最少更新）':''),bestM&&!!old],['押し',pushes+' 回'],['最小の押し',L.min+' 回'],['最少手数',rec[stageI].m+' 手'],['クリア',n+' / '+NST,better&&!old]]),
+    primary:last?{label:'ステージを選ぶ',on:grid}:{label:'次のステージ',on:()=>startStage(stageI+1)},
+    secondary:{label:'もう一度',on:()=>startStage(stageI)}})}
+
+/* シート */
+const ICONS={
+  bot:'<circle cx="14" cy="15" r="9" fill="#fff" stroke="var(--grey)" stroke-width="1.4"/><rect x="9" y="8.5" width="10" height="5" rx="2.5" fill="#1c1c22"/><circle cx="12" cy="11" r="1.1" fill="var(--cyan)"/><circle cx="16" cy="11" r="1.1" fill="var(--cyan)"/>',
+  box:'<rect x="5" y="6" width="18" height="18" rx="4.5" fill="var(--blue)" opacity=".85"/><rect x="5" y="4" width="18" height="16" rx="4.5" fill="var(--blue)" opacity=".55"/><path d="M9 8h6" stroke="#fff" stroke-opacity=".8" stroke-width="2" stroke-linecap="round"/>',
+  goal:'<circle cx="14" cy="14" r="10" fill="var(--yellow)" opacity=".3"/><circle cx="14" cy="14" r="7" fill="none" stroke="var(--orange)" stroke-width="2.2"/><circle cx="14" cy="14" r="2.6" fill="var(--orange)"/>',
+  wall:'<rect x="4" y="7" width="20" height="17" rx="5" fill="var(--grey)"/><rect x="4" y="4" width="20" height="16" rx="5" fill="var(--card2)" stroke="var(--grey)" stroke-width="1.2"/>',
+  dead:'<rect x="5" y="6" width="18" height="18" rx="4.5" fill="var(--red)" opacity=".85"/><rect x="5" y="4" width="18" height="16" rx="4.5" fill="var(--red)" opacity=".55"/><path d="M11 9l6 6M17 9l-6 6" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'};
+const lrow=(ic,t,sub)=>'<div class="row"><svg class="lg" viewBox="0 0 28 28">'+ICONS[ic]+'</svg><span class="tx">'+Kit.esc(t)+'<small>'+Kit.esc(sub)+'</small></span></div>';
+const legend=()=>'<div class="cap">盤面の要素</div><div class="list">'+lrow('bot','ロボット','スワイプかタップで 1 マスずつ動く')+lrow('box','ガラスキューブ','押せるが引けない。2 個並ぶと動かない')+
+  lrow('goal','光る円','すべてに箱を乗せるとクリア')+lrow('wall','壁','通れない。箱も止まる')+lrow('dead','赤い箱','角などに詰まり、もう動かせない')+'</div>';
+const deadRow=()=>'<div class="list"><div class="row"><span class="k">詰んだ箱を赤く表示</span><button class="sw" data-crate="dead" role="switch" aria-checked="'+deadOn+'" aria-label="詰んだ箱を赤く表示"></button></div></div>';
+document.addEventListener('click',e=>{const s=e.target.closest('.sw[data-crate=dead]');if(s){deadOn=!deadOn;Kit.store.set('arcade-crate-dead',deadOn?'1':'0');
+    document.querySelectorAll('.sw[data-crate=dead]').forEach(x=>x.setAttribute('aria-checked',deadOn));if(L)updDead(false);Kit.tone(deadOn?660:440,.06);return}
+  const b=e.target.closest('[data-stage]');if(!b||b.disabled)return;Kit.hideSheet();startStage(+b.dataset.stage)});
+function menu(){state='menu';const n=nextIn(tier);
+  Kit.sheet({title:'Crate',text:'小さなロボットでガラスキューブを押し、光る円すべてに乗せよう。箱は押せても引けません。床をタップすると、箱を押さない道でそこまで歩きます。',
+    body:Kit.seg('crate-tier',[[0,'やさしい'],[1,'ふつう'],[2,'むずかしい']],tier,v=>{tier=+v;Kit.store.set('arcade-crate-tier',tier);menu()})+
+      Kit.list([['クリア',clearedN()+' / '+NST],['星の合計',totalStars()+' / '+NST*3],[TIERS[tier],rec.slice(tier*PER,tier*PER+PER).filter(Boolean).length+' / '+PER+' クリア']])+
+      '<div class="cap">星3：最小の押し回数　星2：少しの回り道まで</div>'+legend()+deadRow()+Kit.soundRow(),
+    primary:{label:'ステージ '+label(n)+' をはじめる',on:()=>startStage(n)},secondary:{label:'ステージを選ぶ',on:grid}})}
+let gridFrom='menu';
+function grid(){gridFrom=state==='play'?'play':'menu';if(state==='play')state='paused';const cur=L?stageI:-1;let h='';
+  for(let t=0;t<3;t++){h+='<div class="cap">'+TIERS[t]+'</div><div class="sgrid">';
+    for(let i=t*PER;i<t*PER+PER;i++){const u=unlocked(i),s=rec[i]?rec[i].s:0;
+      h+='<button class="sg'+(i===cur?' cur':'')+'" data-stage="'+i+'"'+(u?'':' disabled')+' aria-label="ステージ '+label(i)+(u?'、星 '+s:'、ロック中')+'">'+(i%PER+1)+
+        (u?'<span class="st">'+stars3(s)+'</span>':'<svg class="lk" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>')+'</button>'}
+    h+='</div>'}
+  Kit.sheet({title:'ステージ',text:'クリア '+clearedN()+' / '+NST+'。各難易度の 1 面目はいつでも遊べます。',body:h,
+    primary:{label:'閉じる',on:()=>{if(gridFrom==='play'&&L)state='play';else menu()}}})}
+function pause(){if(state!=='play')return;state='paused';
+  Kit.sheet({title:'一時停止中',body:Kit.list([['ステージ',label(stageI)],['手数',moves],['押し',pushes+' / 目標 '+L.min]])+deadRow()+Kit.soundRow(),
+    primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'メニュー',on:menu}})}
+$('pause').addEventListener('click',pause);$('levels').addEventListener('click',()=>{if(state==='play'||state==='menu')grid()});Kit.onHide(pause);
+
+/* 描画 */
+function burst(x,y,cols,n,up){for(let i=0;i<n;i++){const a=up?-Math.PI/2+(Math.random()-.5)*.7:Math.random()*TAU,v=up?60+Math.random()*120:40+Math.random()*150;
+  parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,c:cols[i%cols.length],r:1.4+Math.random()*2.4,up})}}
+function rr(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)}
+const ease=u=>1-(1-u)*(1-u);
+function drawFloor(c){const g=cs*.03;for(let i=0;i<L.t.length;i++){if(L.t[i]!==T.FLOOR)continue;const x=ox+(i%L.w)*cs,y=oy+(i/L.w|0)*cs;
+    c.fillStyle=A(C.ink,.06);c.fillRect(x,y,cs,cs);rr(c,x+g,y+g,cs-2*g,cs-2*g,cs*.12);c.fillStyle=C.card2;c.fill()}
+  c.fillStyle=A(C.ink,.09);for(let i=0;i<L.t.length;i++)if(L.t[i]===T.FLOOR){const x=ox+(i%L.w+.5)*cs,y=oy+((i/L.w|0)+.5)*cs;c.beginPath();c.arc(x,y,Math.max(1,cs*.025),0,TAU);c.fill()}}
+function drawGoal(c,i,now,lit){const x=cx(i),y=cy(i),pu=RM?.5:.5+.5*Math.sin(now/420+i);
+  const gr=c.createRadialGradient(x,y,0,x,y,cs*.46);gr.addColorStop(0,A(C.yellow,lit?.65:.38+pu*.12));gr.addColorStop(1,A(C.yellow,0));c.fillStyle=gr;c.fillRect(x-cs/2,y-cs/2,cs,cs);
+  c.beginPath();c.arc(x,y,cs*.27,0,TAU);c.strokeStyle=A(C.orange,.75+pu*.25);c.lineWidth=Math.max(1.5,cs*.05);c.stroke();
+  c.beginPath();c.arc(x,y,cs*.09,0,TAU);c.fillStyle=C.orange;c.fill()}
+function drawWall(c,i){const x=ox+(i%L.w)*cs,y=oy+(i/L.w|0)*cs,g=cs*.03,dep=cs*.16;
+  c.save();c.shadowColor='rgba(0,0,0,.18)';c.shadowBlur=cs*.12;c.shadowOffsetY=cs*.05;rr(c,x+g,y+g,cs-2*g,cs-2*g,cs*.2);c.fillStyle=C.grey;c.fill();c.restore();
+  rr(c,x+g,y+g,cs-2*g,cs-2*g-dep,cs*.2);c.fillStyle=C.card;c.fill();c.fillStyle=A(C.grey,.35);c.fill();
+  const hl=c.createLinearGradient(x,y,x,y+cs*.6);hl.addColorStop(0,'rgba(255,255,255,.35)');hl.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=hl;c.fill()}
+const HUES=()=>[C.blue,C.purple,C.teal,C.pink];
+function drawBox(c,x,y,k,b,now){const s=cs*.84,dep=cs*.13,x0=x-s/2,y0=y-s/2+dep*.35,on=L.g[b],dd=deadSet.has(b);
+  const col=dd?C.red:HUES()[k%4];
+  c.save();c.shadowColor=on?A(C.yellow,.9):'rgba(0,0,0,.25)';c.shadowBlur=on?cs*(.35+(RM?0:.1*Math.sin(now/300))):cs*.16;c.shadowOffsetY=on?0:cs*.06;
+  rr(c,x0,y0,s,s,cs*.18);c.fillStyle=A(col,.92);c.fill();c.restore();
+  rr(c,x0,y0,s,s-dep,cs*.18);c.fillStyle=A(col,.62);c.fill();
+  const gl=c.createLinearGradient(x0,y0,x0+s,y0+s);gl.addColorStop(0,'rgba(255,255,255,.55)');gl.addColorStop(.45,'rgba(255,255,255,.08)');gl.addColorStop(1,'rgba(255,255,255,.22)');c.fillStyle=gl;c.fill();
+  c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=Math.max(1,cs*.025);rr(c,x0+cs*.08,y0+cs*.08,s-cs*.16,s-dep-cs*.16,cs*.12);c.stroke();
+  c.beginPath();c.moveTo(x0+s*.24,y0+s*.2);c.lineTo(x0+s*.5,y0+s*.2);c.strokeStyle='rgba(255,255,255,.85)';c.lineWidth=cs*.06;c.lineCap='round';c.stroke();
+  if(on){const gr=c.createRadialGradient(x,y-dep*.3,0,x,y-dep*.3,s*.42);gr.addColorStop(0,'rgba(255,255,255,.9)');gr.addColorStop(.35,A(C.yellow,.75));gr.addColorStop(1,A(C.yellow,0));c.fillStyle=gr;c.beginPath();c.arc(x,y-dep*.3,s*.42,0,TAU);c.fill()}
+  if(dd){c.beginPath();const r=s*.15,yy=y-dep*.3;c.moveTo(x-r,yy-r);c.lineTo(x+r,yy+r);c.moveTo(x+r,yy-r);c.lineTo(x-r,yy+r);c.strokeStyle='rgba(255,255,255,.95)';c.lineWidth=cs*.07;c.stroke()}}
+function drawBot(c,x,y,d,now,moving){const r=cs*.33,bob=moving&&!RM?Math.sin(now/45)*cs*.015:0,ang=[-Math.PI/2,0,Math.PI/2,Math.PI][d];
+  c.save();c.translate(x,y+bob);
+  c.beginPath();c.ellipse(0,r*.32,r*1.02,r*.82,0,0,TAU);c.fillStyle='rgba(0,0,0,.18)';c.fill();
+  c.save();c.rotate(ang);c.fillStyle=A(C.ink,.55);for(const s of[-1,1]){rr(c,-r*.62,s*r*.98-r*.16,r*1.24,r*.32,r*.15);c.fill()}c.restore();
+  const gr=c.createRadialGradient(-r*.35,-r*.45,r*.1,0,0,r);gr.addColorStop(0,'#fff');gr.addColorStop(1,'rgb(222,224,232)');
+  c.beginPath();c.arc(0,0,r,0,TAU);c.fillStyle=gr;c.fill();c.strokeStyle=A(C.grey,.9);c.lineWidth=1.2;c.stroke();
+  c.beginPath();c.arc(0,0,r*.78,0,TAU);c.strokeStyle=A(C.blue,.55);c.lineWidth=cs*.035;c.stroke();
+  c.rotate(ang);rr(c,r*.18,-r*.5,r*.56,r,r*.26);c.fillStyle='rgb(28,28,34)';c.fill();
+  const glow=RM?1:.75+.25*Math.sin(now/260);c.fillStyle=A(C.cyan,glow);for(const s of[-1,1]){c.beginPath();c.arc(r*.48,s*r*.23,r*.1,0,TAU);c.fill()}
+  c.beginPath();c.arc(-r*.2,0,r*.12,0,TAU);c.fillStyle=C.orange;c.fill();c.restore()}
+let last=performance.now();const FONT=getComputedStyle(document.body).fontFamily;
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;const c=view.ctx;c.clearRect(0,0,view.w,view.h);
+  if(L){
+    /* アニメーション進行 */
+    let u=1;if(anim){u=Math.min(1,(now-anim.t0)/anim.dur);if(u>=1){const a=anim;anim=null;
+      if(a.kind==='move'&&T.solved(L,boxes)&&state==='play')win();else if(queue.length&&state==='play'){const q=queue.shift();doStep(q.d,q.rec)}}}
+    drawFloor(c);
+    const lit=new Set(boxes.filter(b=>L.g[b]));for(const g of L.goals)drawGoal(c,g,now,lit.has(g));
+    /* ゴールに乗った瞬間のリング */
+    rings=rings.filter(r=>now-r.t<700);for(const r of rings){const v=(now-r.t)/700;c.beginPath();c.arc(cx(r.i),cy(r.i),cs*(.3+v*.55),0,TAU);c.strokeStyle=A(C.yellow,.9*(1-v));c.lineWidth=3;c.stroke()}
+    /* 壁・箱・ロボットを行順に描いて重なりを自然に */
+    const items=[];for(let i=0;i<L.t.length;i++)if(L.t[i]===T.WALL)items.push({y:i/L.w|0,z:0,i});
+    const mv=anim&&anim.kind==='move'?anim:null,e=mv?ease(u):1;
+    boxes.forEach((b,k)=>{let x=cx(b),y=cy(b);if(mv&&mv.box===k){x=cx(mv.bFrom)+(cx(mv.bTo)-cx(mv.bFrom))*e;y=cy(mv.bFrom)+(cy(mv.bTo)-cy(mv.bFrom))*e;
+      if(!RM){const j=Math.sin(u*Math.PI*6)*cs*.025*(1-u);if(mv.d%2)y+=j;else x+=j}}items.push({y:(y-oy)/cs-.5,z:1,k,b,x,yy:y})});
+    let bx=cx(p),by=cy(p);if(mv){bx=cx(mv.from)+(cx(mv.to)-cx(mv.from))*e;by=cy(mv.from)+(cy(mv.to)-cy(mv.from))*e}
+    else if(anim&&anim.kind==='bump'){const o=Math.sin(Math.PI*u)*cs*.1,dx=[0,1,0,-1][anim.d],dy=[-1,0,1,0][anim.d];bx+=dx*o;by+=dy*o}
+    items.push({y:(by-oy)/cs-.5,z:2});items.sort((a,b)=>a.y-b.y||a.z-b.z);
+    for(const it of items){if(it.z===0)drawWall(c,it.i);else if(it.z===1)drawBox(c,it.x,it.yy,it.k,it.b,now);else drawBot(c,bx,by,face,now,!!mv||queue.length>0)}
+    /* クリア：全ゴールから光が上がる */
+    if(beams){const v=Math.min(1,(now-beams.t0)/1100);for(const g of L.goals){const x=cx(g),y=cy(g),top=Math.max(0,y-(y+20)*ease(v)),w=cs*.5*(1-v*.4);
+        const gr=c.createLinearGradient(0,y,0,top);gr.addColorStop(0,A(C.yellow,.75*(1-v*.6)));gr.addColorStop(1,A(C.yellow,0));c.fillStyle=gr;c.fillRect(x-w/2,top,w,y-top)}
+      if(!RM&&now-beams.lastP>70&&v<.9){beams.lastP=now;for(const g of L.goals)burst(cx(g),cy(g),[C.yellow,C.orange,'#fff'],2,true)}
+      if(v>=1&&!beams.done){beams.done=true;cleared()}}}
+  for(const q of parts){q.x+=q.vx*dt;q.y+=q.vy*dt;if(!q.up){q.vx*=.94;q.vy*=.94}q.life-=dt*(q.up?.9:1.6);c.globalAlpha=Math.max(0,q.life);c.fillStyle=q.c;c.beginPath();c.arc(q.x,q.y,q.r,0,TAU);c.fill()}
+  c.globalAlpha=1;parts=parts.filter(q=>q.life>0);
+  c.textAlign='center';c.textBaseline='middle';c.font='700 15px '+FONT;
+  for(const q of pops){q.y-=24*dt;q.life-=dt*1.1;c.globalAlpha=Math.max(0,q.life);c.fillStyle=q.c;c.fillText(q.t,q.x,q.y)}c.globalAlpha=1;pops=pops.filter(q=>q.life>0);
+  requestAnimationFrame(frame)}
+function win(){state='win';queue=[];beams={t0:performance.now(),lastP:0,done:false};const st=starFor(pushes,L.min);
+  for(const g of L.goals)burst(cx(g),cy(g),[C.yellow,C.orange,C.mint],RM?0:14);
+  pops.push({x:view.w/2,y:oy+cs*L.h/2,t:st===3?'最小の押し回数！':'クリア',life:1.4,c:C.orange});
+  Kit.chord([523,659,784,1047,1319],.42,'sine',.08,.09);Kit.buzz([14,40,22])}
+requestAnimationFrame(frame);
+/* 背景に前回のステージを置いておく */
+let s0=Math.min(+Kit.store.get('arcade-crate-cur',0)||0,NST-1);if(!unlocked(s0))s0=nextIn(tier);load(s0);
+menu();
+window.__crate={get s(){return{state,stageI,p,boxes:boxes.slice(),moves,pushes,hist:hist.length,dead:[...deadSet],L}},startStage,input,walkTo,undo,reset,T,LEVELS};
+}
+</script>
+</body>
+</html>

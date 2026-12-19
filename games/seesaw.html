@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Seesaw</title>
+<meta name="claude:search" content="Seesaw はスマートフォン向けのてんびん積みパズル。上から降りてくる重さのちがう積み木を、指で左右に動かして離すと落ちる。支点からの距離と重さで板が傾き、傾きすぎると積み木がすべって落ちる。落とした数が 3 つになるか、板が大きく傾いたら終わり。重い金の積み木ほど点が高い。積んだ点の合計を記録する。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 木のおもちゃ、こつんという音。
+IDEA: 重いものは支点の近く、軽いものは遠くで釣り合う。
+PICTURE: 三角の支点、長い木の板、色の積み木。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（スコア/あと/ベスト）→ 盤。
+*/
+
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">てんびん積み</div><h1>Seesaw</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sScore">0</b><span>スコア</span></div>
+    <div class="stat"><b id="sLife">3</b><span>落とせる</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+  </div>
+  <div class="board" id="board" aria-label="てんびん積み。指で左右に動かして離すと積み木が落ちる">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">0 個</div><div class="chip" id="chipR"></div></div>
+    <div class="hint" id="hint">左右に動かして離すと落ちる</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='seesaw';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const KINDS=[{n:'木',m:1,w:34,h:22,c:'#e0a96d'},{n:'箱',m:2,w:42,h:30,c:'#0a84ff'},{n:'鉄',m:3,w:30,h:26,c:'#8e8e93'},{n:'金',m:5,w:28,h:20,c:'#ffd60a'}];
+let state='menu',score=0,life=3,th=0,om=0,piles=[],cur=null,next=null,count=0,last,msg=null,falls=[],holdX=0,idle=0,L=300,balT=0,tip=false;
+function W(){return view.w}function H(){return view.h}
+function pick(){const r=Math.random(),lv=Math.min(1,count/30);return KINDS[r<.42-lv*.15?0:r<.72-lv*.1?1:r<.92-lv*.05?2:3]}
+function spawn(){cur={k:next||pick(),x:holdX,y:40,vy:0,drop:false};next=pick();idle=0}
+function start(){Kit.hideSheet();score=0;life=3;th=0;om=0;piles=[];falls=[];count=0;holdX=0;next=null;tip=false;balT=0;state='play';spawn();hud()}
+function pivot(){return{x:W()/2,y:H()*.68}}
+function toWorld(x,y){const p=pivot(),c=Math.cos(th),s=Math.sin(th);return{x:p.x+x*c-y*s,y:p.y+x*s+y*c}}
+function pileH(p){return p.b.reduce((a,b)=>a+b.h,0)}
+function land(){const b=cur.k,x=cur.x;let best=null;for(const p of piles){const pw=Math.max(...p.b.map(q=>q.w));if(Math.abs(p.x-x)<(pw+b.w)/2*.7&&(!best||Math.abs(p.x-x)<Math.abs(best.x-x)))best=p}
+  let px=x;if(best){best.b.push(b);px=best.x}else piles.push({x,v:0,b:[b],tt:0});count++;const pts=Math.round(b.m*10*(1+2*Math.min(1,Math.abs(px)/(L/2))));score+=pts;msg={t:'+'+pts,l:.6};Kit.tone(b.m>=3?220:330,.06,'triangle',.06);Kit.buzz(8);spawn();hud()}
+function update(dt){const g=600;
+  /* 板：重さ×距離で傾き、ばねで少し戻る。のせた重さが増えるほど戻りが弱くなる */let tau=0,M=0;for(const p of piles){const m=p.b.reduce((a,b)=>a+b.m,0);tau+=m*p.x;M+=m}
+  const k2=8/(1+M*.035);om+=(tau*.012*Math.cos(th)-th*k2-om*3)*dt;th+=om*dt;
+  const LIM=.5;if(Math.abs(th)>LIM){th=Math.sign(th)*LIM;om=0;if(!tip){tip=true;msg={t:'傾きすぎ！',l:1.2};Kit.tone(110,.3,'sawtooth',.08)}}
+  /* すべり */for(const p of piles){const s=Math.sin(th);if(Math.abs(th)>.16||Math.abs(p.v)>2){p.v+=g*s*dt-(Math.sign(p.v)*Math.min(Math.abs(p.v),g*.12*dt))}else p.v*=Math.pow(.01,dt);p.x+=p.v*dt;
+    if(Math.abs(p.x)>L/2){p.gone=true;const w=toWorld(p.x,0);for(const b of p.b)falls.push({b,x:w.x,y:w.y-10,vx:p.v*.6,vy:-40,r:0});life--;msg={t:'落ちた',l:1};Kit.tone(160,.25,'sine',.07);Kit.buzz([30,40,30]);hud()}}
+  /* 高く積みすぎた山は、傾くと上からくずれる */for(const p of piles){if(pileH(p)>100&&Math.abs(th)>.05){p.tt=(p.tt||0)+dt*(pileH(p)/100);if(p.tt>.7&&p.b.length>1){p.tt=0;const b=p.b.pop(),wp=toWorld(p.x,-10-pileH(p)-b.h/2);falls.push({b,x:wp.x,y:wp.y,vx:Math.sign(th)*60,vy:-60,r:0});life--;msg={t:'くずれた',l:1};Kit.tone(160,.25,'sine',.07);Kit.buzz([30,40,30]);hud()}}else p.tt=Math.max(0,(p.tt||0)-dt)}
+  piles=piles.filter(p=>!p.gone);
+  for(const f of falls){f.vy+=g*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.r+=f.vx*dt*.02}falls=falls.filter(f=>f.y<H()+60);
+  if(life<=0||tip&&!piles.length||tip&&Math.abs(th)>=.5&&Math.abs(om)<.01&&piles.every(p=>Math.abs(p.v)<1)){if(life<=0||tip){over();return}}
+  /* バランス点 */if(Math.abs(th)<.05&&piles.length){balT+=dt;if(balT>=1){balT=0;score+=1;hud()}}else balT=0;
+  if(cur){if(!cur.drop){cur.x+=(holdX-cur.x)*Math.min(1,dt*14);idle+=dt;if(idle>5){cur.drop=true;Kit.tone(440,.05,'sine',.03)}}else{cur.vy+=g*1.2*dt;cur.y+=cur.vy*dt;
+    /* 板の上の高さ（板の座標系） */const p=pivot();const c=Math.cos(th),s=Math.sin(th);const dx=cur.x;let top=-10;for(const q of piles){const pw=Math.max(...q.b.map(z=>z.w));if(Math.abs(q.x-dx)<(pw+cur.k.w)/2*.7)top=Math.min(top,-10-pileH(q))}
+    const surfY=p.y+dx*Math.tan(th)+top/Math.max(.5,c);if(cur.y+cur.k.h/2>=surfY){if(Math.abs(cur.x)>L/2+cur.k.w*.3){falls.push({b:cur.k,x:p.x+cur.x,y:cur.y,vx:0,vy:cur.vy,r:0});life--;msg={t:'板の外',l:1};hud();spawn()}else land()}}}
+  if(msg){msg.l-=dt;if(msg.l<=0)msg=null}}
+function over(){state='over';hud();Kit.chord([392,330,262],.18,'triangle',.07);
+  const nb=Kit.best(ID,score);Kit.sheet({title:nb?'ベスト更新':'くずれました',text:count+' 個の積み木をのせました。',body:Kit.list([['スコア',score+' 点',nb],['のせた数',count+' 個'],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}
+/* ---- 入力 ---- */
+const board=$('board');let pid=null;
+function setX(e){const r=board.getBoundingClientRect();holdX=Math.max(-L/2-20,Math.min(L/2+20,e.clientX-r.left-r.width/2));idle=0}
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();pid=e.pointerId;setX(e)});
+board.addEventListener('pointermove',e=>{if(e.pointerId===pid&&state==='play')setX(e)});
+board.addEventListener('pointerup',e=>{if(e.pointerId!==pid)return;pid=null;if(state==='play'&&cur&&!cur.drop){cur.x=holdX;cur.drop=true;Kit.tone(440,.05,'sine',.03)}});
+board.addEventListener('pointercancel',()=>{pid=null});
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='ArrowLeft')holdX=Math.max(-L/2-20,holdX-12);else if(e.key==='ArrowRight')holdX=Math.min(L/2+20,holdX+12);else if(e.key===' '||e.key==='ArrowDown'){if(cur&&!cur.drop)cur.drop=true;e.preventDefault()}else if(e.key==='p'||e.key==='Escape')pause()});
+/* ---- 描画 ---- */
+function block(b,x,y,dk){ctx.fillStyle=b.c;ctx.beginPath();ctx.roundRect?ctx.roundRect(x-b.w/2,y-b.h,b.w,b.h,4):ctx.rect(x-b.w/2,y-b.h,b.w,b.h);ctx.fill();ctx.fillStyle='rgba(255,255,255,.3)';ctx.fillRect(x-b.w/2+3,y-b.h+3,b.w-6,3);ctx.fillStyle=b.m>=5?'#8a6d00':'rgba(0,0,0,.55)';ctx.font=FONT(800,11);ctx.textAlign='center';ctx.fillText(b.m+'',x,y-b.h/2+4)}
+function draw(){const w=W(),h=H(),dk=isDark();L=Math.min(w*.84,340);ctx.clearRect(0,0,w,h);const p=pivot();
+  const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,dk?'#1a1530':'#fff3e0');g.addColorStop(1,dk?'#2a2140':'#ffe0c2');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  ctx.fillStyle=dk?'#3a2f52':'#e8c9a4';ctx.fillRect(0,p.y+56,w,h);
+  /* 支点 */ctx.fillStyle=dk?'#8e8e93':'#636366';ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-34,p.y+58);ctx.lineTo(p.x+34,p.y+58);ctx.fill();
+  /* 傾きメーター */ctx.strokeStyle=dk?'rgba(255,255,255,.2)':'rgba(0,0,0,.12)';ctx.lineWidth=6;ctx.beginPath();ctx.arc(p.x,p.y+60,40,Math.PI+.4,-.4);ctx.stroke();const ok=Math.abs(th)<.16;ctx.strokeStyle=Math.abs(th)<.05?'#30d158':ok?'#ffd60a':'#ff3b30';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(p.x,p.y+60);ctx.lineTo(p.x+Math.sin(th*2.5)*38,p.y+60-Math.cos(th*2.5)*38);ctx.stroke();
+  /* 板と積み木（板の座標系） */ctx.save();ctx.translate(p.x,p.y);ctx.rotate(th);ctx.fillStyle=dk?'#a87b4f':'#c8955a';ctx.beginPath();ctx.roundRect?ctx.roundRect(-L/2,-10,L,12,4):ctx.rect(-L/2,-10,L,12);ctx.fill();ctx.fillStyle='rgba(0,0,0,.15)';for(let i=-3;i<=3;i++)if(i)ctx.fillRect(i*L/8-1,-10,2,12);ctx.fillStyle='#ff3b30';ctx.fillRect(-2,-10,4,12);
+  for(const q of piles){let y=-10;const wob=(q.tt||0)>.05?Math.sin(performance.now()/50)*q.tt*3:0;q.b.forEach((b,i)=>{block(b,q.x+wob*i/q.b.length,y,dk);y-=b.h})}ctx.restore();
+  for(const f of falls){ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.r);block(f.b,0,f.b.h/2,dk);ctx.restore()}
+  if(cur&&state==='play'){if(!cur.drop){ctx.strokeStyle=dk?'rgba(255,255,255,.25)':'rgba(0,0,0,.15)';ctx.setLineDash([4,5]);ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(p.x+cur.x,cur.y);ctx.lineTo(p.x+cur.x,p.y+cur.x*Math.tan(th)-12);ctx.stroke();ctx.setLineDash([])}block(cur.k,p.x+cur.x,cur.y+cur.k.h/2,dk)}
+  if(next){ctx.fillStyle=dk?'#98989d':'#8e8e93';ctx.font=FONT(600,11);ctx.textAlign='right';ctx.fillText('つぎ',w-14,20);block({...next},w-30,56,dk)}
+  ctx.fillStyle=dk?'#98989d':'#8e8e93';ctx.font=FONT(600,11);ctx.textAlign='left';ctx.fillText('数字は重さ・遠いほど高得点',14,20);
+  if(msg){ctx.globalAlpha=Math.min(1,msg.l*2);ctx.fillStyle=dk?'#fff':'#1c1c1e';ctx.font=FONT(800,20);ctx.textAlign='center';ctx.fillText(msg.t,w/2,h*.22);ctx.globalAlpha=1}}
+function hud(){setT('sScore',score);setT('sLife',Math.max(0,life));setT('sBest',Kit.best(ID));setT('chipL',count+' 個');$('chipR').style.display='none';$('hint').style.opacity=state==='play'&&count<2?1:0}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play')update(dt);draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Seesaw',text:'重さのちがう積み木を板にのせて、釣り合いを保ちます。',body:Kit.list([['左右に動かして離す','積み木が落ちる'],['数字','積み木の重さ（金は 5）'],['重いものは','支点の近くに'],['遠くに置くほど','点が高い（最大 3 倍）'],['高く積みすぎると','傾いた時にくずれる'],['傾きが大きいと','積み木がすべる'],['落とせるのは','2 個まで（3 個目で終わり）'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'スタート',on:start}})}
+function pause(){if(state!=='play')return;state='paused';pid=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__seesaw={start,end(){if(state==='play'){life=0;over()}},
+  auto(i){if(state!=='play'||!cur||cur.drop)return;if(i%40!==0)return;/* 釣り合う位置を探す */let tau=0;for(const p of piles)tau+=p.b.reduce((a,b)=>a+b.m,0)*p.x;const x=Math.max(-L/2+20,Math.min(L/2-20,-tau/cur.k.m*.9+(Math.random()-.5)*30));holdX=x;cur.x=x;cur.drop=true},
+  get s(){return{state,score,life,count,th:+th.toFixed(3),piles:piles.length}}};
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Dodge</title>
+<meta name="claude:search" content="Dodge はスマートフォン向けの弾よけサバイバル。指をすべらせると自機が同じだけ動くので、指で弾が隠れない。四方から飛んでくる狙い撃ち、輪、らせん、レーザーをすり抜け、かすめるとボーナス、星を拾うと加点。ライフは 3。生き延びた時間と加点の合計を記録し、みんなでのスコア勝負にも対応する。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かな宇宙に光の粒が降る。
+IDEA: ぎりぎりをすり抜ける快感。かすめるほど点が入る。
+PICTURE: 濃紺の背景、色とりどりの光弾、白い小さな自機。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（スコア/ライフ/ベスト）→ 盤。
+*/
+
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">弾よけサバイバル</div><h1>Dodge</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sScore">0</b><span>スコア</span></div>
+    <div class="stat"><b id="sLife">3</b><span>ライフ</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+  </div>
+  <div class="board" id="board" aria-label="弾よけゲーム。指をすべらせて自機を動かす">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">ライフ 3</div><div class="chip" id="chipR">みんなで</div></div>
+    <div class="hint" id="hint">どこでも指をすべらせて動かす</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='dodge';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+let state='menu',score=0,life=3,t=0,bul=[],stars=[],lasers=[],parts=[],me={x:0,y:0,inv:0},last,grazeT=0,wave=0,nextWave=1.2,starT=4,flash=0,msg=null;
+const R=4,HIT=3;
+function W(){return view.w}function H(){return view.h}
+function start(){Kit.hideSheet();score=0;life=3;t=0;bul=[];stars=[];lasers=[];parts=[];wave=0;nextWave=1.2;starT=4;me={x:W()/2,y:H()*0.75,inv:1.5};state='play';hud()}
+const COLS=['#ff375f','#ff9f0a','#ffd60a','#30d158','#64d2ff','#bf5af2'];
+function emitPoint(){const s=Math.random()*4|0,w=W(),h=H();return s===0?{x:Math.random()*w,y:-10}:s===1?{x:w+10,y:Math.random()*h*0.7}:s===2?{x:-10,y:Math.random()*h*0.7}:{x:Math.random()*w,y:-10}}
+function shoot(x,y,a,sp,c,r){bul.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,c,r:r||5,g:false})}
+function spawnWave(){wave++;const lv=Math.min(1,t/120),k=Math.random(),w=W(),h=H();
+  if(k<0.3){/* 狙い撃ち */const p=emitPoint(),a=Math.atan2(me.y-p.y,me.x-p.x),n=3+Math.round(lv*4);for(let i=0;i<n;i++)setTimeout(()=>{if(state==='play')shoot(p.x,p.y,a+(Math.random()-.5)*.08,150+lv*90,'#ff375f',5)},i*110)}
+  else if(k<0.55){/* 輪 */const x=w*(.15+Math.random()*.7),y=-6+Math.random()*h*.25,n=12+Math.round(lv*12),o=Math.random();for(let i=0;i<n;i++)shoot(x,Math.max(10,y),o+i/n*Math.PI*2,90+lv*60,'#ffd60a',5)}
+  else if(k<0.75){/* らせん */const x=w/2+(Math.random()-.5)*w*.5,y=h*.12,n=24+Math.round(lv*20),o=Math.random()*6,dir=Math.random()<.5?1:-1;for(let i=0;i<n;i++)setTimeout(()=>{if(state==='play'){shoot(x,y,o+dir*i*.38,100+lv*50,'#64d2ff',4.5)}},i*55)}
+  else if(k<0.9){/* レーザー */const horiz=Math.random()<.5,n=1+(lv>.5?1:0);for(let i=0;i<n;i++)lasers.push({horiz,p:horiz?me.y+(Math.random()-.5)*80:me.x+(Math.random()-.5)*80,t:0,warn:1.1-lv*.3,on:.45,w:16})}
+  else{/* 雨 */const n=10+Math.round(lv*10);for(let i=0;i<n;i++)setTimeout(()=>{if(state==='play')shoot(Math.random()*W(),-8,Math.PI/2+(Math.random()-.5)*.3,120+Math.random()*80+lv*60,'#bf5af2',4)},i*90)}
+  nextWave=Math.max(.75,2.2-lv*1.3)*(0.8+Math.random()*.4)}
+function hit(){if(me.inv>0)return;life--;me.inv=2;flash=.4;Kit.buzz([40,40,60]);Kit.tone(150,.25,'sawtooth',.08);for(let i=0;i<24;i++){const a=Math.random()*7,s=40+Math.random()*120;parts.push({x:me.x,y:me.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.7,c:'#fff'})}
+  /* 周りの弾を消す */bul=bul.filter(b=>Math.hypot(b.x-me.x,b.y-me.y)>90);hud();if(life<=0)over()}
+function update(dt){t+=dt;score+=dt*10;me.inv=Math.max(0,me.inv-dt);flash=Math.max(0,flash-dt);
+  nextWave-=dt;if(nextWave<=0)spawnWave();starT-=dt;if(starT<=0){stars.push({x:30+Math.random()*(W()-60),y:40+Math.random()*(H()-100),t:6});starT=3.5+Math.random()*3}
+  const w=W(),h=H();
+  for(const b of bul){b.x+=b.vx*dt;b.y+=b.vy*dt;const d=Math.hypot(b.x-me.x,b.y-me.y);if(d<b.r+HIT-1)hit();else if(d<b.r+18&&!b.g&&me.inv<=0){b.g=true;score+=5;grazeT=.25;Kit.tone(1400,.03,'square',.02);parts.push({x:me.x,y:me.y,vx:(Math.random()-.5)*60,vy:-60,l:.4,c:'#ffd60a'})}}
+  bul=bul.filter(b=>b.x>-30&&b.x<w+30&&b.y>-40&&b.y<h+30);
+  for(const L of lasers){L.t+=dt;if(L.t>L.warn&&L.t<L.warn+L.on){const d=L.horiz?Math.abs(me.y-L.p):Math.abs(me.x-L.p);if(d<L.w/2+HIT)hit()}if(Math.abs(L.t-L.warn)<dt)Kit.tone(220,.3,'sawtooth',.04)}
+  lasers=lasers.filter(L=>L.t<L.warn+L.on);
+  for(const s of stars){s.t-=dt;if(Math.hypot(s.x-me.x,s.y-me.y)<18){s.t=-1;score+=50;Kit.chord([880,1175],.08,'triangle',.06);msg={t:'+50',x:s.x,y:s.y,l:.8}}}
+  stars=stars.filter(s=>s.t>0);
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}parts=parts.filter(p=>p.l>0);if(msg){msg.l-=dt;msg.y-=dt*30;if(msg.l<=0)msg=null}
+  grazeT=Math.max(0,grazeT-dt);hud()}
+function over(){state='over';score=Math.round(score);hud();Kit.chord([392,330,262],.18,'triangle',.07);
+  if(window.Net&&Net.on&&Net.info&&Net.info.me>=0){Net.score(score,true);Net.waitRank();return}
+  const nb=Kit.best(ID,score);Kit.sheet({title:nb?'ベスト更新':'ゲームオーバー',text:Math.floor(t)+' 秒生き延びました。',body:Kit.list([['スコア',score.toLocaleString()+' 点',nb],['生存時間',Math.floor(t)+' 秒'],['ベスト',Kit.best(ID).toLocaleString()+' 点']]),primary:{label:'もう一度',on:start}})}
+/* ---- 入力：相対移動 ---- */
+const board=$('board');let drag=null;
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();drag={x:e.clientX,y:e.clientY,id:e.pointerId};try{board.setPointerCapture(e.pointerId)}catch(_){}});
+board.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id||state!=='play')return;const k=1.25;me.x=Math.max(8,Math.min(W()-8,me.x+(e.clientX-drag.x)*k));me.y=Math.max(8,Math.min(H()-8,me.y+(e.clientY-drag.y)*k));drag.x=e.clientX;drag.y=e.clientY});
+const up=e=>{if(drag&&e.pointerId===drag.id)drag=null};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
+const keys={};addEventListener('keydown',e=>{if(Kit.sheetOpen())return;keys[e.key]=1;if(e.key==='p'||e.key==='Escape')pause()});addEventListener('keyup',e=>{keys[e.key]=0});
+function keyMove(dt){const s=220*dt;if(keys.ArrowLeft)me.x-=s;if(keys.ArrowRight)me.x+=s;if(keys.ArrowUp)me.y-=s;if(keys.ArrowDown)me.y+=s;me.x=Math.max(8,Math.min(W()-8,me.x));me.y=Math.max(8,Math.min(H()-8,me.y))}
+/* ---- 描画 ---- */
+const bgStars=[...Array(60)].map(()=>({x:Math.random(),y:Math.random(),s:Math.random()*1.4+.3,v:Math.random()*.03+.01}));
+function draw(){const w=W(),h=H(),dk=isDark();ctx.clearRect(0,0,w,h);const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,dk?'#05060f':'#0f1638');g.addColorStop(1,dk?'#120a24':'#2a1d5c');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  ctx.fillStyle='rgba(255,255,255,.55)';for(const s of bgStars){s.y=(s.y+s.v/60)%1;ctx.fillRect(s.x*w,s.y*h,s.s,s.s)}
+  for(const L of lasers){const on=L.t>L.warn;ctx.fillStyle=on?'rgba(255,55,95,.85)':'rgba(255,55,95,'+(.15+.15*Math.sin(L.t*30))+')';const ww=on?L.w:2;if(L.horiz)ctx.fillRect(0,L.p-ww/2,w,ww);else ctx.fillRect(L.p-ww/2,0,ww,h);if(on){ctx.fillStyle='rgba(255,255,255,.9)';if(L.horiz)ctx.fillRect(0,L.p-2,w,4);else ctx.fillRect(L.p-2,0,4,h)}}
+  for(const s of stars){ctx.save();ctx.translate(s.x,s.y);ctx.rotate(performance.now()/600);ctx.globalAlpha=s.t<1.5?(Math.sin(s.t*20)>0?1:.3):1;ctx.fillStyle='#ffd60a';ctx.beginPath();for(let i=0;i<10;i++){const r=i%2?4.5:10,a=i*Math.PI/5;ctx.lineTo(Math.sin(a)*r,-Math.cos(a)*r)}ctx.fill();ctx.restore()}
+  for(const b of bul){ctx.fillStyle=b.c;ctx.globalAlpha=.3;ctx.beginPath();ctx.arc(b.x,b.y,b.r+3,0,7);ctx.fill();ctx.globalAlpha=1;ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(b.x,b.y,b.r*.45,0,7);ctx.fill()}
+  for(const p of parts){ctx.globalAlpha=Math.max(0,p.l);ctx.fillStyle=p.c;ctx.fillRect(p.x-1.5,p.y-1.5,3,3)}ctx.globalAlpha=1;
+  if(state!=='over'||life>0){const blink=me.inv>0&&Math.sin(me.inv*30)>0;if(!blink){ctx.fillStyle=grazeT>0?'rgba(255,214,10,.35)':'rgba(255,255,255,.18)';ctx.beginPath();ctx.arc(me.x,me.y,14,0,7);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(me.x,me.y-11);ctx.lineTo(me.x+8,me.y+8);ctx.lineTo(me.x,me.y+4);ctx.lineTo(me.x-8,me.y+8);ctx.closePath();ctx.fill();ctx.fillStyle='#ff375f';ctx.beginPath();ctx.arc(me.x,me.y,HIT,0,7);ctx.fill()}}
+  if(msg){ctx.globalAlpha=Math.max(0,msg.l);ctx.fillStyle='#ffd60a';ctx.font=FONT(800,16);ctx.textAlign='center';ctx.fillText(msg.t,msg.x,msg.y);ctx.globalAlpha=1}
+  if(flash>0){ctx.fillStyle='rgba(255,55,95,'+flash*.6+')';ctx.fillRect(0,0,w,h)}
+  ctx.fillStyle='rgba(255,255,255,.7)';ctx.font=FONT(600,12);ctx.textAlign='left';ctx.fillText(Math.floor(t)+' 秒',12,20)}
+function hud(){setT('sScore',Math.round(score).toLocaleString());setT('sLife',Math.max(0,life));setT('sBest',Kit.best(ID).toLocaleString());setT('chipL','ライフ '+Math.max(0,life));$('chipR').style.display=window.Net&&Net.on?'':'none';$('hint').style.opacity=state==='play'&&t<3?1:0;if(window.Net&&Net.on&&state==='play')Net.score(Math.round(score))}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play'){keyMove(dt);update(dt)}draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Dodge',text:'四方から飛んでくる弾をすり抜けて、できるだけ長く生き延びます。',body:Kit.list([['指をすべらせる','自機が同じだけ動く（指で隠れない）'],['当たり判定','中心の赤い点だけ'],['かすめる','+5 点'],['星を拾う','+50 点'],['ライフ','3'],['ベスト',Kit.best(ID).toLocaleString()+' 点']])+Kit.soundRow(),primary:{label:'スタート',on:start}})}
+function pause(){if(state!=='play')return;state='paused';drag=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+if(window.Net)Net.init({game:ID,title:'Dodge',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+me={x:W()/2,y:H()*.75,inv:0};last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__dodge={start,end(){if(state==='play'){life=0;over()}},
+  auto(i){if(state!=='play')return;/* 一番近い弾から逃げる */let fx=0,fy=0;for(const b of bul){const dx=me.x-b.x,dy=me.y-b.y,d=Math.hypot(dx,dy)||1;if(d<90){fx+=dx/d/d*900;fy+=dy/d/d*900}}fx+=(W()/2-me.x)*.02;fy+=(H()*.7-me.y)*.02;me.x=Math.max(8,Math.min(W()-8,me.x+Math.max(-4,Math.min(4,fx))));me.y=Math.max(8,Math.min(H()-8,me.y+Math.max(-4,Math.min(4,fy))))},
+  get s(){return{state,score:Math.round(score),life,t:Math.round(t),bul:bul.length}}};
+}
+</script>
+</body>
+</html>
