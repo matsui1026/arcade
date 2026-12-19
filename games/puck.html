@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Puck</title>
+<meta name="description" content="指で動かすマレットでパックを打ち合うエアホッケー。2 人で別々の端末から対戦でき、ひとりならコンピューターと対戦。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board{background:#0b2545}
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.ctl.big{height:72px;font-size:18px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">エアホッケー</div><h1>Puck</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Puck の盤面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+const AW=.62,AH=1,MR=.052,BR=.032,GW=.28;
+function serve(S,toward){S.b={x:AW/2,y:toward===0?AH*.62:AH*.38,vx:0,vy:0};S.pause=.7}
+Versus.run({id:'puck',title:'Puck',min:2,max:2,aw:AW,ah:AH,ui:{point:true},
+  lead:'エアホッケー。自分のゴールを守りながら、相手のゴールへパックを打ち込む。',
+  help:[['動かす','指を置いた所へマレットが動く（自分の陣地の中だけ）'],['打つ','パックに向かって勢いよく動かすほど速く飛ぶ'],['勝ち','先に 7 点。3 分たったら、その時に多い方']],
+  netOptions:[{k:'to',label:'先取',ch:[['5','5 点'],['7','7 点']],d:'7'}],
+  rot(me){return me===1?Math.PI:0},
+  init(n,o){const S={p:[{x:AW/2,y:AH*.85,vx:0,vy:0,pts:0},{x:AW/2,y:AH*.15,vx:0,vy:0,pts:0}],to:+o.to||7,done:-1,msg:'',msgT:0,pause:0,hit:0};serve(S,0);return S},
+  step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;if(S.done>=0)return;S.tt=(S.tt||0)+dt;if(S.tt>180&&S.p[0].pts!==S.p[1].pts){S.done=S.p[0].pts>S.p[1].pts?0:1;fx('goal');return}
+    S.p.forEach((m,i)=>{const v=ins[i]||{};let tx=m.x,ty=m.y;if(v.p){tx=+v.px;ty=+v.py}
+      const lo=i===0?AH/2+MR:MR,hi=i===0?AH-MR:AH/2-MR;tx=Math.max(MR,Math.min(AW-MR,tx));ty=Math.max(lo,Math.min(hi,ty));
+      let dx=tx-m.x,dy=ty-m.y;const d=Math.hypot(dx,dy),mx=2.6*dt;if(d>mx){dx*=mx/d;dy*=mx/d}
+      m.vx=dx/dt;m.vy=dy/dt;m.x+=dx;m.y+=dy});
+    if(S.pause>0){S.pause-=dt;return}
+    const b=S.b;const sub=3;for(let k=0;k<sub;k++){const h=dt/sub;
+      b.x+=b.vx*h;b.y+=b.vy*h;
+      if(b.x<BR){b.x=BR;b.vx=Math.abs(b.vx)*.92;fx('wall')}if(b.x>AW-BR){b.x=AW-BR;b.vx=-Math.abs(b.vx)*.92;fx('wall')}
+      const inGoal=Math.abs(b.x-AW/2)<GW/2-BR*.3;
+      if(b.y<BR&&!inGoal){b.y=BR;b.vy=Math.abs(b.vy)*.92;fx('wall')}if(b.y>AH-BR&&!inGoal){b.y=AH-BR;b.vy=-Math.abs(b.vy)*.92;fx('wall')}
+      if(b.y<-BR){S.p[0].pts++;S.msg='{p} の得点';S.msgP=0;S.msgT=1.1;fx('goal');if(S.p[0].pts>=S.to){S.done=0}else serve(S,1);return}
+      if(b.y>AH+BR){S.p[1].pts++;S.msg='{p} の得点';S.msgP=1;S.msgT=1.1;fx('goal');if(S.p[1].pts>=S.to){S.done=1}else serve(S,0);return}
+      for(const m of S.p){const dx=b.x-m.x,dy=b.y-m.y,d=Math.hypot(dx,dy)||1e-4;if(d<MR+BR){const nx=dx/d,ny=dy/d;b.x=m.x+nx*(MR+BR);b.y=m.y+ny*(MR+BR);
+        const rvx=b.vx-m.vx,rvy=b.vy-m.vy,dot=rvx*nx+rvy*ny;if(dot<0){b.vx-=1.9*dot*nx;b.vy-=1.9*dot*ny;if(S.hit<=0){fx('hit');S.hit=.08}}
+        const cx=Math.max(BR,Math.min(AW-BR,b.x)),cy=Math.abs(b.x-AW/2)<GW/2?b.y:Math.max(BR,Math.min(AH-BR,b.y));if(cx!==b.x||cy!==b.y){const wx=cx!==b.x,wy=cy!==b.y;b.x=cx;b.y=cy;
+          /* 壁とマレットにはさまれたら、壁に沿って逃がす */if(wx){b.vx=(b.x<AW/2?1:-1)*.25;b.vy=(b.y>=m.y?1:-1)*.9}if(wy){b.vy=(b.y<AH/2?1:-1)*.25;b.vx=(b.x>=m.x?1:-1)*.9}
+          if(b.x<=BR+.002)b.vx=Math.abs(b.vx)+.2;if(b.x>=AW-BR-.002)b.vx=-Math.abs(b.vx)-.2;if(b.y<=BR+.002)b.vy=Math.abs(b.vy)+.2;if(b.y>=AH-BR-.002)b.vy=-Math.abs(b.vy)-.2;const ex=m.x-b.x,ey=m.y-b.y,ed=Math.hypot(ex,ey)||1e-4;if(ed<MR+BR){m.x=b.x+ex/ed*(MR+BR);m.y=b.y+ey/ed*(MR+BR)}}}}
+      const sp=Math.hypot(b.vx,b.vy);if(sp>2.4){b.vx*=2.4/sp;b.vy*=2.4/sp}}
+    if(S.hit>0)S.hit-=dt;const f=Math.max(0,1-.25*dt);b.vx*=f;b.vy*=f},
+  cpu(S,i,lv,rnd){const m=S.p[i],b=S.b;const home=i===0?AH*.9:AH*.1;const mine=i===0?b.y>AH/2:b.y<AH/2;
+    let tx,ty;
+    if(mine&&Math.abs(b.vy)<1.2){const gy=i===0?0:AH;const gx=AW/2+(Math.sin(performance.now()/900+i)*GW*.3);let ux=b.x-gx,uy=b.y-gy;const ud=Math.hypot(ux,uy)||1;tx=b.x+ux/ud*MR*.7;ty=b.y+uy/ud*MR*.7}
+    else{let px=b.x;if(Math.abs(b.vy)>.05){const tt=(home-b.y)/b.vy;if(tt>0){px=b.x+b.vx*tt;while(px<0||px>AW)px=px<0?-px:2*AW-px}}tx=AW/2+(px-AW/2)*.75+Math.sin(performance.now()/333+i*3)*[.09,.06,.035][lv];ty=home}
+    tx+=Math.sin(performance.now()/500+i)*[.05,.03,.012][lv];let dx=tx-m.x,dy=ty-m.y;const d=Math.hypot(dx,dy),mx=(mine&&Math.abs(b.vy)<1.2?[1.5,2,2.5]:[.8,1.1,1.5])[lv]/60;if(d>mx){dx*=mx/d;dy*=mx/d}return{p:1,px:m.x+dx,py:m.y+dy}},
+  draw(ctx,S,me){ctx.fillStyle='#0b2545';ctx.fillRect(-1,-1,AW+2,AH+2);
+    ctx.fillStyle='#e8f4fd';ctx.fillRect(0,0,AW,AH);
+    ctx.strokeStyle='rgba(255,55,95,.5)';ctx.lineWidth=.006;ctx.beginPath();ctx.moveTo(0,AH/2);ctx.lineTo(AW,AH/2);ctx.stroke();ctx.beginPath();ctx.arc(AW/2,AH/2,.09,0,7);ctx.stroke();
+    ctx.strokeStyle='rgba(10,132,255,.35)';ctx.beginPath();ctx.arc(AW/2,0,GW*.75,0,Math.PI);ctx.stroke();ctx.beginPath();ctx.arc(AW/2,AH,GW*.75,Math.PI,7);ctx.stroke();
+    ctx.fillStyle='#1c1c1e';ctx.fillRect(AW/2-GW/2,-.012,GW,.012);ctx.fillRect(AW/2-GW/2,AH,GW,.012);
+    ctx.strokeStyle='#8e8e93';ctx.lineWidth=.012;ctx.strokeRect(-.006,-.006,AW+.012,AH+.012);
+    if(S.b){ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.arc(S.b.x+.005,S.b.y+.007,BR,0,7);ctx.fill();ctx.fillStyle='#1c1c1e';ctx.beginPath();ctx.arc(S.b.x,S.b.y,BR,0,7);ctx.fill();ctx.strokeStyle='#ffd60a';ctx.lineWidth=.006;ctx.beginPath();ctx.arc(S.b.x,S.b.y,BR*.6,0,7);ctx.stroke()}
+    S.p.forEach((m,i)=>{ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.arc(m.x+.006,m.y+.009,MR,0,7);ctx.fill();
+      ctx.fillStyle=Versus.COLORS[i];ctx.beginPath();ctx.arc(m.x,m.y,MR,0,7);ctx.fill();ctx.fillStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.arc(m.x,m.y,MR*.55,0,7);ctx.fill();
+      if(i===me){ctx.strokeStyle='#fff';ctx.lineWidth=.008;ctx.beginPath();ctx.arc(m.x,m.y,MR,0,7);ctx.stroke()}})},
+  score(S,i){return String(S.p[i].pts)},
+  result(S){if(S.done<0)return null;return{rank:[S.done,1-S.done],text:S.p[0].pts+' - '+S.p[1].pts}},
+  sfx:{hit:()=>{Kit.tone(520,.04,'triangle',.07);Kit.buzz(6)},wall:()=>Kit.tone(300,.03,'square',.03),goal:()=>Kit.chord([784,1046],.09,'triangle',.06),go:()=>Kit.tone(880,.08)}
+});
+
+}
+</script>
+</body>
+</html>

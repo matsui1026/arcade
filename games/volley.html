@@ -41,6 +41,8 @@ LAYOUT: 戻る → 大見出し → 成績行（連勝/スコア/ベスト）→
   </div>
 </div>
 <script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/duo.js"></script>
 <script>
 {
 const ID='volley';
@@ -67,13 +69,14 @@ function hitSlime(s){const dx=B.x-s.x,dy=B.y-s.y,d=Math.hypot(dx,dy),R=SR()+BR()
   const rvx=B.vx-s.vx,rvy=B.vy-s.vy,dot=rvx*nx+rvy*ny;if(dot<0){B.vx=rvx-2*dot*nx+s.vx;B.vy=rvy-2*dot*ny+s.vy}
   const min=view.h*.95;const sp=Math.hypot(B.vx,B.vy);if(sp<min){B.vx=B.vx/sp*min||0;B.vy=B.vy/sp*min||-min}
   const max=view.h*1.9;if(sp>max){B.vx*=max/sp;B.vy*=max/sp}B.vy=Math.min(B.vy,-view.h*.35);return true}return false}
-function point(toPlayer){if(toPlayer){ps++;stats.points++;Kit.chord([659,784],.1,'triangle',.06)}else{cs++;stats.lost++;Kit.tone(200,.25,'sawtooth',.06);Kit.buzz(30)}
+function point(toPlayer){if(online){touches=0;if(toPlayer)ps++;else cs++;Kit.chord([659,784],.08,'triangle',.05);if(ps>=nWin||cs>=nWin){state='over';nShown=nG;nOver()}else{banner=ps+' - '+cs;bT=.9;reset(toPlayer?0:1)}hud();return}
+  if(toPlayer){ps++;stats.points++;Kit.chord([659,784],.1,'triangle',.06)}else{cs++;stats.lost++;Kit.tone(200,.25,'sawtooth',.06);Kit.buzz(30)}
   stats.maxRally=Math.max(stats.maxRally,touches);touches=0;
   if(ps>=WIN){wins++;match++;Kit.chord([523,659,784,1046],.12,'sine',.06);banner=wins+' 連勝';bT=1.6;state='between';setTimeout(()=>{if(state==='between'){startMatch();hud()}},1500)}
   else if(cs>=WIN){over()}else{banner=ps+' - '+cs;bT=.9;reset(toPlayer?0:1)}hud()}
 function step(dt){if(bT>0)bT-=dt;
   const a=autoP?ai(P,1,dt,true,.95):input;moveSlime(P,a.l,a.r,a.j,0,W()/2-3,dt);
-  const b=ai(Q,0,dt,false,lvl());moveSlime(Q,b.l,b.r,b.j,W()/2+3,W(),dt,.6+lvl()*.4);
+  let b;if(online){const v=(Net.inputs()[1])||{};b={l:v.l?1:0,r:v.r?1:0,j:v.j?1:0}}else b=ai(Q,0,dt,false,lvl());moveSlime(Q,b.l,b.r,b.j,W()/2+3,W(),dt,online?.95:.6+lvl()*.4);
   if(wait>0){wait-=dt;B.x=serve===0?P.x:Q.x;if(wait<=0){B.vy=0}return}
   B.vy+=view.h*1.35*dt;B.x+=B.vx*dt;B.y+=B.vy*dt;B.spin+=B.vx*dt*.05;const r=BR();
   if(B.x<r){B.x=r;B.vx=Math.abs(B.vx)*.9}if(B.x>W()-r){B.x=W()-r;B.vx=-Math.abs(B.vx)*.9}if(B.y<r-view.h*.4){B.vy=Math.abs(B.vy)}
@@ -105,17 +108,41 @@ function draw(){const w=view.w,h=view.h;if(!w||!h)return;const sky=ctx.createLin
   if(bT>0&&banner){ctx.globalAlpha=Math.min(1,bT*2);ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=5;ctx.font='700 30px -apple-system,system-ui';ctx.strokeText(banner,w/2,h*.36);ctx.fillText(banner,w/2,h*.36);ctx.globalAlpha=1}}
 
 const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
-function hud(){setT('sWin',String(wins));setT('sScore',ps+' - '+cs);setT('sBest',String(Math.max(Kit.best(ID),wins)));setT('chipL','第 '+match+' 試合');setT('chipR','相手の強さ '+Math.round(lvl()*10));
+function hud(){setT('sWin',String(wins));setT('sScore',ps+' - '+cs);setT('sBest',String(Math.max(Kit.best(ID),wins)));setT('chipL',online?'青 '+nName(0):'第 '+match+' 試合');setT('chipR',online?'オレンジ '+nName(1):'相手の強さ '+Math.round(lvl()*10));
   $('hint').style.opacity=state==='play'&&match===1&&ps+cs<2?1:0}
-function menu(){if(state==='play')state='paused';Kit.sheet({title:'Volley',text:'1 対 1 のビーチバレーです。相手のコートにボールを落とすと 1 点。',
+function menu(){if(online){Net.open();return}if(state==='play')state='paused';Kit.sheet({title:'Volley',text:'1 対 1 のビーチバレーです。相手のコートにボールを落とすと 1 点。',
   body:Kit.list([['動く','◀ ▶ を押し続ける（矢印キーも可）'],['ジャンプ','ジャンプボタン（↑ キーも可）'],['返す角度','頭のてっぺんなら高く、端なら低く速く'],['勝ち','先に 7 点。勝つたびに相手が強くなる'],['ベスト',Kit.best(ID)+' 連勝']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
-function pause(){if(state!=='play')return;state='paused';input={l:0,r:0,j:0};Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['スコア',ps+' - '+cs],['連勝',wins+' 勝']])+Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+function pause(){if(online||state!=='play')return;state='paused';input={l:0,r:0,j:0};Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['スコア',ps+' - '+cs],['連勝',wins+' 勝']])+Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
 $('pause').addEventListener('click',pause);Kit.onHide(pause);
-for(const [id,k] of [['bL','l'],['bR','r'],['bJ','j']]){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();input[k]=1;b.setPointerCapture&&b.setPointerCapture(e.pointerId)});const off=()=>{input[k]=0};b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('contextmenu',e=>e.preventDefault())}
+for(const [id,k] of [['bL','l'],['bR','r'],['bJ','j']]){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();input[k]=1;nSend();b.setPointerCapture&&b.setPointerCapture(e.pointerId)});const off=()=>{input[k]=0;nSend()};b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('contextmenu',e=>e.preventDefault())}
 const KM={ArrowLeft:'l',a:'l',ArrowRight:'r',d:'r',ArrowUp:'j',w:'j',' ':'j'};
-addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(KM[e.key]){input[KM[e.key]]=1;e.preventDefault()}if(e.key==='p'||e.key==='Escape')pause()});addEventListener('keyup',e=>{if(KM[e.key])input[KM[e.key]]=0});
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(KM[e.key]){input[KM[e.key]]=1;nSend();e.preventDefault()}if(e.key==='p'||e.key==='Escape')pause()});addEventListener('keyup',e=>{if(KM[e.key]){input[KM[e.key]]=0;nSend()}});
 let autoP=false,last=performance.now();
-function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play'||state==='between')step(dt);draw();hud();requestAnimationFrame(frame)}
+/* ---------- みんなで（2 人。ホスト＝左の青、もう 1 人＝右のオレンジ） ---------- */
+let online=false,nInfo=null,nMe=0,nNames=['',''],nBuf=Duo.buffer(),nShown=-1,nG=0,nTc=0,nSc='';
+function nHost(){return online&&nInfo&&nInfo.host}
+function nName(i){return i===nMe?'あなた':(nNames[i]||'相手')}
+function nSnap(){const w=W(),h=view.h;return Duo.pack({g:nG,P:[P.x/w,P.y/h],Q:[Q.x/w,Q.y/h],B:[B.x/w,B.y/h,B.spin],ps,cs,bn:banner,bT,tc:touches+stats.points+stats.lost,st:state==='over'?'over':'play'})}
+function nApply(s){const w=W(),h=view.h;P.x=s.P[0]*w;P.y=s.P[1]*h;Q.x=s.Q[0]*w;Q.y=s.Q[1]*h;B.x=s.B[0]*w;B.y=s.B[1]*h;B.spin=s.B[2];
+  if(s.ps!==ps||s.cs!==cs){if(nSc)Kit.chord([659,784],.08,'triangle',.05);nSc=1}ps=s.ps;cs=s.cs;banner=s.bn;bT=s.bT;
+  if(s.tc>nTc){Kit.tone(420+Math.random()*80,.05,'triangle',.06)}nTc=s.tc;
+  if(s.st==='over'&&nShown!==s.g){nShown=s.g;nOver()}}
+function nSend(){if(online&&!nHost()&&nMe>=0)Net.input({l:input.l,r:input.r,j:input.j})}
+function nOver(){state='over';const won=(nMe===0?ps:cs)>(nMe===0?cs:ps);Kit.chord(won?[523,659,784,1046]:[392,330,262],.15,'sine',.07);
+  Kit.sheet({title:won?'勝ち':'負け',text:ps+' - '+cs+'（'+nName(0)+' 対 '+nName(1)+'）',body:Kit.list([[nName(0),ps+' 点',nMe===0],[nName(1),cs+' 点',nMe===1]]),
+    primary:nHost()?{label:'もう一度',on:()=>Net.rematch()}:{label:'閉じる',on:()=>{}},secondary:{label:'部屋',on:()=>Net.open()}})}
+Net.init({game:ID,title:'Volley',min:2,max:2,mode:'live',options:[{k:'to',label:'先取',ch:[['5','5 点'],['7','7 点']],d:'7'}],
+  onStart(i){online=true;nInfo=i;nMe=i.me;nNames=i.seats.map(s=>s.n);Kit.hideSheet();nBuf.clear();nG=i.g;nShown=-1;nTc=0;nSc='';
+    input={l:0,r:0,j:0};stats={points:0,lost:0,rally:0,maxRally:0};ps=0;cs=0;touches=0;match=1;reset(0);banner='みんなで対戦';bT=1.6;state='play';nWin=+i.o.to||7;hud()},
+  onState(s,i){nInfo=i;nMe=i.me;if(s&&s.P)nBuf.push(s)},
+  onPeers(i){if(!online)return;nInfo=i;nMe=i.me;nNames=i.seats.map(s=>s.n)},
+  onLobby(){if(state==='play')state='paused'},
+  onLeave(){online=false;nInfo=null;state='menu';menu()}});
+let nWin=7;window.__net={get on(){return online},snap:nSnap,buf:nBuf,over:()=>{ps=nWin;point(true)}};
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;
+  if(online&&!nHost()){const s=nBuf.get();if(s)nApply(s);if(bT>0)bT-=dt}
+  else{if(state==='play'||state==='between')step(dt);if(online)Net.state(nSnap())}
+  draw();hud();requestAnimationFrame(frame)}
 reset(0);requestAnimationFrame(frame);menu();
 window.__volley={start,end(){if(state!=='over')over()},auto(i){autoP=true},
   get s(){return{state:state==='between'?'play':state,wins,ps,cs,match}}};

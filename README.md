@@ -1,6 +1,6 @@
 # Arcade
 
-スマートフォン向けのミニゲーム 121 本を集めたゲーム集です。ビルド不要の静的サイトで、GitHub Pages でそのまま動きます。
+スマートフォン向けのミニゲーム 127 本を集めたゲーム集です。ビルド不要の静的サイトで、GitHub Pages でそのまま動きます。
 
 ## 遊び方
 
@@ -9,7 +9,7 @@
 
 ## みんなで遊ぶ（別々の端末で同時プレイ）
 
-対応ゲーム（37 本）では、ヘッダーの「みんなで」から別々の端末で一緒に遊べます。アカウントや登録は要りません。
+対応ゲーム（48 本）では、ヘッダーの「みんなで」から別々の端末で一緒に遊べます。アカウントや登録は要りません。
 
 1. 1 台目で同じゲームを開き、「みんなで」→ 名前を入れて「部屋を作る」。4 文字のコードが出ます。
 2. 2 台目以降も同じ Arcade のリンクを開き、同じゲームの「みんなで」→ コードを入れて「入る」。
@@ -22,6 +22,14 @@
 - `shared/net.js`：部屋・待合室・対局の進め方（ゲームから使う API）。
 - `shared/room.js`：端末どうしの通信。PeerJS（WebRTC）で直接つなぎます。相手を探す手伝い（シグナリング）だけ PeerJS の公開サーバー（0.peerjs.com）を使います。
 - `shared/vendor/peerjs.min.js`：PeerJS 1.5.5（MIT License）。
+- `shared/versus.js`：対戦ゲームの共通エンジン。Push・Puck・Quad・Tag・Grab・Tug が使う。ホストの端末だけが試合を動かし、ほかの人は入力を送って、届いた状態を少し遅らせてなめらかに描く。
+- `shared/duo.js`：既存ゲーム（Volley・Duel・Bumper・Tank・Crown）を同じやり方で「みんなで」に対応させるための小さな道具。
+
+### 対戦の種類
+
+- **リアルタイム対戦（ホストが動かす）：** Push, Puck, Quad, Tag, Grab, Tug, Volley, Duel, Bumper, Tank, Crown, Rush, Draw, Splat, Coil
+- **手番で交互に：** Five, Drop, Flip, Checkers, Boxes, Pairs, Cue, Yacht, Curl, Salvo
+- **スコア勝負（同じ条件でそれぞれ遊ぶ）：** Carrom, Dart, Arrow, Skee, Swat, Gallery, Fairway, Putt, Strike, Hoop ほか
 
 ### つながらないとき
 

@@ -36,6 +36,8 @@ LAYOUT: 戻る → 大見出し → 成績行（面/ライフ/ベスト）→ �
   </div>
 </div>
 <script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/duo.js"></script>
 <script>
 {
 const ID='tank';
@@ -44,7 +46,7 @@ let C=Kit.colors();Kit.onTheme(c=>{C=c});
 const view=Kit.canvas($('cv'),()=>{});const ctx=view.ctx;
 const NC=9,MAXS=3;
 let state='menu',stage=1,cleared=0,lives=3,grid=[],NR=13,me=null,foes=[],shells=[],fx=[],stick=null,stats,bestAt=0,banner='',bT=0,inv=0,elapsed=0;
-function cs(){return view.w/NC}function oy(){return (view.h-NR*cs())/2}
+function cs(){return online?Math.min(view.w/NC,view.h/NR):view.w/NC}function oy(){return (view.h-NR*cs())/2}function ox(){return online?(view.w-NC*cs())/2:0}
 function solid(cx,cy){if(cx<0||cy<0||cx>=NC||cy>=NR)return true;return grid[cy][cx]===1}
 function solidAt(x,y){return solid(Math.floor(x),Math.floor(y))}
 function build(){NR=Math.max(10,Math.min(16,Math.floor(view.h/cs())));grid=[];const R=Kit.rng(stage*7919+Date.now()%1000);
@@ -60,9 +62,9 @@ function start(){Kit.hideSheet();bestAt=Kit.best(ID);stage=1;cleared=0;lives=3;e
 function move(t,dx,dy){const r=t.r;let nx=t.x+dx;if(!hits(nx,t.y,r)&&!tankHit(t,nx,t.y))t.x=nx;let ny=t.y+dy;if(!hits(t.x,ny,r)&&!tankHit(t,t.x,ny))t.y=ny}
 function hits(x,y,r){for(const [ox,oy2] of [[-r,-r],[r,-r],[-r,r],[r,r],[0,-r],[0,r],[-r,0],[r,0]])if(solidAt(x+ox*.95,y+oy2*.95))return true;return false}
 function tankHit(t,x,y){for(const o of [me,...foes]){if(o===t||!o)continue;if(Math.hypot(o.x-x,o.y-y)<t.r+o.r)return true}return false}
-function fire(t,ang){if(t.me){if(shells.filter(s=>s.me).length>=MAXS||t.cd>0)return;t.cd=.22;stats.shots++}
+function fire(t,ang){if(online){if(shells.filter(s=>s.o===t.seat).length>=MAXS||t.cd>0)return;t.cd=.25}else if(t.me){if(shells.filter(s=>s.me).length>=MAXS||t.cd>0)return;t.cd=.22;stats.shots++}
   const sx=t.x+Math.cos(ang)*t.r*1.4,sy=t.y+Math.sin(ang)*t.r*1.4;if(solidAt(sx,sy))return;const sp=t.me?6.5:t.k==='ace'?6:4.6;
-  shells.push({x:sx,y:sy,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp,b:t.me?1:t.k==='ace'?1:0,me:!!t.me,life:4,bounced:false});t.ta=ang;Kit.tone(t.me?520:300,.06,'square',.05);if(t.me)Kit.buzz(6)}
+  shells.push({x:sx,y:sy,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp,b:t.me||online?1:t.k==='ace'?1:0,me:online?t.seat===nMe:!!t.me,o:t.seat,life:4,bounced:false});t.ta=ang;Kit.tone(t.me?520:300,.06,'square',.05);if(t.me)Kit.buzz(6)}
 function los(a,b){const d=Math.hypot(b.x-a.x,b.y-a.y),n=Math.ceil(d*4);for(let i=1;i<n;i++){const x=a.x+(b.x-a.x)*i/n,y=a.y+(b.y-a.y)*i/n;if(solidAt(x,y))return false}return true}
 function boom(x,y,big){fx.push({x,y,t:0,big});Kit.tone(big?90:160,big?.4:.15,'sawtooth',.08);Kit.buzz(big?[40,30,40]:15)}
 function step(dt){elapsed+=dt;if(bT>0)bT-=dt;if(inv>0)inv-=dt;me.cd-=dt;
@@ -92,33 +94,86 @@ function tank(t,col){const S=cs(),x=t.x*S,y=oy()+t.y*S,r=t.r*S;if(t.me&&inv>0&&M
   ctx.fillStyle=t.hit>0?'#fff':col;ctx.beginPath();ctx.roundRect?ctx.roundRect(-r*.95,-r*.7,r*1.9,r*1.4,r*.3):ctx.rect(-r*.95,-r*.7,r*1.9,r*1.4);ctx.fill();
   ctx.rotate(t.ta-t.a);ctx.fillStyle='#1c1c1e';ctx.fillRect(0,-r*.15,r*1.45,r*.3);ctx.fillStyle=t.hit>0?'#fff':col;ctx.beginPath();ctx.arc(0,0,r*.48,0,7);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=1.5;ctx.stroke();
   if(t.k==='ace'){ctx.fillStyle='#ffd60a';ctx.beginPath();ctx.arc(0,0,r*.18,0,7);ctx.fill()}ctx.restore()}
-function draw(){const w=view.w,h=view.h;if(!w||!h)return;const S=cs(),Y=oy();
+function draw(){if(online){ctx.save();ctx.translate(ox(),0);draw0();ctx.restore()}else draw0()}
+function draw0(){const w=view.w,h=view.h;if(!w||!h)return;const S=cs(),Y=oy();
   ctx.fillStyle='#e8e3d6';ctx.fillRect(0,0,w,h);ctx.strokeStyle='rgba(10,132,255,.10)';ctx.lineWidth=1;for(let x=0;x<=NC;x++){ctx.beginPath();ctx.moveTo(x*S,Y);ctx.lineTo(x*S,Y+NR*S);ctx.stroke()}for(let y=0;y<=NR;y++){ctx.beginPath();ctx.moveTo(0,Y+y*S);ctx.lineTo(w,Y+y*S);ctx.stroke()}
   for(let y=0;y<NR;y++)for(let x=0;x<NC;x++)if(grid[y]&&grid[y][x]){const px=x*S,py=Y+y*S;ctx.fillStyle='#b5834a';ctx.fillRect(px,py,S,S);ctx.fillStyle='#d19d5f';ctx.fillRect(px+2,py+2,S-4,S*.45);ctx.strokeStyle='#8a5c2c';ctx.lineWidth=1.5;ctx.strokeRect(px+1,py+1,S-2,S-2);ctx.beginPath();ctx.moveTo(px+2,py+2);ctx.lineTo(px+S-2,py+S-2);ctx.stroke()}
   if(Y>0){ctx.fillStyle='#8a5c2c';ctx.fillRect(0,0,w,Y);ctx.fillRect(0,Y+NR*S,w,h)}
-  for(const f of foes)tank(f,f.k==='fast'?'#ff9f0a':f.k==='ace'?'#bf5af2':'#ff453a');tank(me,'#0a84ff');
-  for(const s of shells){const x=s.x*S,y=Y+s.y*S;ctx.fillStyle=s.me?'#0a84ff':'#1c1c1e';ctx.beginPath();ctx.arc(x,y,S*.09,0,7);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-s.vx*S*.03,y-s.vy*S*.03);ctx.stroke()}
+  for(const f of foes)tank(f,f.col||(f.k==='fast'?'#ff9f0a':f.k==='ace'?'#bf5af2':'#ff453a'));if(me&&!(online&&me.dead))tank(me,me.col||'#0a84ff');
+  for(const s of shells){const x=s.x*S,y=Y+s.y*S;ctx.fillStyle=online?(SEATC[s.o]||'#1c1c1e'):s.me?'#0a84ff':'#1c1c1e';ctx.beginPath();ctx.arc(x,y,S*.09,0,7);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-s.vx*S*.03,y-s.vy*S*.03);ctx.stroke()}
   for(const f of fx){if(f.flash){ctx.fillStyle='rgba(255,59,48,'+(.3*(1-f.t/.7))+')';ctx.fillRect(0,0,w,h);continue}const k=f.t/.7,x=f.x*S,y=Y+f.y*S;
     if(f.puff){ctx.fillStyle='rgba(120,120,120,'+(1-k)+')';ctx.beginPath();ctx.arc(x,y,S*.15*(1+k),0,7);ctx.fill()}else{ctx.fillStyle='rgba(255,159,10,'+(1-k)+')';ctx.beginPath();ctx.arc(x,y,S*(.3+k*.6),0,7);ctx.fill();ctx.fillStyle='rgba(255,214,10,'+(1-k)+')';ctx.beginPath();ctx.arc(x,y,S*(.15+k*.3),0,7);ctx.fill()}}
   if(stick&&stick.moved&&state==='play'){ctx.strokeStyle='rgba(10,132,255,.45)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(stick.x0,stick.y0,30,0,7);ctx.stroke();const dx=stick.x-stick.x0,dy=stick.y-stick.y0,L=Math.hypot(dx,dy),k=L>30?30/L:1;ctx.fillStyle='rgba(10,132,255,.6)';ctx.beginPath();ctx.arc(stick.x0+dx*k,stick.y0+dy*k,12,0,7);ctx.fill()}
   if(bT>0&&banner){ctx.globalAlpha=Math.min(1,bT*2);ctx.fillStyle='#1c1c1e';ctx.font='700 28px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(banner,w/2,h*.42);ctx.globalAlpha=1}}
 
 const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
-function hud(){setT('sStage',String(stage));setT('sLife',String(Math.max(0,lives)));setT('sBest',String(Math.max(Kit.best(ID),cleared)));setT('chipL','敵 '+foes.length);setT('chipR','弾 '+(MAXS-shells.filter(s=>s.me).length));
+function hud(){if(online){setT('sStage','—');setT('sLife',String(me?Math.max(0,me.hp):0));setT('chipL','残り '+(nT.filter(t=>!t.dead).length||(foes.length+(me&&!me.dead?1:0)))+' 台');setT('chipR','弾 '+(MAXS-shells.filter(s=>s.o===nMe).length));$('hint').style.opacity=0;return}
+  setT('sStage',String(stage));setT('sLife',String(Math.max(0,lives)));setT('sBest',String(Math.max(Kit.best(ID),cleared)));setT('chipL','敵 '+foes.length);setT('chipR','弾 '+(MAXS-shells.filter(s=>s.me).length));
   $('hint').style.opacity=state==='play'&&stage===1&&elapsed<6?1:0}
-function menu(){if(state==='play')state='paused';Kit.sheet({title:'Tank',text:'敵の戦車をすべて倒すと次の面へ進みます。',
+function menu(){if(online){Net.open();return}if(state==='play')state='paused';Kit.sheet({title:'Tank',text:'敵の戦車をすべて倒すと次の面へ進みます。',
   body:Kit.list([['走る','指を置いて、行きたい向きへドラッグ'],['撃つ','撃ちたい場所をタップ（同時に 3 発まで）'],['跳弾','自分の弾は壁で 1 回はね返る'],['敵','赤はふつう、橙は速い、紫は 2 発で倒れて跳弾も使う'],['ライフ','3 つ。3 面ごとに 1 つ戻る'],['ベスト',Kit.best(ID)+' 面']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
-function pause(){if(state!=='play')return;state='paused';stick=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['面','第 '+stage+' 面'],['ライフ',lives]])+Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
+function pause(){if(online||state!=='play')return;state='paused';stick=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['面','第 '+stage+' 面'],['ライフ',lives]])+Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
 $('pause').addEventListener('click',pause);Kit.onHide(pause);
 const board=$('board');const pos=e=>{const r=board.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-function fireAt(px,py){const S=cs();fire(me,Math.atan2((py-oy())/S-me.y,px/S-me.x))}
+function fireAt(px,py){const S=cs();const a=Math.atan2((py-oy())/S-me.y,(px-ox())/S-me.x);if(online){nIn.f++;nIn.fa=Math.round(a*1000)/1000;nSendIn();return}fire(me,a)}
 board.addEventListener('pointerdown',e=>{e.preventDefault();if(state!=='play')return;const [x,y]=pos(e);if(stick&&stick.id!==e.pointerId){fireAt(x,y);return}board.setPointerCapture&&board.setPointerCapture(e.pointerId);stick={id:e.pointerId,x0:x,y0:y,x,y,t:performance.now(),moved:false}});
 board.addEventListener('pointermove',e=>{if(!stick||stick.id!==e.pointerId)return;const [x,y]=pos(e);stick.x=x;stick.y=y;if(Math.hypot(x-stick.x0,y-stick.y0)>12)stick.moved=true});
 const up=e=>{if(!stick||stick.id!==e.pointerId)return;if(!stick.moved&&state==='play')fireAt(stick.x0,stick.y0);stick=null};
 board.addEventListener('pointerup',up);board.addEventListener('pointercancel',()=>{stick=null});board.addEventListener('contextmenu',e=>e.preventDefault());
-const keys={};addEventListener('keydown',e=>{if(Kit.sheetOpen())return;keys[e.key]=1;if(e.key===' '&&me)fire(me,me.ta);if(e.key==='p'||e.key==='Escape')pause()});addEventListener('keyup',e=>{keys[e.key]=0});
+const keys={};addEventListener('keydown',e=>{if(Kit.sheetOpen())return;keys[e.key]=1;if(e.key===' '&&me){if(online){nIn.f++;nIn.fa=me.ta;nSendIn()}else fire(me,me.ta)}if(e.key==='p'||e.key==='Escape')pause()});addEventListener('keyup',e=>{keys[e.key]=0});
 let last=performance.now();
-function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state==='play'){const kx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),ky=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);if(kx||ky){move(me,kx*2.6*dt,ky*2.6*dt);me.a=Math.atan2(ky,kx);me.ta=me.a}step(dt)}draw();hud();requestAnimationFrame(frame)}
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  if(online){nLocal();if(nHost()){if(state==='play')nStep(dt);Net.state(nSnap())}else{const s=nBuf.get();if(s)nApply(s);for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.7);if(bT>0)bT-=dt}draw();hud();requestAnimationFrame(frame);return}
+  if(state==='play'){const kx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),ky=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);if(kx||ky){move(me,kx*2.6*dt,ky*2.6*dt);me.a=Math.atan2(ky,kx);me.ta=me.a}step(dt)}draw();hud();requestAnimationFrame(frame)}
+/* ---------- みんなで（2〜4 台。体力 3、最後に残った戦車の勝ち） ---------- */
+const SEATC=['#0a84ff','#ff453a','#30d158','#ff9f0a'],SPAWN=[[1.5,11.5],[7.5,1.5],[7.5,11.5],[1.5,1.5]];
+let online=false,nInfo=null,nMe=0,nNames=[],nBuf=Duo.buffer(),nShown=-1,nG=0,nT=[],nIn={x:0,y:0,f:0,fa:0},nSent='',nLastF={},nWin=-1,nOrder=[];
+function nHost(){return online&&nInfo&&nInfo.host}
+function nName(i){return i===nMe?'あなた':(nNames[i]||('P'+(i+1)))}
+function nBuild(seed){NR=13;const R=Kit.rng(seed);grid=[];for(let y=0;y<NR;y++){grid.push([]);for(let x=0;x<NC;x++)grid[y].push(0)}
+  /* 点対称の壁 */for(let i=0;i<9;i++){const x=Math.floor(R()*NC),y=1+Math.floor(R()*(NR/2-1)),hz=R()<.5,len=1+Math.floor(R()*3);
+    for(let k=0;k<len;k++){const xx=hz?x+k:x,yy=hz?y:y+k;if(xx<NC&&yy<NR){grid[yy][xx]=1;grid[NR-1-yy][NC-1-xx]=1}}}
+  for(const [sx,sy] of SPAWN)for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const gx=Math.floor(sx)+dx,gy=Math.floor(sy)+dy;if(gx>=0&&gy>=0&&gx<NC&&gy<NR)grid[gy][gx]=0}}
+function nSetup(){nBuild(nG*7919+(nInfo.code||'').charCodeAt(0));nT=[];const n=nInfo.n;
+  for(let i=0;i<n;i++){const [x,y]=SPAWN[i];const a=y>6?-Math.PI/2:Math.PI/2;nT.push({x,y,a,ta:a,r:.34,seat:i,hp:3,cd:0,inv:1.5,hit:0,col:SEATC[i],me:i===nMe?1:0})}
+  nPick();shells=[];fx=[];banner='スタート';bT=1.2;state='play';nWin=-1;nOrder=[];hud()}
+function nPick(){me=nT.find(t=>t.seat===nMe)||{x:-5,y:-5,a:0,ta:0,r:.34,dead:1,hp:0};foes=nT.filter(t=>t.seat!==nMe&&!t.dead);inv=me.inv||0}
+function nLocal(){let x=0,y=0;if(stick&&stick.moved){const dx=stick.x-stick.x0,dy=stick.y-stick.y0,L=Math.hypot(dx,dy);if(L>10){const k=Math.min(1,L/50);x=dx/L*k;y=dy/L*k}}
+  else{const kx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),ky=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);if(kx||ky){const L=Math.hypot(kx,ky);x=kx/L;y=ky/L}}
+  nIn.x=Math.round(x*100)/100;nIn.y=Math.round(y*100)/100;nSendIn()}
+function nSendIn(){if(!online||nHost()||nMe<0)return;const k=JSON.stringify(nIn);if(k!==nSent){nSent=k;Net.input(Object.assign({},nIn))}}
+function nStep(dt){if(bT>0)bT-=dt;const ins=Net.inputs();
+  for(const t of nT){if(t.dead)continue;t.cd-=dt;if(t.inv>0)t.inv-=dt;if(t.hit>0)t.hit-=dt;const v=t.seat===nMe?nIn:(ins[t.seat]||{});
+    const x=+v.x||0,y=+v.y||0,L=Math.hypot(x,y);if(L>.05){const k=Math.min(1,L)*2.6*dt;me=t;foes=nT.filter(o=>o!==t&&!o.dead);move(t,x/L*k,y/L*k);t.a=Math.atan2(y,x);if(!(v.f>(nLastF[t.seat]||0)))t.ta=t.a}
+    const fc=+v.f||0;if(nLastF[t.seat]==null)nLastF[t.seat]=fc;if(fc>nLastF[t.seat]){nLastF[t.seat]=fc;if(typeof v.fa==='number'){fire(t,v.fa)}}}
+  nPick();
+  for(const s of shells){s.life-=dt;const nx=s.x+s.vx*dt,ny=s.y+s.vy*dt;
+    if(solidAt(nx,ny)){if(s.b<=0){s.life=0;fx.push({x:s.x,y:s.y,t:0,puff:1});continue}s.b--;s.bounced=true;Kit.tone(800,.03,'triangle',.03);const bx=solidAt(nx,s.y),by=solidAt(s.x,ny);if(bx)s.vx=-s.vx;if(by)s.vy=-s.vy;if(!bx&&!by){s.vx=-s.vx;s.vy=-s.vy}}
+    else{s.x=nx;s.y=ny}
+    for(const t of nT){if(t.dead||s.life<=0)continue;if(t.seat===s.o&&!s.bounced)continue;if(t.inv>0)continue;if(Math.hypot(t.x-s.x,t.y-s.y)<t.r+.08){s.life=0;t.hp--;t.hit=.2;t.inv=1.5;boom(t.x,t.y,t.hp<=0);if(t.hp<=0){t.dead=1;nOrder.push(t.seat)}}}
+    for(const o of shells){if(o!==s&&o.life>0&&s.life>0&&o.o!==s.o&&Math.hypot(o.x-s.x,o.y-s.y)<.18){o.life=0;s.life=0;fx.push({x:s.x,y:s.y,t:0,puff:1})}}}
+  shells=shells.filter(s=>s.life>0);for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.7);nPick();
+  const alive=nT.filter(t=>!t.dead);if(alive.length<=1){nWin=alive.length?alive[0].seat:-1;state='over';nShown=nG;nOver()}}
+function nSnap(){return Duo.pack({g:nG,st:state,win:nWin,ord:nOrder,bn:banner,bT,gr:grid.map(r=>r.join('')).join('/'),
+  t:nT.map(t=>[t.x,t.y,t.a,t.ta,t.hp,t.inv>0?t.inv:0,t.seat,t.dead?1:0,t.hit>0?1:0]),s:shells.map(s=>[s.x,s.y,s.vx,s.vy,s.o]),fx:fx.filter(f=>!f.flash).map(f=>[f.x,f.y,f.t,f.big?1:0,f.puff?1:0])})}
+function nApply(s){NR=13;grid=s.gr.split('/').map(r=>r.split('').map(Number));
+  const prevHp={};for(const t of nT)prevHp[t.seat]=t.hp;
+  nT=s.t.map(a=>({x:a[0],y:a[1],a:a[2],ta:a[3],hp:a[4],inv:a[5],seat:a[6],dead:!!a[7],hit:a[8]?.2:0,r:.34,col:SEATC[a[6]],me:a[6]===nMe?1:0}));
+  for(const t of nT)if(prevHp[t.seat]!=null&&t.hp<prevHp[t.seat]){Kit.tone(t.hp<=0?90:160,t.hp<=0?.4:.15,'sawtooth',.08);if(t.seat===nMe)Kit.buzz(30)}
+  shells=s.s.map(a=>({x:a[0],y:a[1],vx:a[2],vy:a[3],o:a[4],me:a[4]===nMe}));fx=s.fx.map(a=>({x:a[0],y:a[1],t:a[2],big:!!a[3],puff:!!a[4]}));
+  banner=s.bn;bT=s.bT;nOrder=s.ord||[];nWin=s.win;nPick();
+  if(s.st==='over'&&nShown!==s.g){nShown=s.g;state='over';nOver()}else if(s.st!=='over')state=s.st}
+function nOver(){const order=(nWin>=0?[nWin]:[]).concat(nOrder.slice().reverse());const win=nWin===nMe;
+  Kit.chord(win?[523,659,784,1046]:[392,330,262],.15,'sine',.07);
+  Kit.sheet({title:win?'あなたの勝ち':nWin>=0?nName(nWin)+' の勝ち':'引き分け',text:'最後に残った戦車の勝ちです。',body:Kit.list(order.map((i,k)=>[(k+1)+' 位',nName(i),i===nMe])),
+    primary:nHost()?{label:'もう一度',on:()=>Net.rematch()}:{label:'閉じる',on:()=>{}},secondary:{label:'部屋',on:()=>Net.open()}})}
+Net.init({game:ID,title:'Tank',min:2,max:4,mode:'live',
+  onStart(i){online=true;nInfo=i;nMe=i.me;nNames=i.seats.map(s=>s.n);nBuf.clear();nG=i.g;nShown=-1;nIn={x:0,y:0,f:0,fa:0};nSent='';nLastF={};Kit.hideSheet();stats={kills:0,shots:0,bounceKills:0};nSetup()},
+  onState(s,i){nInfo=i;nMe=i.me;if(s&&s.t)nBuf.push(s)},
+  onPeers(i){if(!online)return;nInfo=i;nMe=i.me;nNames=i.seats.map(s=>s.n)},
+  onLobby(){if(state==='play')state='paused'},
+  onLeave(){online=false;nInfo=null;build();state='menu';menu()}});
+window.__net={get on(){return online},snap:()=>nSnap(),buf:nBuf,over:()=>{for(const t of nT)if(t.seat!==0){t.dead=1;nOrder.push(t.seat)}nStep(0)}};
 build();requestAnimationFrame(frame);menu();
 window.__tank={start,end(){if(state!=='over')over()},
   auto(i){if(state!=='play')return;const f=foes.find(f=>los(me,f))||foes[0];if(f&&i%25===0)fire(me,Math.atan2(f.y-me.y,f.x-me.x));if(f&&i%25===5){const a=Math.atan2(f.y-me.y,f.x-me.x)+Math.sin(i/90);move(me,Math.cos(a)*.08,Math.sin(a)*.08)}},

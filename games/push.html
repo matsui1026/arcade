@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Push</title>
+<meta name="description" content="土俵の外へ押し出したら勝ち。2〜4 人で別々の端末から押し合える相撲ゲーム。ひとりならコンピューターと対戦。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board{background:#2b1d14}
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.ctl.big{height:72px;font-size:18px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">相撲</div><h1>Push</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Push の盤面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+const R=.40,PR=.055;
+function ringR(S){return Math.max(.24,R-Math.max(0,(S.rt||0)-18)*.007)}
+function place(S){S.rt=0;const n=S.p.length;S.p.forEach((p,i)=>{const a=Math.PI/2+i*2*Math.PI/n;p.x=.5+Math.cos(a)*.24;p.y=.5+Math.sin(a)*.24;p.vx=0;p.vy=0;p.out=0;p.dash=0;p.dT=0})}
+Versus.run({id:'push',title:'Push',min:2,max:4,cpuDef:1,cpuFill:true,ui:{stick:true,action:'ぶちかまし'},
+  lead:'土俵の外へ押し出したら勝ち。最後まで残った人に 1 点。',
+  help:[['動く','盤面をなぞった向きへ進む（矢印キーも可）'],['ぶちかまし','ボタンで向いている方へ突進。少し待つと、また使える'],['勝ち','最後まで土俵に残ると 1 点。先に 3 点。長引くと土俵が狭くなる']],
+  netOptions:[{k:'to',label:'先取',ch:[['3','3 点'],['5','5 点']],d:'3'}],
+  init(n,o){const S={p:[],to:+o.to||3,rd:1,pause:0,msg:'',msgT:0,done:-1};for(let i=0;i<n;i++)S.p.push({x:.5,y:.5,vx:0,vy:0,out:0,dash:0,dT:0,pts:0,fx:0,fy:-1});place(S);return S},
+  step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;
+    if(S.pause>0){S.pause-=dt;if(S.pause<=0){S.rd++;place(S)}return}
+    if(S.done>=0)return;
+    S.rt=(S.rt||0)+dt;const RR=ringR(S);
+    const ps=S.p;
+    ps.forEach((p,i)=>{if(p.out)return;const v=ins[i]||{};if(p.lc==null)p.lc=v.c||0;
+      let ax=+v.x||0,ay=+v.y||0;const m=Math.hypot(ax,ay);if(m>1){ax/=m;ay/=m}
+      if(m>.15){p.fx=ax/Math.max(m,.001);p.fy=ay/Math.max(m,.001)}
+      p.vx+=ax*1.15*dt;p.vy+=ay*1.15*dt;
+      if(p.dash>0)p.dash-=dt;if(p.dT>0)p.dT-=dt;
+      if((v.c||0)>p.lc){p.lc=v.c;if(p.dash<=0){p.vx+=p.fx*.78;p.vy+=p.fy*.78;p.dash=1.3;p.dT=.25;fx('dash')}}
+      const f=Math.max(0,1-1.15*dt);p.vx*=f;p.vy*=f;const sp=Math.hypot(p.vx,p.vy),mx=p.dT>0?1.1:.42;if(sp>mx){p.vx*=mx/sp;p.vy*=mx/sp}
+      p.x+=p.vx*dt;p.y+=p.vy*dt});
+    for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.length;j++){const a=ps[i],b=ps[j];if(a.out||b.out)continue;
+      const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1e-4;if(d<2*PR){const nx=dx/d,ny=dy/d,o=(2*PR-d)/2;a.x-=nx*o;a.y-=ny*o;b.x+=nx*o;b.y+=ny*o;
+        const rv=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;if(rv>0){const ma=a.dT>0?1.6:1,mb=b.dT>0?1.6:1;const jj=(2.15*rv)/(1/ma+1/mb);a.vx-=jj/ma*nx;a.vy-=jj/ma*ny;b.vx+=jj/mb*nx;b.vy+=jj/mb*ny;if(rv>.12)fx('hit')}}}
+    ps.forEach(p=>{if(!p.out&&Math.hypot(p.x-.5,p.y-.5)>RR+PR*.25){p.out=1;fx('out')}});
+    const alive=ps.map((p,i)=>p.out?-1:i).filter(i=>i>=0);
+    if(alive.length<=1){if(alive.length===1){const w=alive[0];ps[w].pts++;S.msg='{p} に 1 点';S.msgP=w}else{S.msg='引き分け'}S.msgT=1.4;
+      if(alive.length===1&&ps[alive[0]].pts>=S.to){S.done=alive[0];fx('win')}else{S.pause=1.6;fx('point')}}},
+  cpu(S,i,lv,rnd){const p=S.p[i];if(p.out)return{x:0,y:0,c:p.cc||0};let best=-1,bd=9;
+    S.p.forEach((q,j)=>{if(j===i||q.out)return;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best=j}});
+    if(best<0)return{x:0,y:0,c:p.cc||0};const q=S.p[best];
+    /* 相手と土俵の中心を結んだ線の内側に回り込んでから押す */
+    const ox=q.x-.5,oy=q.y-.5,om=Math.hypot(ox,oy)||1;const tx=q.x-ox/om*.06,ty=q.y-oy/om*.06;
+    let dx=tx-p.x,dy=ty-p.y;const dm=Math.hypot(dx,dy)||1;dx/=dm;dy/=dm;
+    const RR=ringR(S),cd=Math.hypot(p.x-.5,p.y-.5);if(cd>RR*.72){const k=(cd-RR*.72)/(RR*.28)*1.5;dx-=(p.x-.5)/cd*k;dy-=(p.y-.5)/cd*k}
+    const err=[.55,.3,.1][lv];dx+=Math.sin(S.rd*3+i+performance.now()/600)*err;dy+=Math.cos(S.rd*5+i+performance.now()/700)*err;
+    p.cc=p.cc||0;if(p.dash<=0&&bd<.17&&rnd()<[.01,.03,.07][lv])p.cc++;
+    return{x:dx,y:dy,c:p.cc}},
+  draw(ctx,S,me,C){ctx.fillStyle='#2b1d14';ctx.fillRect(-1,-1,3,3);
+    ctx.fillStyle='#d9b27c';ctx.beginPath();ctx.arc(.5,.5,R+.04,0,7);ctx.fill();const RR=ringR(S);ctx.fillStyle='#e8c690';ctx.beginPath();ctx.arc(.5,.5,R,0,7);ctx.fill();if(RR<R){ctx.fillStyle='rgba(120,80,40,.35)';ctx.beginPath();ctx.arc(.5,.5,R,0,7);ctx.arc(.5,.5,RR,0,7,true);ctx.fill()}
+    ctx.strokeStyle='#f5efe2';ctx.lineWidth=.012;ctx.beginPath();ctx.arc(.5,.5,RR,0,7);ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,.65)';ctx.lineWidth=.008;ctx.beginPath();ctx.moveTo(.44,.47);ctx.lineTo(.44,.53);ctx.moveTo(.56,.47);ctx.lineTo(.56,.53);ctx.stroke();
+    S.p.forEach((p,i)=>{if(p.out){ctx.globalAlpha=.35}
+      ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(p.x+.008,p.y+.012,PR,PR*.85,0,0,7);ctx.fill();
+      ctx.fillStyle=Versus.COLORS[i];ctx.beginPath();ctx.arc(p.x,p.y,PR,0,7);ctx.fill();
+      if(i===me){ctx.strokeStyle='#fff';ctx.lineWidth=.01;ctx.stroke()}
+      ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(p.x+p.fx*PR*.55,p.y+p.fy*PR*.55,PR*.22,0,7);ctx.fill();
+      if(p.dash>0){ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=.006;ctx.beginPath();ctx.arc(p.x,p.y,PR*1.35,-Math.PI/2,-Math.PI/2+(1-p.dash/1.3)*Math.PI*2);ctx.stroke()}
+      ctx.globalAlpha=1})},
+  score(S,i){return String(S.p[i].pts)},
+  result(S){if(S.done<0)return null;const rank=S.p.map((_,i)=>i).sort((a,b)=>(b===S.done)-(a===S.done)||S.p[b].pts-S.p[a].pts);return{rank,text:S.to+' 点先取の勝負が終わりました。'}},
+  sfx:{dash:()=>Kit.tone(240,.08,'sawtooth',.05),hit:()=>{Kit.tone(160,.06,'square',.06);Kit.buzz(8)},out:()=>Kit.chord([330,220],.1,'triangle',.06),point:()=>Kit.chord([659,784],.1,'triangle',.06),win:()=>{},go:()=>Kit.tone(880,.08)}
+});
+
+}
+</script>
+</body>
+</html>

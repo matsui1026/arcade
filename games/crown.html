@@ -34,6 +34,8 @@ LAYOUT: 戻る → 大見出し → 成績行（王冠/連勝/ベスト）→ �
   <div class="elix"><div id="elx"></div><span id="elxT">0</span></div><div class="hand" id="hand"></div><div class="nextc" id="nextc"></div>
 </div>
 <script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/duo.js"></script>
 <script>
 {
 const ID='crown';
@@ -63,17 +65,17 @@ function spawn(side,key,x,y){const c=CARDS[key];if(c.spell){fx.push({x,y,t:0,k:'
   const n=c.cnt||1;for(let i=0;i<n;i++){const a=i/n*6.28;const off=n>1?.55:0;ents.push({side,key,x:clamp(x+Math.cos(a)*off,.5,WX-.5),y:clamp(y+Math.sin(a)*off,.5,WY-.5),hp:c.hp,max:c.hp,d:c.d,rg:c.rg,rt:c.rt,cd:.5,sp:c.sp,r:c.r,bOnly:c.bOnly,spl:c.spl,bld:c.bld,life:c.life,jump:c.jump,dep:.8})}
   Kit.tone(side?300:420,.06,'triangle',.04)}
 function hit(e,d,from){e.hp-=d;e.flash=.08;if(e.tower==='king')e.active=true;if(e.hp<=0&&!e.dead){e.dead=true;if(e.tower){crowns[1-e.side]+=e.tower==='king'?3:1;crowns[1-e.side]=Math.min(3,crowns[1-e.side]);
-    for(const k of ents)if(k.tower==='king'&&k.side===e.side)k.active=true;Kit.chord(e.side?[523,659,784]:[330,262],.1,'square',.07);Kit.buzz([20,20,40]);banner=e.side?'塔を壊した':'塔を壊された';bannerT=1.2;
+    for(const k of ents)if(k.tower==='king'&&k.side===e.side)k.active=true;Kit.chord(e.side?[523,659,784]:[330,262],.1,'square',.07);Kit.buzz([20,20,40]);banner=e.side?'塔を壊した':'塔を壊された';bannerT=1.2;nBk='td'+e.side;
     for(let i=0;i<24;i++){const a=rnd(0,6.28);fx.push({x:e.x,y:e.y,vx:Math.cos(a)*rnd(2,6),vy:Math.sin(a)*rnd(2,6),t:0,k:'deb'})}if(e.tower==='king')finish()}}}
 function sideOf(y){return y>RIV?0:1}
 function findT(u){let best=null,bd=1e9;for(const e of ents){if(e.dead||e.side===u.side||e.dep>0)continue;if(u.bOnly&&!e.bld)continue;const d=Math.hypot(e.x-u.x,e.y-u.y)-e.r;
     if(!e.bld&&!u.bld&&d>6.5)continue;if(u.bld&&d>u.rg+.3)continue;if(e.tower==='king'&&!u.bld&&!u.bOnly&&d>6.5){const pr=ents.some(t=>!t.dead&&t.side===e.side&&t.tower&&t.tower!=='king'&&Math.abs(t.x-u.x)<5);if(pr)continue}
     if(d<bd){bd=d;best=e}}
   if(!best&&!u.bld){for(const e of ents){if(e.dead||e.side===u.side||!e.tower)continue;let d=Math.hypot(e.x-u.x,e.y-u.y);if(e.tower!=='king'&&Math.abs(e.x-u.x)>6)d+=6;if(e.tower==='king')d+=ents.some(t=>!t.dead&&t.side===e.side&&t.tower&&t.tower!=='king'&&(t.x<9)===(u.x<9))?100:0;if(d<bd){bd=d;best=e}}}return best}
-function step(dt){if(bannerT>0)bannerT-=dt;tl-=dt;const mult=tl<60?2:1;el[0]=Math.min(10,el[0]+dt/2.8*mult);el[1]=Math.min(10,el[1]+dt/2.8*mult*(1+.06*(lvl-1)));
-  if(tl<=60&&tl+dt>60){banner='エリクサー 2 倍';bannerT=1.4}
+function step(dt){if(bannerT>0)bannerT-=dt;tl-=dt;const mult=tl<60?2:1;el[0]=Math.min(10,el[0]+dt/2.8*mult);el[1]=Math.min(10,el[1]+dt/2.8*mult*(online?1:(1+.06*(lvl-1))));
+  if(tl<=60&&tl+dt>60){banner='エリクサー 2 倍';bannerT=1.4;nBk='x2'}
   if(tl<=0){finish();return}
-  aiCd-=dt;if(aiCd<=0)ai();
+  if(online)nPlays();else{aiCd-=dt;if(aiCd<=0)ai()}
   for(const u of ents){if(u.dead)continue;if(u.flash>0)u.flash-=dt;if(u.dep>0){u.dep-=dt;continue}if(u.life){u.life-=dt;u.hp-=u.max/CARDS.cannon.life*dt;if(u.hp<=0){u.dead=true;continue}}
     if(u.tower&&!u.active)continue;u.cd-=dt;const t=findT(u);u.tg=t;if(!t)continue;const d=Math.hypot(t.x-u.x,t.y-u.y)-t.r-u.r*.5;
     if(d<=u.rg){if(u.cd<=0){u.cd=u.rt;if(u.rg>2)shots.push({x:u.x,y:u.y,t:t,sp:14,d:u.d,spl:u.spl,side:u.side,c:u.side?'#ff453a':'#0a84ff'});else{hit(t,u.d,u.side);fx.push({x:t.x,y:t.y,t:.0,k:'slash'})}}}
@@ -91,6 +93,7 @@ function ai(){aiCd=rnd(.6,1.4);const threats=ents.filter(e=>!e.dead&&e.side===0&
   if(!key)return;el[1]-=CARDS[key].c;spawn(1,key,x,y)}
 function finish(){if(state!=='play')return;state='over';const [a,b]=crowns;let won=a>b;
   if(a===b){const lo=s=>Math.min(...ents.filter(e=>e.tower&&e.side===s).map(e=>Math.max(0,e.hp)/e.max));const la=lo(0),lb=lo(1);won=la>lb+.0001?true:la<lb-.0001?false:null}
+  if(online){nRes={cr:[a,b],w:won===null?-1:won?0:1};nShown=nG;nOver();return}
   if(won)streak++;else if(won===false)streak=0;try{localStorage.setItem('arcade-crown-streak',String(streak))}catch(e){}Kit.best(ID,streak);const isNew=streak>bestAt;hud();
   Kit.chord(won?[523,659,784,1046]:won===false?[392,330,262]:[440,440],.14,'sine',.07);
   Kit.sheet({title:won?'勝利':won===false?'敗北':'引き分け',text:'王冠 '+a+' 対 '+b+(a===b&&won!==null?'（残った塔の体力で判定）':''),body:Kit.list([['連勝',streak+' 連勝',isNew&&streak>0],['ベスト',Kit.best(ID)+' 連勝'],['相手の強さ','レベル '+lvl]]),primary:{label:'次の対戦',on:start},secondary:{label:'遊び方',on:menu}})}
@@ -112,18 +115,50 @@ function renderHand(){const H=$('hand');H.innerHTML=hand.map((k,i)=>{const c=CAR
 let lastE=-1;function renderEl(){const v=Math.floor(el[0]);$('elx').style.width=el[0]*10+'%';if(v!==lastE){lastE=v;$('elxT').textContent=v+' / 10';const bs=$('hand').children;for(let i=0;i<bs.length;i++)bs[i].classList.toggle('dim',CARDS[hand[i]].c>el[0])}}
 $('hand').addEventListener('click',e=>{const b=e.target.closest('.card');if(!b||state!=='play')return;const i=+b.dataset.i;sel=sel===i?-1:i;renderHand();Kit.tone(600,.03,'sine',.03)});
 function play(i,x,y){const k=hand[i],c=CARDS[k];if(c.c>el[0]){Kit.toast('エリクサーが足りません');return false}if(!c.spell&&y<RIV+1){Kit.toast('川より下に出せます');return false}
-  el[0]-=c.c;spawn(0,k,clamp(x,.6,WX-.6),clamp(y,.6,WY-.6));deck.push(k);hand[i]=nxt;nxt=deck.shift();sel=-1;lastE=-1;renderHand();return true}
+  el[0]-=c.c;const px=clamp(x,.6,WX-.6),py=clamp(y,.6,WY-.6);if(online&&!nHost()){nSeq++;nQ=nQ.concat([[nSeq,KEYS.indexOf(k),Math.round((WX-px)*100)/100,Math.round((WY-py)*100)/100]]).slice(-4);Net.input({q:nQ});Kit.tone(420,.06,'triangle',.04)}else spawn(0,k,px,py);deck.push(k);hand[i]=nxt;nxt=deck.shift();sel=-1;lastE=-1;renderHand();return true}
 $('board').addEventListener('pointerdown',e=>{if(state!=='play'||sel<0)return;const b=$('board').getBoundingClientRect();const w=b.width,h=b.height;const s=Math.min(w/WX,h/WY),ox=(w-WX*s)/2,oy=(h-WY*s)/2;play(sel,(e.clientX-b.left-ox)/s,(e.clientY-b.top-oy)/s)});
-function hud(){setT('sCr',crowns[0]+' - '+crowns[1]);setT('sSt',String(streak));setT('sBest',String(Math.max(Kit.best(ID),streak)));const m=Math.max(0,Math.ceil(tl));setT('chipL',Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+(tl<60?'（2 倍）':''));setT('chipR','相手 レベル '+lvl);$('hint').style.opacity=state==='play'&&tl>170?1:0}
-function menu(){if(state==='play')state='paused';Kit.sheet({title:'Crown',text:'ユニットを出して相手の塔を壊します。王の塔を壊せばその場で勝ち。',
+function hud(){setT('sCr',crowns[0]+' - '+crowns[1]);setT('sSt',String(streak));setT('sBest',String(Math.max(Kit.best(ID),streak)));const m=Math.max(0,Math.ceil(tl));setT('chipL',Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+(tl<60?'（2 倍）':''));setT('chipR',online?'相手 '+nName(1-nMe):'相手 レベル '+lvl);$('hint').style.opacity=state==='play'&&tl>170?1:0}
+function menu(){if(online){Net.open();return}if(state==='play')state='paused';Kit.sheet({title:'Crown',text:'ユニットを出して相手の塔を壊します。王の塔を壊せばその場で勝ち。',
   body:Kit.list([['出し方','カードを選び、川より下を押す（火の玉はどこでも）'],['エリクサー','時間でたまる。カード左上の数字を使う'],['勝ち負け','3 分で王冠（壊した塔）が多い方。王の塔は 3 個分'],['巨人・突進兵','建物だけをねらう。突進兵は川を飛び越える'],['大砲','置いた建物。30 秒で消える'],['ベスト',Kit.best(ID)+' 連勝']])+Kit.soundRow(),primary:{label:'対戦する',on:start}})}
-function pause(){if(state!=='play')return;state='paused';sel=-1;renderHand();Kit.sheet({title:'一時停止中',text:'王冠 '+crowns[0]+' 対 '+crowns[1]+' です。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'降参する',on:()=>{state='play';crowns=[0,Math.max(crowns[1],crowns[0]+1)];finish()}}})}
+function pause(){if(online||state!=='play')return;state='paused';sel=-1;renderHand();Kit.sheet({title:'一時停止中',text:'王冠 '+crowns[0]+' 対 '+crowns[1]+' です。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'降参する',on:()=>{state='play';crowns=[0,Math.max(crowns[1],crowns[0]+1)];finish()}}})}
 const T={start,end(){if(state!=='over'){state='play';finish()}},tick(n=1){for(let i=0;i<n;i++)if(state==='play')step(1/60);if(view.w)draw();hud()},
   auto(f){if(state!=='play'||f%20)return;const th=ents.filter(e=>!e.dead&&e.side===1&&!e.tower&&e.y>RIV-2);for(let i=0;i<4;i++){const c=CARDS[hand[i]];if(c.c>el[0])continue;if(th.length){if(c.bOnly)continue;play(i,th[0].x,c.spell?th[0].y:Math.max(RIV+1.5,th[0].y+3));return}if(el[0]>8&&!c.spell){play(i,BR[f%2]+rnd(-1,1),RIV+2);return}}},
   get s(){return{state,crowns:crowns.join('-'),tl:Math.round(tl),streak,n:ents.length}}};
 
 let lastT=performance.now();
-function frame(now){const dt=Math.min(.033,(now-lastT)/1000||0);lastT=now;if(state==='play')step(dt);if(view.w&&view.h)draw();hud();requestAnimationFrame(frame)}
+function frame(now){const dt=Math.min(.033,(now-lastT)/1000||0);lastT=now;
+  if(online&&!nHost()){const s=nBuf.get();if(s)nApply(s);if(bannerT>0)bannerT-=dt;if(view.w&&view.h)draw();hud();requestAnimationFrame(frame);return}
+  if(state==='play')step(dt);if(online&&ents.length)Net.state(nSnap());if(view.w&&view.h)draw();hud();requestAnimationFrame(frame)}
+/* ---------- みんなで（2 人。ホストが下の青、もう 1 人は自分の画面では盤を逆さにして下の青になる） ---------- */
+let online=false,nInfo=null,nMe=0,nNames=['',''],nBuf=Duo.buffer(),nShown=-1,nG=0,nSeq=0,nQ=[],nDone=0,nBk='',nBkT=0,nRes=null,nCr='';
+const TK=['left','right','king'];
+function nHost(){return online&&nInfo&&nInfo.host}
+function nName(i){return i===nMe?'あなた':(nNames[i]||'相手')}
+/* ホスト：もう 1 人が出したカードを、エリクサーを確かめてから出す */
+function nPlays(){const v=Net.inputs()[1];if(!v||!Array.isArray(v.q))return;
+  for(const [sq,ki,x,y] of v.q){if(sq<=nDone)continue;nDone=sq;const k=KEYS[ki];const c=CARDS[k];if(!c||c.c>el[1])continue;if(!c.spell&&y>RIV-1)continue;el[1]-=c.c;spawn(1,k,clamp(+x,.6,WX-.6),clamp(+y,.6,WY-.6))}}
+function nSnap(){return Duo.pack({g:nG,st:state,tl,el:el.slice(),cr:crowns.slice(),bk:nBk,bT:bannerT,res:nRes,
+  e:ents.map(e=>[e.x,e.y,Math.max(0,e.hp),e.max,e.side,e.tower?'t'+TK.indexOf(e.tower):KEYS.indexOf(e.key),e.dep>0?1:0,e.flash>0?1:0,e.dead?1:0,e.r]),
+  s:shots.map(s=>[s.x,s.y,s.side]),f:fx.map(f=>[f.x,f.y,f.t,f.k,f.r||0])})}
+/* もう 1 人：盤を 180 度回して、自分の側を下の青にして描く */
+function nApply(s){const fx_=x=>WX-x,fy_=y=>WY-y;tl=s.tl;el=[s.el[1],s.el[0]];
+  if(nCr&&nCr!==s.cr.join()){Kit.chord([523,659,784],.1,'square',.07);Kit.buzz([20,20,40])}nCr=s.cr.join();crowns=[s.cr[1],s.cr[0]];
+  ents=s.e.map(a=>{const tw=typeof a[5]==='string'?TK[+a[5].slice(1)]:null;return{x:fx_(a[0]),y:fy_(a[1]),hp:a[2],max:a[3],side:1-a[4],tower:tw,key:tw?null:KEYS[a[5]],dep:a[6]?1:0,flash:a[7]?.08:0,dead:!!a[8],r:a[9],active:true,bld:tw?1:0}});
+  shots=s.s.map(a=>({x:fx_(a[0]),y:fy_(a[1]),c:a[2]?'#64d2ff':'#ff453a'}));fx=s.f.map(a=>({x:fx_(a[0]),y:fy_(a[1]),t:a[2],k:a[3],r:a[4]}));
+  if(s.bk&&s.bT>0){banner=s.bk==='x2'?'エリクサー 2 倍':s.bk==='td1'?'塔を壊された':'塔を壊した';bannerT=s.bT}
+  renderEl();if(s.st==='over'&&s.res&&nShown!==s.g){nShown=s.g;state='over';nRes=s.res;nOver()}else if(s.st!=='over')state=s.st}
+function nOver(){const r=nRes;const meSide=nMe===0?0:1;const won=r.w===-1?null:r.w===meSide;const a=r.cr[meSide],b=r.cr[1-meSide];
+  Kit.chord(won?[523,659,784,1046]:won===false?[392,330,262]:[440,440],.14,'sine',.07);hud();
+  Kit.sheet({title:won?'勝利':won===false?'敗北':'引き分け',text:'王冠 '+a+' 対 '+b,body:Kit.list([['あなた',a+' 個',true],[nName(1-nMe),b+' 個']]),
+    primary:nHost()?{label:'もう一度',on:()=>Net.rematch()}:{label:'閉じる',on:()=>{}},secondary:{label:'部屋',on:()=>Net.open()}})}
+Net.init({game:ID,title:'Crown',min:2,max:2,mode:'live',
+  onStart(i){online=true;nInfo=i;nMe=i.me;nNames=i.seats.map(s=>s.n);nBuf.clear();nG=i.g;nShown=-1;nSeq=0;nQ=[];nDone=0;nBk='start';nRes=null;nCr='';Kit.hideSheet();
+    start();if(!i.host){ents=[];}},
+  onState(s,i){nInfo=i;nMe=i.me;if(s&&s.e)nBuf.push(s)},
+  onPeers(i){if(!online)return;nInfo=i;nMe=i.me;nNames=i.seats.map(s=>s.n)},
+  onLobby(){if(state==='play')state='paused'},
+  onLeave(){online=false;nInfo=null;state='menu';menu()}});
+window.__net={get on(){return online},snap:()=>nSnap(),buf:nBuf,over:()=>{crowns=[3,0];finish()}};
 requestAnimationFrame(frame);menu();
 $('pause').addEventListener('click',pause);Kit.onHide(pause);
 addEventListener('keydown',e=>{if((e.key==='p'||e.key==='Escape')&&!Kit.sheetOpen())pause()});

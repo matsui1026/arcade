@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tag</title>
+<meta name="description" content="柱のある広場で鬼ごっこ。鬼だった時間が短い人の勝ち。2〜4 人で別々の端末から遊べ、ひとりならコンピューターと。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board{background:#17321f}
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.ctl.big{height:72px;font-size:18px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">鬼ごっこ</div><h1>Tag</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Tag の盤面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+const PR=.034,POSTS=[[.3,.3,.06],[.7,.3,.06],[.3,.7,.06],[.7,.7,.06],[.5,.5,.075]];
+function move(p,v,dt,sp){let ax=+v.x||0,ay=+v.y||0;const m=Math.hypot(ax,ay);if(m>1){ax/=m;ay/=m}
+  const s=sp*(p.dT>0?1.75:1)*(p.fz>0?0:1);p.vx+=(ax*s-p.vx)*Math.min(1,dt*10);p.vy+=(ay*s-p.vy)*Math.min(1,dt*10);
+  p.x+=p.vx*dt;p.y+=p.vy*dt;
+  for(const [cx,cy,r] of POSTS){const dx=p.x-cx,dy=p.y-cy,d=Math.hypot(dx,dy)||1e-4;if(d<r+PR){p.x=cx+dx/d*(r+PR);p.y=cy+dy/d*(r+PR)}}
+  p.x=Math.max(PR,Math.min(1-PR,p.x));p.y=Math.max(PR,Math.min(1-PR,p.y))}
+Versus.run({id:'tag',title:'Tag',min:2,max:4,cpuDef:2,cpuFill:true,ui:{stick:true,action:'ダッシュ'},
+  lead:'鬼ごっこ。鬼はさわって交代。鬼でいた時間がいちばん短い人の勝ち。',
+  help:[['動く','盤面をなぞった向きへ走る（矢印キーも可）'],['ダッシュ','少しのあいだ速く走れる。使ったあとは少し待つ'],['鬼','赤く光る人が鬼。さわると交代し、交代した直後はさわり返せない'],['勝ち','時間切れの時点で、鬼だった時間が短い順']],
+  netOptions:[{k:'t',label:'時間',ch:[['60','60 秒'],['90','90 秒']],d:'60'}],
+  init(n,o,rnd){const S={p:[],it:Math.floor(rnd()*n),t:+o.t||60,imm:1.5,done:0,msg:'',msgT:0};
+    const sp=[[.1,.9],[.9,.1],[.1,.1],[.9,.9]];for(let i=0;i<n;i++)S.p.push({x:sp[i][0],y:sp[i][1],vx:0,vy:0,dash:0,dT:0,fz:0,itT:0});
+    S.p[S.it].fz=1.2;S.msg='{p} が鬼';S.msgP=S.it;S.msgT=1.5;return S},
+  step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;if(S.done)return;
+    S.t-=dt;if(S.t<=0){S.t=0;S.done=1;fx('end');return}
+    S.p.forEach((p,i)=>{const v=ins[i]||{};if(p.lc==null)p.lc=v.c||0;if(p.dash>0)p.dash-=dt;if(p.dT>0)p.dT-=dt;if(p.fz>0)p.fz-=dt;
+      if((v.c||0)>p.lc){p.lc=v.c;if(p.dash<=0){p.dash=2.2;p.dT=.45;fx('dash')}}
+      move(p,v,dt,i===S.it?.47:.44)});
+    S.p[S.it].itT+=dt;if(S.imm>0)S.imm-=dt;
+    const it=S.p[S.it];
+    if(S.imm<=0)for(let i=0;i<S.p.length;i++){const p=S.p[i];if(i===S.it)continue;if(Math.hypot(p.x-it.x,p.y-it.y)<PR*2.1){S.it=i;S.imm=1.2;p.fz=.6;S.msg='{p} が鬼';S.msgP=i;S.msgT=1;fx('tag');break}}
+    for(let i=0;i<S.p.length;i++)for(let j=i+1;j<S.p.length;j++){const a=S.p[i],b=S.p[j];const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1e-4;if(d<2*PR){const o=(2*PR-d)/2;a.x-=dx/d*o;a.y-=dy/d*o;b.x+=dx/d*o;b.y+=dy/d*o}}},
+  cpu(S,i,lv,rnd){const p=S.p[i];p.cc=p.cc||0;let tx,ty;
+    if(i===S.it){let bd=9,q=null;S.p.forEach((o,j)=>{if(j===i)return;const d=Math.hypot(o.x-p.x,o.y-p.y);if(d<bd){bd=d;q=o}});
+      tx=q.x+q.vx*.25-p.x;ty=q.y+q.vy*.25-p.y;if(bd<.22&&p.dash<=0&&rnd()<[.01,.03,.06][lv])p.cc++}
+    else{const it=S.p[S.it];tx=p.x-it.x;ty=p.y-it.y;const d=Math.hypot(tx,ty)||1;tx/=d;ty/=d;
+      /* 壁から離れる */tx+=(.5-p.x)*1.6;ty+=(.5-p.y)*1.6;
+      if(d<.18&&p.dash<=0&&rnd()<[.008,.03,.06][lv])p.cc++;
+      if(d>.45){tx*=.2;ty*=.2}}
+    const m=Math.hypot(tx,ty)||1;const k=[.75,.9,1][lv];return{x:tx/m*k,y:ty/m*k,c:p.cc}},
+  draw(ctx,S,me){ctx.fillStyle='#17321f';ctx.fillRect(-1,-1,3,3);ctx.fillStyle='#3f8f4f';ctx.fillRect(0,0,1,1);
+    ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=.004;for(let k=1;k<5;k++){ctx.beginPath();ctx.moveTo(k/5,0);ctx.lineTo(k/5,1);ctx.stroke()}
+    for(const [x,y,r] of POSTS){ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(x+.008,y+.012,r,0,7);ctx.fill();ctx.fillStyle='#8d6e4f';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#6b4f36';ctx.beginPath();ctx.arc(x,y,r*.6,0,7);ctx.fill()}
+    S.p.forEach((p,i)=>{const it=i===S.it;
+      if(it){ctx.fillStyle='rgba(255,59,48,.35)';ctx.beginPath();ctx.arc(p.x,p.y,PR*1.9,0,7);ctx.fill()}
+      ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(p.x+.006,p.y+.01,PR,PR*.8,0,0,7);ctx.fill();
+      ctx.fillStyle=Versus.COLORS[i];ctx.beginPath();ctx.arc(p.x,p.y,PR,0,7);ctx.fill();
+      if(i===me){ctx.strokeStyle='#fff';ctx.lineWidth=.008;ctx.stroke()}
+      if(it){ctx.fillStyle='#fff';ctx.font='bold .04px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText('鬼',p.x,p.y+.014)}})},
+  overlay(ctx,S,me,w){ctx.fillStyle='rgba(255,255,255,.9)';ctx.font='700 20px -apple-system,system-ui';ctx.textAlign='right';ctx.fillText(Math.ceil(S.t)+' 秒',w-16,30)},
+  score(S,i){return S.p[i].itT.toFixed(1)+' 秒'},
+  result(S){if(!S.done)return null;return{rank:S.p.map((_,i)=>i).sort((a,b)=>S.p[a].itT-S.p[b].itT),text:'鬼だった時間が短い順です。'}},
+  sfx:{dash:()=>Kit.tone(420,.05,'sine',.04),tag:()=>{Kit.chord([880,660],.07,'square',.05);Kit.buzz(15)},end:()=>{},go:()=>Kit.tone(880,.08)}
+});
+
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tug</title>
+<meta name="description" content="連打で綱を引き合う綱引き。「今！」の合図で力が 2 倍。2〜4 人で別々の端末から、チームに分かれて遊べる。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board{background:#87ceeb}
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.ctl.big{height:72px;font-size:18px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">綱引き</div><h1>Tug</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Tug の盤面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+/* 偶数席が左チーム、奇数席が右チーム。綱の位置 x が -1 で左の勝ち、+1 で右の勝ち */
+Versus.run({id:'tug',title:'Tug',min:2,max:4,cpuDef:1,cpuFill:true,aw:1,ah:.62,ui:{tap:'引く！'},
+  lead:'綱引き。ボタン（盤面でも可）を連打して綱を引き寄せる。「今！」の合図の間は力が 2 倍。',
+  help:[['引く','ボタンか盤面をできるだけ速くたたく（スペースキーも可）'],['今！','ときどき出る合図の間にたたくと 2 倍の力'],['チーム','3 人以上なら左右の 2 チーム。人数が少ない側は 1 回の力が強い'],['勝ち','旗を自分の側の線まで引き込むか、30 秒で旗が近い側']],
+  init(n){const S={p:[],x:0,v:0,t:30,done:0,win:-1,boost:0,next:3+Math.random()*2,msg:'',msgT:0};for(let i=0;i<n;i++)S.p.push({tap:0,rate:0,lc:null});return S},
+  step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;if(S.done)return;S.t-=dt;
+    if(S.boost>0)S.boost-=dt;S.next-=dt;if(S.next<=0){S.boost=1.1;S.next=4+Math.random()*3;fx('now')}
+    const n=S.p.length,nl=Math.ceil(n/2),nr=Math.floor(n/2);let f=0;
+    S.p.forEach((p,i)=>{const v=ins[i]||{};const c=v.c||0;if(p.lc==null)p.lc=c;let d=Math.max(0,Math.min(4,c-p.lc));p.lc=c;
+      p.tap+=d;p.rate=p.rate*.95+d*(60*.05);const pw=d*(S.boost>0?2:1);if(i%2===0)f-=pw/nl;else f+=pw/nr});
+    S.v+=f*.045;S.v*=Math.max(0,1-2.2*dt);S.x+=S.v*dt;
+    if(S.x<=-1||S.x>=1||S.t<=0){S.done=1;S.win=S.x<0?0:1;S.t=Math.max(0,S.t);fx('end')}},
+  cpu(S,i,lv,rnd){const p=S.p[i];p.cc=p.cc||0;const rate=[5.5,7.5,9.5][lv]*(S.boost>0?1.15:1);if(rnd()<rate/60)p.cc++;return{c:p.cc}},
+  draw(ctx,S,me){const H=.62;ctx.fillStyle='#87ceeb';ctx.fillRect(-1,-1,3,3);ctx.fillStyle='#7cc36a';ctx.fillRect(-1,H*.55,3,2);
+    ctx.fillStyle='#5aa04a';ctx.fillRect(-1,H*.55,3,.01);
+    const cx=.5+S.x*.3,y=H*.5;
+    ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=.008;for(const lx of [.2,.8]){ctx.beginPath();ctx.moveTo(lx,H*.42);ctx.lineTo(lx,H*.7);ctx.stroke()}
+    ctx.strokeStyle='#c8a165';ctx.lineWidth=.018;ctx.beginPath();ctx.moveTo(-.05,y);ctx.lineTo(1.05,y);ctx.stroke();
+    ctx.strokeStyle='#a5824d';ctx.lineWidth=.004;for(let k=-.05;k<1.05;k+=.03){ctx.beginPath();ctx.moveTo(k,y-.008);ctx.lineTo(k+.015,y+.008);ctx.stroke()}
+    ctx.fillStyle='#ff3b30';ctx.beginPath();ctx.moveTo(cx,y);ctx.lineTo(cx-.025,y+.08);ctx.lineTo(cx+.025,y+.08);ctx.closePath();ctx.fill();
+    const n=S.p.length;S.p.forEach((p,i)=>{const left=i%2===0,k=Math.floor(i/2);const px=(left?cx-.16-k*.11:cx+.16+k*.11);const lean=Math.min(.04,p.rate*.004)*(left?-1:1);
+      ctx.strokeStyle=Versus.COLORS[i];ctx.lineWidth=.014;ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(px,y+.11);ctx.lineTo(px+lean*.4,y+.02);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(px+lean*.4,y+.02);ctx.lineTo(px+lean,y-.07);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(px+lean*.4,y+.11);ctx.lineTo(px-(left?-.03:.03),y+.17);ctx.moveTo(px+lean*.4,y+.11);ctx.lineTo(px+(left?-.03:.03),y+.17);ctx.stroke();
+      ctx.fillStyle=Versus.COLORS[i];ctx.beginPath();ctx.arc(px+lean,y-.09,.025,0,7);ctx.fill();
+      if(i===me){ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(px+lean,y-.14);ctx.lineTo(px+lean-.015,y-.165);ctx.lineTo(px+lean+.015,y-.165);ctx.fill()}})},
+  overlay(ctx,S,me,w,h){ctx.textAlign='center';ctx.fillStyle='rgba(28,28,30,.8)';ctx.font='700 20px -apple-system,system-ui';ctx.fillText(Math.ceil(S.t)+' 秒',w/2,30);
+    if(S.boost>0){ctx.fillStyle='#ff9f0a';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.font='800 40px -apple-system,system-ui';ctx.strokeText('今！',w/2,h*.28);ctx.fillText('今！',w/2,h*.28)}
+    ctx.font='600 14px -apple-system,system-ui';ctx.fillStyle='rgba(28,28,30,.7)';ctx.fillText('左チーム',w*.2,h-14);ctx.fillText('右チーム',w*.8,h-14)},
+  score(S,i){return (i%2===0?'左 ':'右 ')+S.p[i].tap},
+  result(S){if(!S.done)return null;const w=S.win;const idx=S.p.map((_,i)=>i);return{rank:idx.filter(i=>i%2===w).concat(idx.filter(i=>i%2!==w)),text:(w===0?'左':'右')+'チームの勝ち'}},
+  sfx:{now:()=>Kit.chord([988,1318],.06,'square',.05),end:()=>{},go:()=>Kit.tone(880,.08)}
+});
+
+}
+</script>
+</body>
+</html>

@@ -36,6 +36,8 @@ LAYOUT: 戻る → 大見出し → 成績行（連勝/残り/ベスト）→ �
   </div>
 </div>
 <script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/duo.js"></script>
 <script>
 {
 const ID='bumper';
@@ -54,6 +56,7 @@ function me(){return cars[0]}
 function step(dt){roundT+=dt;if(bannerT>0)bannerT-=dt;if(dashCd>0)dashCd-=dt;
   if(roundT>14){shrinkT+=dt;ringR=Math.max(.42,1-shrinkT*.03)}
   const p=me();
+  if(online){nDrive(dt)}else
   if(stick&&!p.out){const dx=stick.x-stick.x0,dy=stick.y-stick.y0,L=Math.hypot(dx,dy);if(L>6){const k=Math.min(1,L/60);p.vx+=dx/L*p.acc*k*dt;p.vy+=dy/L*p.acc*k*dt;p.ang=Math.atan2(dy,dx)}}
   for(const c of cars){if(c.me||c.out)continue;c.think-=dt;
     if(c.think<=0){c.think=.25+Math.random()*.35;let best=null,bd=9;for(const o of cars){if(o===c||o.out)continue;const d=Math.hypot(o.x-c.x,o.y-c.y)*(o.me?.8:1);if(d<bd){bd=d;best=o}}
@@ -71,13 +74,14 @@ function step(dt){roundT+=dt;if(bannerT>0)bannerT-=dt;if(dashCd>0)dashCd-=dt;
         if(-rv>.25){const g=geo();fx.push({x:a.x+nx*a.r,y:a.y+ny*a.r,t:0});Kit.tone(160+Math.min(1,-rv)*260,.07,'square',.05);Kit.buzz(-rv>.7?25:10);if(a.me||b.me)stats.hits++}}}}
   for(const c of cars){if(!c.out&&Math.hypot(c.x,c.y)>ringR+c.r*.2){c.out=true;c.fall=0;Kit.tone(c.me?140:420,.25,'sine',.07);if(!c.me){stats.falls++;Kit.chord([523,659],.1,'triangle',.05)}hud()}}
   for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.4);
+  if(online){nRound();return}
   if(me().out&&me().fall>.7){over();return}
   if(cars.every(c=>c.me||c.out)&&cars.some(c=>!c.me&&c.fall>.6)){wins++;Kit.best(ID,wins);Kit.chord([523,659,784,1046],.12,'sine',.06);match++;state='between';bannerT=1.6;banner=wins+' 連勝';setTimeout(()=>{if(state==='between')setup()},1400);hud()}}
 function over(){state='over';Kit.best(ID,wins);const isNew=wins>bestAt;hud();Kit.chord(isNew?[523,659,784,1046]:[392,330,262],.15,'sine',.07);
   Kit.sheet({title:isNew&&wins?'新記録':'土俵の外へ',text:wins?wins+' 連勝で止まりました':'次は相手を外側へ押し出してみましょう',
     body:Kit.list([['連勝',wins+' 勝',isNew&&wins>0],['ベスト',Kit.best(ID)+' 勝'],['落とした相手',stats.falls+' 台'],['強い衝突',stats.hits+' 回']]),
     primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})}
-function dash(){const p=me();if(state!=='play'||p.out||dashCd>0)return;const a=p.ang;p.vx+=Math.cos(a)*.9;p.vy+=Math.sin(a)*.9;dashCd=2.2;Kit.tone(300,.12,'sawtooth',.05);Kit.buzz(15)}
+function dash(){if(online){if(state==='play'){nIn.d++;nSendIn()}return}const p=me();if(state!=='play'||p.out||dashCd>0)return;const a=p.ang;p.vx+=Math.cos(a)*.9;p.vy+=Math.sin(a)*.9;dashCd=2.2;Kit.tone(300,.12,'sawtooth',.05);Kit.buzz(15)}
 
 function car(c,g){const s=g.R,x=g.cx+c.x*s,y=g.cy+c.y*s;let k=1;if(c.out)k=Math.max(0,1-c.fall*1.4);if(k<=0)return;const r=c.r*s*k;
   ctx.save();ctx.translate(x,y+(c.out?c.fall*20:0));ctx.globalAlpha=Math.min(1,k*1.2);
@@ -87,7 +91,7 @@ function car(c,g){const s=g.R,x=g.cx+c.x*s,y=g.cy+c.y*s;let k=1;if(c.out)k=Math.
   ctx.rotate(c.ang);ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.arc(r*.18,0,r*.36,0,7);ctx.fill();
   ctx.fillStyle='#1c1c1e';ctx.beginPath();ctx.arc(r*.24,0,r*.2,0,7);ctx.fill();
   ctx.fillStyle='rgba(255,255,255,.5)';ctx.fillRect(r*.55,-r*.5,r*.22,r);
-  if(c.me){ctx.rotate(-c.ang);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,r*1.18,0,7);ctx.stroke()}
+  if(online?c.seat===nMe:c.me){ctx.rotate(-c.ang);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,r*1.18,0,7);ctx.stroke()}
   ctx.restore()}
 function draw(){const w=view.w,h=view.h;if(!w||!h)return;const g=geo();
   const bg=ctx.createRadialGradient(g.cx,g.cy,g.R*.4,g.cx,g.cy,Math.max(w,h));bg.addColorStop(0,'#1d3557');bg.addColorStop(1,'#0b132b');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
@@ -104,13 +108,14 @@ function draw(){const w=view.w,h=view.h;if(!w||!h)return;const g=geo();
   if(bannerT>0&&banner){ctx.globalAlpha=Math.min(1,bannerT*2);ctx.fillStyle='#fff';ctx.font='700 30px -apple-system,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(banner,g.cx,g.cy-g.R*.15);ctx.globalAlpha=1}}
 
 const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
-function hud(){setT('sWin',String(wins));setT('sLeft',String(cars.filter(c=>!c.me&&!c.out).length));setT('sBest',String(Math.max(Kit.best(ID),wins)));
+function hud(){if(online){setT('sWin',String(nPts[Math.max(0,nMe)]||0));setT('sLeft',String(cars.filter(c=>!c.out).length));setT('chipL','第 '+nRd+' 戦・'+nTo+' 勝先取');setT('chipR',dashCd>0?'ダッシュ '+Math.ceil(dashCd)+' 秒':'ダッシュ OK');$('hint').style.opacity=0;return}
+  setT('sWin',String(wins));setT('sLeft',String(cars.filter(c=>!c.me&&!c.out).length));setT('sBest',String(Math.max(Kit.best(ID),wins)));
   setT('chipL','第 '+match+' 戦');setT('chipR',dashCd>0?'ダッシュ '+Math.ceil(dashCd)+' 秒':'ダッシュ OK');$('hint').style.opacity=state==='play'&&match===1&&roundT<5?1:0}
 let prev='play';
-function menu(){if(state==='play'){prev='play';state='paused';stick=null}Kit.sheet({title:'Bumper',text:'丸い土俵で体当たり。相手をみんな外へ押し出せば勝ちです。',
+function menu(){if(online){Net.open();return}if(state==='play'){prev='play';state='paused';stick=null}Kit.sheet({title:'Bumper',text:'丸い土俵で体当たり。相手をみんな外へ押し出せば勝ちです。',
   body:Kit.list([['走る','指を置いて、行きたい向きへドラッグ'],['ダッシュ','走りながら別の指でタップ（2 秒に 1 回）'],['勝ち','最後まで土俵に残る'],['土俵','14 秒たつと少しずつ縮む'],['ベスト',Kit.best(ID)+' 連勝']])+Kit.soundRow(),
   primary:{label:'はじめる',on:start}})}
-function pause(){if(state!=='play')return;state='paused';stick=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['連勝',wins+' 勝'],['第',match+' 戦']])+Kit.soundRow(),
+function pause(){if(online||state!=='play')return;state='paused';stick=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['連勝',wins+' 勝'],['第',match+' 戦']])+Kit.soundRow(),
   primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
 $('pause').addEventListener('click',pause);Kit.onHide(pause);
 const board=$('board');const pos=e=>{const r=board.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
@@ -120,9 +125,51 @@ board.addEventListener('pointermove',e=>{if(!stick||stick.id!==e.pointerId)retur
 const up=e=>{if(stick&&stick.id===e.pointerId){if(performance.now()-stick.t<180&&Math.hypot(stick.x-stick.x0,stick.y-stick.y0)<8)dash();stick=null}};
 board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);board.addEventListener('contextmenu',e=>e.preventDefault());
 const keys={};addEventListener('keydown',e=>{if(Kit.sheetOpen())return;keys[e.key]=1;if(e.key===' ')dash();if(e.key==='p'||e.key==='Escape')pause()});addEventListener('keyup',e=>{keys[e.key]=0});
-function keyDrive(dt){const p=me();if(!p||p.out)return;let x=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),y=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);if(x||y){const L=Math.hypot(x,y);p.vx+=x/L*p.acc*dt;p.vy+=y/L*p.acc*dt;p.ang=Math.atan2(y,x)}}
+function keyDrive(dt){if(online)return;const p=me();if(!p||p.out)return;let x=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),y=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);if(x||y){const L=Math.hypot(x,y);p.vx+=x/L*p.acc*dt;p.vy+=y/L*p.acc*dt;p.ang=Math.atan2(y,x)}}
 let last=performance.now();
-function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state==='play'){keyDrive(dt);step(dt)}draw();hud();requestAnimationFrame(frame)}
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(dashCd>0)dashCd-=online&&!nHost()?dt:0;
+  if(online){nLocal();if(!nHost()){const s=nBuf.get();if(s)nApply(s);if(bannerT>0)bannerT-=dt;for(const f of fx)f.t+=dt;fx=fx.filter(f=>f.t<.4);draw();hud();requestAnimationFrame(frame);return}}
+  if(state==='play'||(online&&state==='between')){keyDrive(dt);if(state==='play')step(dt);else{bannerT-=dt}}if(online)Net.state(nSnap());draw();hud();requestAnimationFrame(frame)}
+/* ---------- みんなで（2〜4 人。ホストが試合を動かす） ---------- */
+const SEATC=['#0a84ff','#ff453a','#30d158','#ff9f0a'];
+let nBw=-1,online=false,nInfo=null,nMe=0,nNames=[],nBuf=Duo.buffer(),nShown=-1,nG=0,nPts=[],nTo=3,nRd=1,nIn={x:0,y:0,d:0},nLast={},nSent='',nFall=0;
+function nHost(){return online&&nInfo&&nInfo.host}
+function nName(i){return i===nMe?'あなた':(nNames[i]||('P'+(i+1)))}
+/* 自分の入力（指・矢印キー）を {x,y} の向きにまとめる */
+function nLocal(){let x=0,y=0;if(stick){const dx=stick.x-stick.x0,dy=stick.y-stick.y0,L=Math.hypot(dx,dy);if(L>6){const k=Math.min(1,L/60);x=dx/L*k;y=dy/L*k}}
+  else{const kx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),ky=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);if(kx||ky){const L=Math.hypot(kx,ky);x=kx/L;y=ky/L}}
+  nIn.x=Math.round(x*100)/100;nIn.y=Math.round(y*100)/100;nSendIn()}
+function nSendIn(){if(!online||nHost()||nMe<0)return;const k=JSON.stringify(nIn);if(k!==nSent){nSent=k;Net.input(Object.assign({},nIn))}}
+function nDrive(dt){const ins=Net.inputs();for(const c of cars){if(c.out||c.seat==null)continue;const v=c.seat===nMe?nIn:(ins[c.seat]||{});
+    const x=+v.x||0,y=+v.y||0,L=Math.hypot(x,y);if(L>.05){c.vx+=x*c.acc*dt;c.vy+=y*c.acc*dt;c.ang=Math.atan2(y,x)}
+    const d=+v.d||0;if(nLast[c.seat]==null)nLast[c.seat]=d;if(d>nLast[c.seat]){nLast[c.seat]=d;if((c.cd||0)<=0){c.vx+=Math.cos(c.ang)*.9;c.vy+=Math.sin(c.ang)*.9;c.cd=2.2;Kit.tone(300,.12,'sawtooth',.05)}}
+    if(c.cd>0)c.cd-=dt}
+  const mc=cars.find(c=>c.seat===nMe);dashCd=mc?Math.max(0,mc.cd||0):0}
+function nSetup(){const n=nInfo.n;cars=[];for(let i=0;i<n;i++){const a=Math.PI/2+i*Math.PI*2/n;const c=mk(Math.cos(a)*.55,Math.sin(a)*.55,SEATC[i],true,0);c.r=.072;c.m=1.1;c.acc=2.2;c.seat=i;c.cd=0;cars.push(c)}
+  ringR=1;shrinkT=0;roundT=0;fx=[];banner='第 '+nRd+' 戦';bannerT=1.4;state='play';hud()}
+function nRound(){const alive=cars.filter(c=>!c.out);if(alive.length>1)return;if(!cars.some(c=>c.out&&c.fall>.6))return;
+  const w=alive[0];nBw=w?w.seat:-1;let txt='引き分け';if(w){nPts[w.seat]=(nPts[w.seat]||0)+1;txt=nName(w.seat)+' の勝ち';Kit.chord([523,659,784],.1,'sine',.06)}
+  state='between';banner=txt;bannerT=1.6;
+  if(w&&nPts[w.seat]>=nTo){state='over';nShown=nG;nOver();return}
+  setTimeout(()=>{if(online&&state==='between'){nRd++;nSetup()}},1600)}
+function nSnap(){return Duo.pack({g:nG,st:state,rd:nRd,R:ringR,pts:nPts.slice(),bn:banner,bw:state==='between'||state==='over'?nBw:-1,bT:bannerT,c:cars.map(c=>[c.x,c.y,c.ang,c.out?c.fall:-1,c.seat,c.cd||0])})}
+function nApply(s){ringR=s.R;nPts=s.pts;nRd=s.rd;banner=s.bw>=0?nName(s.bw)+' の勝ち':s.bn;bannerT=s.bT;
+  const was=cars.length===s.c.length?cars:null;
+  cars=s.c.map((a,k)=>{const c=(was&&was[k])||mk(0,0,SEATC[a[4]],true,0);c.r=.072;c.col=SEATC[a[4]];c.seat=a[4];
+    const px=c.x,py=c.y;c.x=a[0];c.y=a[1];c.ang=a[2];if(a[3]>=0&&!c.out){Kit.tone(c.seat===nMe?140:420,.25,'sine',.07)}c.out=a[3]>=0;c.fall=Math.max(0,a[3]);if(c.seat===nMe)dashCd=a[5]||0;return c});
+  if(s.st==='over'&&nShown!==s.g){nShown=s.g;state='over';nOver()}else if(s.st!=='over')state=s.st;}
+function nOver(){const order=nNames.map((_,i)=>i).sort((a,b)=>(nPts[b]||0)-(nPts[a]||0));const win=order[0]===nMe;
+  Kit.chord(win?[523,659,784,1046]:[392,330,262],.15,'sine',.07);
+  Kit.sheet({title:win?'あなたの勝ち':nName(order[0])+' の勝ち',text:nTo+' 勝先取の勝負が終わりました。',body:Kit.list(order.map(i=>[nName(i),(nPts[i]||0)+' 勝',i===nMe])),
+    primary:nHost()?{label:'もう一度',on:()=>Net.rematch()}:{label:'閉じる',on:()=>{}},secondary:{label:'部屋',on:()=>Net.open()}})}
+Net.init({game:ID,title:'Bumper',min:2,max:4,mode:'live',options:[{k:'to',label:'先取',ch:[['2','2 勝'],['3','3 勝']],d:'3'}],
+  onStart(i){online=true;nInfo=i;nMe=i.me;nNames=i.seats.map(s=>s.n);nBuf.clear();nG=i.g;nShown=-1;nPts=i.seats.map(()=>0);nTo=+(i.o&&i.o.to)||3;nRd=1;nLast={};nIn={x:0,y:0,d:0};nSent='';Kit.hideSheet();stats={hits:0,falls:0};
+    nSetup();if(!i.host){state='play'}},
+  onState(s,i){nInfo=i;nMe=i.me;if(s&&s.c)nBuf.push(s)},
+  onPeers(i){if(!online)return;nInfo=i;nMe=i.me;nNames=i.seats.map(s=>s.n)},
+  onLobby(){if(state==='play')state='paused'},
+  onLeave(){online=false;nInfo=null;setup();state='menu';menu()}});
+window.__net={get on(){return online},snap:()=>nSnap(),buf:nBuf,over:()=>{nPts[0]=nTo;state='over';nShown=nG;nOver()}};
 setup();state='menu';requestAnimationFrame(frame);menu();
 window.__bumper={start,end(){if(state!=='over')over()},
   auto(i){if(state!=='play')return;const p=me(),g=geo();let t=null,bd=9;for(const o of cars)if(!o.me&&!o.out){const d=Math.hypot(o.x-p.x,o.y-p.y);if(d<bd){bd=d;t=o}}

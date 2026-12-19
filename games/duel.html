@@ -37,6 +37,8 @@ LAYOUT: 戻る → 大見出し → 成績行（自分/CPU/連勝）→ 盤。
   </div>
 </div>
 <script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/duo.js"></script>
 <script>
 {
 const ID='duel';
@@ -68,7 +70,7 @@ function update(dt){geom();if(serveT>0){serveT-=dt}
     if(tgt){let x=tgt.x+tgt.vx*bt;const p=2*(W-2*R);x=((x-R)%p+p)%p;if(x>W-2*R)x=p-x;x+=R;
       /* 相手の壁の穴を狙ってずらす */const holes=walls[0].map((v,i)=>v?null:i).filter(v=>v!==null);const aim=holes.length&&lv>0?(holes[0]+.5)*W/NB:W/2;cpu.tx=x+(x<aim?-1:1)*cpu.w*.18*(lv>0?1:0)+(Math.random()-.5)*cpu.w*(lv===0?.9:.35)}
     else cpu.tx=W/2+(cpu.tx-W/2)*.5}
-  const cs=W*L[2]*1.6;cpu.x+=Math.max(-cs*dt,Math.min(cs*dt,cpu.tx-cpu.x));
+  if(online){const v=Net.inputs()[1];if(v&&typeof v.x==='number')cpu.x=W*(1-v.x)}else{const cs=W*L[2]*1.6;cpu.x+=Math.max(-cs*dt,Math.min(cs*dt,cpu.tx-cpu.x))}
   me.x=Math.max(me.w/2,Math.min(W-me.w/2,me.x));cpu.x=Math.max(cpu.w/2,Math.min(W-cpu.w/2,cpu.x));
   if(serveT>0)return;
   for(const b of balls){const steps=3;for(let k=0;k<steps;k++){const h=dt/steps;b.x+=b.vx*h;b.y+=b.vy*h;
@@ -85,9 +87,9 @@ function update(dt){geom();if(serveT>0){serveT-=dt}
 function power(s,it){const p=s?cpu:me;if(it==='wide')p.wide=9;if(it==='fix'){let n=0;for(let i=0;i<NB&&n<3;i++)if(walls[s][i]<1){walls[s][i]=1;n++}}
   if(it==='multi'&&balls.length<3){const b=balls[0];if(b){const nb={...b,vx:-b.vx,last:s,out:undefined};balls.push(nb)}}
   if(!s){msg={t:{wide:'ワイド',fix:'壁を修理',multi:'ボール追加'}[it],until:performance.now()+800};Kit.chord([784,988],.06,'square',.05)}}
-function goal(s){pts[s]++;Kit.chord(s?[392,330]:[659,880,1047],.1,'triangle',.07);Kit.buzz(s?[30,30,30]:[10,20,10]);msg={t:s?'CPU の得点':'得点',until:performance.now()+1000};hud();
+function goal(s){pts[s]++;Kit.chord(s?[392,330]:[659,880,1047],.1,'triangle',.07);Kit.buzz(s?[30,30,30]:[10,20,10]);msg={t:online?nName(s)+' の得点':(s?'CPU の得点':'得点'),until:performance.now()+1000};hud();
   if(pts[s]>=WIN)return end(s);serve(s===0?1:0)}
-function end(s){state='over';const win=s===0;if(win){streak++;Kit.best(ID,streak)}else streak=0;Kit.store.set('arcade-duel-streak',streak);hud();
+function end(s){if(online){state='over';nShown=nG;nOver(s);hud();return}state='over';const win=s===0;if(win){streak++;Kit.best(ID,streak)}else streak=0;Kit.store.set('arcade-duel-streak',streak);hud();
   Kit.sheet({title:win?'あなたの勝ち':'CPU の勝ち',text:pts[0]+' 対 '+pts[1]+'（'+LV[lv][1]+'）',body:Kit.list([['連勝',streak+' 連勝',win&&streak>=Kit.best(ID)&&streak>0],['ベスト',Kit.best(ID)+' 連勝']]),primary:{label:'もう一度',on:newMatch},secondary:{label:'強さを変える',on:menu}})}
 /* ---- 入力 ---- */
 const board=$('board');
@@ -109,11 +111,42 @@ function draw(){const w=view.w,h=view.h,dk=isDark();ctx.clearRect(0,0,w,h);ctx.f
   ctx.fillStyle='rgba(255,255,255,.14)';ctx.font=FONT(800,64);ctx.textAlign='center';ctx.fillText(pts[1],w/2,h/2-24);ctx.fillText(pts[0],w/2,h/2+70);
   if(serveT>0&&state==='play'){ctx.fillStyle='#fff';ctx.font=FONT(700,16);ctx.fillText('準備',w/2,h/2+6)}
   if(msg&&performance.now()<msg.until){ctx.fillStyle='#fff';ctx.font=FONT(800,26);ctx.textAlign='center';ctx.fillText(msg.t,w/2,h*.38)}}
-function hud(){setT('sMe',pts?pts[0]:0);setT('sCpu',pts?pts[1]:0);setT('sStreak',streak);setT('chipL',LV[lv][1]);$('hint').style.opacity=state==='play'&&pts&&pts[0]+pts[1]===0?1:0}
-function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play'){if(keys.ArrowLeft)me.x-=W*1.4*dt;if(keys.ArrowRight)me.x+=W*1.4*dt;update(dt)}draw();requestAnimationFrame(frame)}
-function menu(){Kit.sheet({title:'Duel',text:'CPU とボールを打ち合います。後ろの壁に空いた穴を抜かれると失点。'+WIN+' 点先取です。',
+function hud(){setT('sMe',pts?pts[0]:0);setT('sCpu',pts?pts[1]:0);setT('sStreak',streak);setT('chipL',online?'相手 '+nName(1-nMe):LV[lv][1]);$('sCpu').nextElementSibling.textContent=online?nName(1-nMe):'CPU';$('hint').style.opacity=state==='play'&&pts&&pts[0]+pts[1]===0?1:0}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;
+  if(online&&!nHost()){geom();if(state==='play'){if(keys.ArrowLeft)me.x-=W*1.4*dt;if(keys.ArrowRight)me.x+=W*1.4*dt;me.x=Math.max(me.w/2,Math.min(W-me.w/2,me.x));Net.input({x:Math.round(me.x/W*1000)/1000})}
+    const s=nBuf.get();if(s)nApply(s);for(const q of parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.t-=dt}parts=parts.filter(q=>q.t>0);draw();requestAnimationFrame(frame);return}
+  if(state==='play'){if(keys.ArrowLeft)me.x-=W*1.4*dt;if(keys.ArrowRight)me.x+=W*1.4*dt;update(dt)}if(online&&walls)Net.state(nSnap());draw();requestAnimationFrame(frame)}
+/* ---------- みんなで（2 人。ホストが下、もう 1 人は自分の画面では下に見える） ---------- */
+let online=false,nInfo=null,nMe=0,nNames=['',''],nBuf=Duo.buffer(),nShown=-1,nG=0,nPts='';
+function nHost(){return online&&nInfo&&nInfo.host}
+function nName(s){return s===nMe?'あなた':(nNames[s]||'相手')}
+const CI={'#ff9f0a':0,'#34c759':1,'#bf5af2':2},CC=['#ff9f0a','#34c759','#bf5af2'];
+function nSnap(){return Duo.pack({g:nG,st:state==='over'?'over':'play',sv:serveT>0?1:0,pts:pts.slice(),walls:walls.map(w=>w.slice()),
+  p:[[me.x/W,me.w/W],[cpu.x/W,cpu.w/W]],b:balls.map(b=>[b.x/W,b.y/H]),m:mids.map(m=>[m.x/W,m.y/H,m.w/W,m.h/H,CI[m.col]||0,m.item?1:0]),c:caps.map(c=>[c.x/W,c.y/H,c.item])})}
+/* もう 1 人の画面：盤を 180 度回して、自分のパドルを下にする */
+function nApply(s){geom();const fx=x=>W*(1-x),fy=y=>H*(1-y);
+  if(nPts&&nPts!==s.pts.join()){const mine=s.pts[1]>+nPts.split(',')[1];Kit.chord(mine?[659,880,1047]:[392,330],.1,'triangle',.07);msg={t:(mine?'あなた':nName(0))+' の得点',until:performance.now()+1000}}nPts=s.pts.join();
+  pts=[s.pts[1],s.pts[0]];walls=[s.walls[1].slice().reverse(),s.walls[0].slice().reverse()];
+  me.x=fx(s.p[1][0]);me.w=s.p[1][1]*W;cpu.x=fx(s.p[0][0]);cpu.w=s.p[0][1]*W;
+  balls=s.b.map(b=>({x:fx(b[0]),y:fy(b[1]),vx:0,vy:0}));
+  mids=s.m.map(m=>({x:W*(1-m[0]-m[2]),y:H*(1-m[1]-m[3]),w:m[2]*W,h:m[3]*H,col:CC[m[4]],item:m[5]?1:null}));
+  caps=s.c.map(c=>({x:fx(c[0]),y:fy(c[1]),item:c[2]}));serveT=s.sv?1:0;
+  if(s.st==='over'&&nShown!==s.g){nShown=s.g;state='over';nOver(s.pts[0]>s.pts[1]?0:1)}hud()}
+function nOver(w){const win=w===nMe;Kit.chord(win?[659,880,1047]:[392,330,262],.14,'sine',.07);
+  const a=nMe===0?pts[0]:pts[0],b=pts[1];
+  Kit.sheet({title:win?'あなたの勝ち':nName(w)+' の勝ち',text:'あなた '+pts[0]+' 対 '+pts[1]+' '+nName(1-nMe),body:Kit.list([[nName(0),(nMe===0?pts[0]:pts[1])+' 点',nMe===0],[nName(1),(nMe===0?pts[1]:pts[0])+' 点',nMe===1]]),
+    primary:nHost()?{label:'もう一度',on:()=>Net.rematch()}:{label:'閉じる',on:()=>{}},secondary:{label:'部屋',on:()=>Net.open()}})}
+Net.init({game:ID,title:'Duel',min:2,max:2,mode:'live',
+  onStart(i){online=true;nInfo=i;nMe=i.me;nNames=i.seats.map(s=>s.n);nBuf.clear();nG=i.g;nShown=-1;nPts='';Kit.hideSheet();
+    if(i.host){newMatch()}else{geom();pts=[0,0];walls=[Array(NB).fill(1),Array(NB).fill(1)];mids=[];caps=[];balls=[];me={x:W/2,w:W*.24,wide:0};cpu={x:W/2,w:W*.24,wide:0};state='play';serveT=1;hud()}},
+  onState(s,i){nInfo=i;nMe=i.me;if(s&&s.walls)nBuf.push(s)},
+  onPeers(i){if(!online)return;nInfo=i;nMe=i.me;nNames=i.seats.map(s=>s.n);hud()},
+  onLobby(){if(state==='play')state='paused'},
+  onLeave(){online=false;nInfo=null;state='menu';menu()}});
+window.__net={get on(){return online},snap:()=>nSnap(),buf:nBuf,over:()=>{pts[0]=WIN-1;goal(0)}};
+function menu(){if(online){Net.open();return}Kit.sheet({title:'Duel',text:'CPU とボールを打ち合います。後ろの壁に空いた穴を抜かれると失点。'+WIN+' 点先取です。',
   body:Kit.seg('lvseg',LV.map((l,i)=>[i,l[1]]),lv,v=>{lv=+v;Kit.store.set('arcade-duel-lv',lv);hud()})+Kit.list([['指を左右に動かす','パドルを動かす'],['パドルの端で打つ','角度がつく'],['中央のブロック','壊すとアイテムが落ちる'],['連勝','いま '+streak+' ・ ベスト '+Kit.best(ID)]])+Kit.soundRow(),primary:{label:'スタート',on:newMatch}})}
-function pause(){if(state!=='play')return;state='paused';drag=null;Kit.sheet({title:'一時停止中',text:pts[0]+' 対 '+pts[1],body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'やり直す',on:newMatch}})}
+function pause(){if(online||state!=='play')return;state='paused';drag=null;Kit.sheet({title:'一時停止中',text:pts[0]+' 対 '+pts[1],body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'やり直す',on:newMatch}})}
 $('pause').addEventListener('click',pause);Kit.onHide(pause);
 last=performance.now();requestAnimationFrame(frame);menu();
 window.__duel={start:newMatch,end(){if(state==='play')end(1)},
