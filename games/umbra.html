@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Umbra</title>
+<meta name="claude:search" content="Umbra はスマートフォン向けの影合わせパズル。光の中に浮かぶ積み木を、スワイプで 90 度ずつ回して、壁に映る影を枠の形にぴたりと合わせる。前半は正面の壁 1 枚、5 面からは正面と横の 2 枚の影を同時に合わせる。少ない回数で合わせるほど星が増える。面は無限に続き、進んだ面数を記録する。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 夜の美術館。スポットライトと、壁に落ちる影。
+IDEA: 形そのものではなく、影を合わせる。頭の中で立体を回す。
+PICTURE: 暗い部屋、光る影の窓、宙に浮く色の積み木。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（面/回した数/星）→ 盤 → 回すボタン。
+*/
+.controls .ctl{font-size:13px;flex-direction:column;gap:2px;height:58px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">影合わせパズル</div><h1>Umbra</h1></div>
+    <div class="actions"><button class="icon" id="menuB" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLv">1</b><span>面</span></div>
+    <div class="stat"><b id="sMv">0 / 1</b><span>回した / めやす</span></div>
+    <div class="stat"><b id="sStar">0</b><span>星</span></div>
+  </div>
+  <div class="board" id="board" aria-label="積み木をスワイプで回し、壁の影を枠の形に合わせる">
+    <canvas id="cv"></canvas>
+    <div class="hint" id="hint">スワイプで積み木を回す</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" data-r="y-" aria-label="左へ回す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 4 0 1 1-7-4M12 8l-3-2.5M12 8l-2.5 3"/></svg>左へ</button>
+    <button class="ctl" data-r="y+" aria-label="右へ回す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 4 0 1 0 7-4M12 8l3-2.5M12 8l2.5 3"/></svg>右へ</button>
+    <button class="ctl" data-r="x-" aria-label="奥へ倒す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19a4 7 0 1 1 4-7M16 12l2.5-3M16 12l-3-2.5"/></svg>奥へ</button>
+    <button class="ctl" data-r="x+" aria-label="手前へ倒す"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a4 7 0 1 0 4 7M16 12l2.5 3M16 12l-3 2.5"/></svg>手前へ</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='umbra';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+/* ---- 回転（整数の 3×3 行列） ---- */
+const mul=(A,B)=>A.map((r,i)=>[0,1,2].map(j=>r[0]*B[0][j]+r[1]*B[1][j]+r[2]*B[2][j]));
+const I3=[[1,0,0],[0,1,0],[0,0,1]];
+const RY=[[0,0,1],[0,1,0],[-1,0,0]],RYi=[[0,0,-1],[0,1,0],[1,0,0]],RX=[[1,0,0],[0,0,-1],[0,1,0]],RXi=[[1,0,0],[0,0,1],[0,-1,0]];
+const MOVES={'y+':RY,'y-':RYi,'x+':RX,'x-':RXi};
+const key=M=>M.flat().join(',');
+const ap=(M,p)=>[0,1,2].map(i=>M[i][0]*p[0]+M[i][1]*p[1]+M[i][2]*p[2]);
+/* 影：正面（z を落とす）と横（x を落とす） */
+function shadow(cubes,M,wall){const s=new Set();const P=cubes.map(c=>ap(M,c));const mins=[0,1,2].map(i=>Math.min(...P.map(p=>p[i])));
+  for(const p of P){const q=p.map((v,i)=>v-mins[i]);s.add(wall?(q[2]+','+q[1]):(q[0]+','+q[1]))}return s}
+const same=(a,b)=>a.size===b.size&&[...a].every(v=>b.has(v));
+let lv=1,cubes=[],M=I3,target=null,walls=1,par=1,moves=0,solved=false,solveT=0,anim=null,last,stars={},cols=[];
+try{stars=JSON.parse(Kit.store.get('arcade-umbra-stars','{}'))||{}}catch(e){stars={}}
+const maxLv=()=>+Kit.store.get('arcade-umbra-lv',1)||1;
+const ok=Mx=>{for(let w=0;w<walls;w++)if(!same(shadow(cubes,Mx,w),target[w]))return false;return true};
+function bfs(M0){const seen=new Map([[key(M0),0]]);const q=[M0];while(q.length){const m=q.shift();const d=seen.get(key(m));if(ok(m))return d;for(const k in MOVES){const n=mul(MOVES[k],m);if(!seen.has(key(n))){seen.set(key(n),d+1);q.push(n)}}}return -1}
+function allRots(){const out=[I3];const seen=new Set([key(I3)]);for(let i=0;i<out.length;i++)for(const k in MOVES){const n=mul(MOVES[k],out[i]);if(!seen.has(key(n))){seen.add(key(n));out.push(n)}}return out}
+const ROTS=allRots();
+function gen(n){const R=Kit.rng('umbra-'+n);walls=n>=5?2:1;const size=Math.min(4+Math.floor(n/3),7);
+  for(let at=0;at<500;at++){const set=new Set(['0,0,0']);const arr=[[0,0,0]];const D=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+    while(arr.length<size){const b=arr[Math.floor(R()*arr.length)],d=D[Math.floor(R()*6)];const c=[b[0]+d[0],b[1]+d[1],b[2]+d[2]];
+      const nx=arr.concat([c]);if([0,1,2].some(i=>Math.max(...nx.map(p=>p[i]))-Math.min(...nx.map(p=>p[i]))>2))continue;if(!set.has(c.join()))(set.add(c.join()),arr.push(c))}
+    /* 重心を原点近くに（整数のまま） */const cen=[0,1,2].map(i=>Math.round((Math.min(...arr.map(p=>p[i]))+Math.max(...arr.map(p=>p[i])))/2));cubes=arr.map(p=>p.map((v,i)=>v-cen[i]));
+    const Mt=ROTS[Math.floor(R()*24)];target=[shadow(cubes,Mt,0),shadow(cubes,Mt,1)];
+    /* 平らすぎる影は避ける */if(target[0].size<3)continue;
+    const M0=ROTS[Math.floor(R()*24)];M=M0;const p=bfs(M0);const need=n<=2?1:n<=4?2:3;if(p<need)continue;par=p;break}
+  cols=cubes.map((_,i)=>i);moves=0;solved=false;solveT=0;anim=null}
+function load(n){lv=n;gen(n);hud()}
+function rot(k){if(solved||anim)return;const R=MOVES[k];const from=M;M=mul(R,M);moves++;anim={k,t:0,from};Kit.tone(k[0]==='y'?330:392,.12,'triangle',.05);Kit.buzz(6);hud()}
+function check(){if(ok(M)){solved=true;solveT=0;const st=moves<=par?3:moves<=par+2?2:1;if(st>(stars[lv]||0))stars[lv]=st;Kit.store.set('arcade-umbra-stars',JSON.stringify(stars));
+  if(lv+1>maxLv())Kit.store.set('arcade-umbra-lv',lv+1);Kit.best(ID,lv);Kit.chord([523,659,784,1047],.16,'sine',.07);Kit.buzz([10,40,10]);hud()}}
+/* ---- 入力 ---- */
+const board=$('board');let sw=null;
+board.addEventListener('pointerdown',e=>{e.preventDefault();if(Kit.sheetOpen())return;if(solved&&solveT>.7){load(lv+1);return}sw={x:e.clientX,y:e.clientY,id:e.pointerId}});
+board.addEventListener('pointerup',e=>{if(!sw||sw.id!==e.pointerId)return;const dx=e.clientX-sw.x,dy=e.clientY-sw.y;sw=null;if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
+  if(Math.abs(dx)>Math.abs(dy))rot(dx>0?'y+':'y-');else rot(dy>0?'x+':'x-')});
+board.addEventListener('pointercancel',()=>{sw=null});
+document.querySelectorAll('.ctl[data-r]').forEach(b=>b.addEventListener('click',()=>rot(b.dataset.r)));
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;const m={ArrowLeft:'y-',ArrowRight:'y+',ArrowUp:'x-',ArrowDown:'x+'}[e.key];if(m){e.preventDefault();rot(m)}});
+/* ---- 描画 ---- */
+function rotF(axis,a){const c=Math.cos(a),s=Math.sin(a);return axis==='y'?[[c,0,s],[0,1,0],[-s,0,c]]:[[1,0,0],[0,c,-s],[0,s,c]]}
+const YAW=-.62,PITCH=.48;const VIEW=mul(rotF('x',PITCH),rotF('y',YAW));
+const HUES=['#ff6b5e','#ffb340','#ffd84a','#4cd97b','#3fc7ff','#6e7bff','#c86bff'];
+function shade(hex,k){const n=parseInt(hex.slice(1),16);const r=n>>16,g=n>>8&255,b=n&255;const f=v=>Math.max(0,Math.min(255,Math.round(v*k)));return'rgb('+f(r)+','+f(g)+','+f(b)+')'}
+function drawCubes(cx,cy,S,D,glow){const faces=[];const F=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];const set=new Set(cubes.map(c=>c.join()));
+  const VD=mul(VIEW,D);const L=[-.35,.8,.5];const Ln=Math.hypot(...L);
+  cubes.forEach((c,ci)=>{for(const f of F){if(set.has([c[0]+f[0],c[1]+f[1],c[2]+f[2]].join()))continue;const n=ap(VD,f);if(n[2]<=1e-3)continue;
+    /* 面の 4 隅 */const u=f[0]?[0,1,0]:[1,0,0],v=f[2]?[0,1,0]:[0,0,1];const pts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>ap(VD,[c[0]+f[0]*.5+(u[0]*a+v[0]*b)*.5,c[1]+f[1]*.5+(u[1]*a+v[1]*b)*.5,c[2]+f[2]*.5+(u[2]*a+v[2]*b)*.5]));
+    const z=pts.reduce((a,p)=>a+p[2],0)/4;const nw=ap(D,f);const lit=.55+.5*Math.max(0,(nw[0]*L[0]+nw[1]*L[1]+nw[2]*L[2])/Ln);faces.push({pts,z,col:shade(HUES[ci%HUES.length],lit*(glow?1.15:1))})}});
+  faces.sort((a,b)=>a.z-b.z);for(const fc of faces){ctx.beginPath();fc.pts.forEach((p,i)=>{const x=cx+p[0]*S,y=cy-p[1]*S;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle=fc.col;ctx.fill();ctx.strokeStyle='rgba(0,0,0,.18)';ctx.lineWidth=1;ctx.stroke()}}
+function panel(x,y,s,wall,label,dk,t){const cur=shadow(cubes,M,wall),tg=target[wall];const cell=s/3;
+  const r=10;ctx.save();ctx.beginPath();ctx.roundRect?ctx.roundRect(x-8,y-8,s+16,s+16,r):ctx.rect(x-8,y-8,s+16,s+16);ctx.fillStyle=dk?'#232329':'#ecebe6';ctx.fill();ctx.restore();
+  const good=same(cur,tg);const bb=S=>{const a=[...S].map(v=>v.split(',').map(Number));return[Math.max(...a.map(p=>p[0]))+1,Math.max(...a.map(p=>p[1]))+1]};
+  const tb=bb(tg),cb=bb(cur);const off=b=>[Math.floor((3-b[0])/2),Math.floor((3-b[1])/2)];const to=off(tb),co=off(cb);
+  /* 枠（目標） */for(const v of tg){const [a,b]=v.split(',').map(Number);const gx=x+(a+to[0])*cell,gy=y+(2-(b+to[1]))*cell;ctx.fillStyle=good?(dk?'rgba(48,209,88,.35)':'rgba(52,199,89,.3)'):(dk?'rgba(255,214,10,.14)':'rgba(255,159,10,.16)');ctx.fillRect(gx+1,gy+1,cell-2,cell-2);
+    ctx.strokeStyle=good?'#30d158':(dk?'#ffd60a':'#ff9f0a');ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.strokeRect(gx+2,gy+2,cell-4,cell-4);ctx.setLineDash([])}
+  /* いまの影 */for(const v of cur){const [a,b]=v.split(',').map(Number);const gx=x+(a+co[0])*cell,gy=y+(2-(b+co[1]))*cell;ctx.fillStyle=dk?'rgba(0,0,0,.55)':'rgba(28,28,30,.55)';ctx.fillRect(gx+5,gy+5,cell-10,cell-10)}
+  ctx.fillStyle=dk?'rgba(235,235,245,.6)':'rgba(60,60,67,.6)';ctx.font=FONT(600,11);ctx.textAlign='center';ctx.fillText(label+(good?' ✓':''),x+s/2,y+s+20)}
+function draw(t){const w=view.w,h=view.h,dk=isDark();ctx.clearRect(0,0,w,h);
+  const g=ctx.createRadialGradient(w/2,h*.62,10,w/2,h*.62,h*.7);g.addColorStop(0,dk?'#2b2b33':'#fdfcf8');g.addColorStop(1,dk?'#0d0d10':'#d9d6cc');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  /* 影の窓 */const ps=Math.min(w*(walls===2?.32:.38),h*.24);const top=16;
+  if(walls===1)panel(w/2-ps/2,top+8,ps,0,'正面の影',dk,t);else{panel(w*.27-ps/2,top+8,ps,0,'正面の影',dk,t);panel(w*.73-ps/2,top+8,ps,1,'横の影',dk,t)}
+  /* 光の円錐 */const cy=top+ps+60+(h-top-ps-60)*.48,cx=w/2;ctx.fillStyle=dk?'rgba(255,240,200,.05)':'rgba(255,220,140,.12)';ctx.beginPath();ctx.moveTo(cx-20,h);ctx.lineTo(cx-w*.45,top+ps+40);ctx.lineTo(cx+w*.45,top+ps+40);ctx.lineTo(cx+20,h);ctx.fill();
+  /* 床の影 */ctx.fillStyle='rgba(0,0,0,'+(dk?.45:.16)+')';ctx.beginPath();ctx.ellipse(cx,cy+Math.min(w,h)*.23,Math.min(w,h)*.22,Math.min(w,h)*.05,0,0,7);ctx.fill();
+  let D=M;if(anim){const e=Math.min(1,anim.t/.28),ea=1-Math.pow(1-e,3);const sg=anim.k[1]==='+'?1:-1;D=mul(rotF(anim.k[0],-sg*(1-ea)*Math.PI/2),M)}
+  const S=Math.min(w,h-ps)*.125;const bob=Math.sin(t*1.6)*4;drawCubes(cx,cy+bob,S,D,solved);
+  if(solved){const a=Math.min(1,solveT*2.5);const st=moves<=par?3:moves<=par+2?2:1;ctx.globalAlpha=a;ctx.textAlign='center';ctx.font=FONT(800,24);ctx.fillStyle=dk?'#fff':'#1c1c1e';ctx.fillText('ぴたり',w/2,h-62);ctx.font=FONT(700,20);ctx.fillStyle='#ffcc00';ctx.fillText('★'.repeat(st)+'☆'.repeat(3-st),w/2,h-36);
+    ctx.font=FONT(600,12);ctx.fillStyle=dk?'rgba(235,235,245,.6)':'rgba(60,60,67,.6)';ctx.fillText('タップで次の面へ',w/2,h-14);ctx.globalAlpha=1}}
+function totalStars(){return Object.values(stars).reduce((a,b)=>a+b,0)}
+function hud(){setT('sLv',lv);setT('sMv',moves+' / '+par);setT('sStar',totalStars());$('hint').style.opacity=lv===1&&!moves?1:0}
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(anim){anim.t+=dt;if(anim.t>=.28){anim=null;check()}}if(solved)solveT+=dt;draw(now/1000);requestAnimationFrame(frame)}
+function menu(){const m=maxLv();Kit.sheet({title:'Umbra',text:'積み木を 90 度ずつ回して、壁に映る影を枠の形にぴたりと合わせます。',
+  body:Kit.list([['左右にスワイプ','たての軸で回す'],['上下にスワイプ','よこの軸で倒す'],['枠','合わせたい影の形'],['5 面から','正面と横の 2 枚を同時に'],['めやすの回数以内','星 3 つ'],['いまの面',m+' 面まで'],['星の合計',totalStars()]])+Kit.soundRow(),
+  primary:{label:m>1?m+' 面から続ける':'はじめる',on:()=>load(m)},secondary:m>1?{label:'1 面から',on:()=>load(1)}:null})}
+$('menuB').addEventListener('click',menu);
+last=performance.now();load(maxLv());requestAnimationFrame(frame);menu();
+/* テスト用：最短手順で解く */
+function path(){const st=new Map([[key(M),null]]);const q=[M];while(q.length){const m=q.shift();if(ok(m)){const out=[];let k=key(m);while(st.get(k)){out.unshift(st.get(k).mv);k=st.get(k).p}return out}
+  for(const mv in MOVES){const n=mul(MOVES[mv],m);if(!st.has(key(n))){st.set(key(n),{p:key(m),mv});q.push(n)}}}return null}
+let plan=null;
+window.__umbra={start(){Kit.hideSheet();load(1)},load,path,
+  auto(i){if(solved){if(solveT>.8){load(lv+1);plan=null}return}if(anim||i%6)return;if(!plan)plan=path()||[];const m=plan.shift();if(m)rot(m)},
+  get s(){return{lv,moves,par,walls,solved,cubes:cubes.length,stars:totalStars()}}};
+}
+</script>
+</body>
+</html>

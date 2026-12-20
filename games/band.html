@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Band</title>
+<meta name="claude:search" content="Band はスマートフォン向けの輪ゴムパズル。ボードのピンをタップして選ぶと、選んだピンの外側に輪ゴムがぴんと張る。花はすべて輪の内側に、とげの玉はすべて外側にすると完成。少ないピンで張るほど星が増える。後半は青と橙の 2 本の輪ゴムを使い分ける。面は無限に続き、進んだ面数を記録する。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: コルクボードと真鍮のピン。ぴん、と張るゴムの音。
+IDEA: 囲むのはピンの外側だけ。どのピンが「角」になるかを読む。
+PICTURE: 木目のボード、光るピン、輪ゴム、花ととげの玉。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（面/ピン/星）→ 盤 → 操作。
+*/
+.ctl.band-b{color:#fff;background:#0a84ff}.ctl.band-o{color:#fff;background:#ff9f0a}
+.ctl.band-b svg,.ctl.band-o svg{color:#fff}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">輪ゴムパズル</div><h1>Band</h1></div>
+    <div class="actions"><button class="icon" id="menuB" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLv">1</b><span>面</span></div>
+    <div class="stat"><b id="sPins">0 / 3</b><span>ピン / めやす</span></div>
+    <div class="stat"><b id="sStar">0</b><span>星</span></div>
+  </div>
+  <div class="board" id="board" aria-label="ピンをタップして輪ゴムを張る。花を内側に、とげの玉を外側にすると完成">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">花を囲む</div><div class="chip" id="chipR">★★★</div></div>
+    <div class="hint" id="hint">ピンをタップして輪ゴムをかける</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="bClear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg>外す</button>
+    <button class="ctl band-b" id="bSwap" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7"/></svg><span id="swapT">青のゴム</span></button>
+    <button class="ctl" id="bNext" disabled>次の面<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='band';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const BC=['#0a84ff','#ff9f0a'];
+let lv=1,pegs=[],items=[],sel=[],cur=0,par=3,two=false,solved=false,wob=[0,0],solveT=0,last,shake=0,stars={};
+try{stars=JSON.parse(Kit.store.get('arcade-band-stars','{}'))||{}}catch(e){stars={}}
+const maxLv=()=>+Kit.store.get('arcade-band-lv',1)||1;
+/* ---- 幾何 ---- */
+function hull(P){const p=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);if(p.length<3)return p;const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const lo=[],up=[];for(const q of p){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0)lo.pop();lo.push(q)}for(let i=p.length-1;i>=0;i--){const q=p[i];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],q)<=0)up.pop();up.push(q)}
+  up.pop();lo.pop();return lo.concat(up)}/* 反時計回り（y 下向き座標では時計回りに見える） */
+/* 凸多角形の内側への符号付き距離（内側が正） */
+function sdist(h,q){if(h.length<3)return -1;let m=Infinity;for(let i=0;i<h.length;i++){const a=h[i],b=h[(i+1)%h.length];const ex=b[0]-a[0],ey=b[1]-a[1],L=Math.hypot(ex,ey)||1;const d=(ex*(q[1]-a[1])-ey*(q[0]-a[0]))/L;m=Math.min(m,d)}return m}
+/* ---- 面をつくる ---- */
+function gen(n){const R=Kit.rng('band-'+n);two=n>=9&&n%3!==1;
+  for(let at=0;at<4000;at++){
+    const np=Math.min(7+Math.floor(n*.8),15);pegs=[];let g=0;while(pegs.length<np&&g++<2000){const p=[.08+R()*.84,.08+R()*.84];if(pegs.every(q=>Math.hypot(q[0]-p[0],q[1]-p[1])>.15))pegs.push(p)}
+    if(pegs.length<np)continue;
+    const nb=two?2:1;const sols=[];const used=new Set();let ok=true;
+    for(let b=0;b<nb;b++){const k=3+Math.floor(R()*Math.min(3,1+n/4));const idx=[];let tr=0;while(idx.length<k&&tr++<200){const i=Math.floor(R()*pegs.length);if(!used.has(i)&&!idx.includes(i))idx.push(i)}
+      const hp=hull(idx.map(i=>pegs[i]));if(hp.length!==k){ok=false;break}let ar=0;for(let i=0;i<hp.length;i++){const a=hp[i],c=hp[(i+1)%hp.length];ar+=a[0]*c[1]-c[0]*a[1]}if(Math.abs(ar)/2<.05){ok=false;break}
+      /* ほかのピンが内側に入っていない（あいまいさを減らす） */
+      idx.forEach(i=>used.add(i));sols.push({idx,h:hp})}
+    if(!ok)continue;
+    items=[];const away=p=>pegs.every(q=>Math.hypot(q[0]-p[0],q[1]-p[1])>.07)&&items.every(q=>Math.hypot(q.x-p[0],q.y-p[1])>.09);
+    for(let b=0;b<nb;b++){const ng=2+(n>3?1:0)+(n>12?1:0);let c=0,t=0;const hv=sols[b].h,cx=hv.reduce((a,q)=>a+q[0],0)/hv.length,cy=hv.reduce((a,q)=>a+q[1],0)/hv.length;
+      while(c<ng&&t++<500){const v=hv[(t-1)%hv.length],k=.16+R()*.14;const p=t<=hv.length*2?[v[0]+(cx-v[0])*k,v[1]+(cy-v[1])*k]:[R(),R()];if(sdist(sols[b].h,p)>.05&&(!two||sdist(sols[1-b].h,p)<-.05)&&away(p)){items.push({x:p[0],y:p[1],k:'f',b});c++}}if(c<ng){ok=false;break}}
+    if(!ok)continue;
+    const all=hull(pegs);const nr=Math.min(3+Math.floor(n/2),8);let c=0,t=0;
+    while(c<nr&&t++<800){let p=[.04+R()*.92,.04+R()*.92];if(c%2===0&&t<300){const H=sols[Math.floor(R()*sols.length)].h,i=Math.floor(R()*H.length),a=H[i],e=H[(i+1)%H.length],m=.3+R()*.4,L=Math.hypot(e[0]-a[0],e[1]-a[1]),o=.07+R()*.05,dir=sdist(H,[(a[0]+e[0])/2+(e[1]-a[1])/L*.01,(a[1]+e[1])/2-(e[0]-a[0])/L*.01])>0?-1:1;p=[a[0]+(e[0]-a[0])*m+(e[1]-a[1])/L*o*dir,a[1]+(e[1]-a[1])*m-(e[0]-a[0])/L*o*dir]}const ds=sols.map(s=>sdist(s.h,p)),out=ds.every(d=>d<-.05),near=ds.some(d=>d>-.13);const inAll=sdist(all,p)>.02;if(out&&(c%2?inAll:near)&&away(p)){items.push({x:p[0],y:p[1],k:'r'});c++}}
+    if(c<2)continue;
+    par=sols.reduce((a,s)=>a+s.idx.length,0);
+    if(!two)par=Math.min(par,minPins()||par);
+    sel=pegs.map(()=>-1);cur=0;solved=false;solveT=0;wob=[0,0];return}
+}
+function valid(){for(let b=0;b<(two?2:1);b++){if(hulls[b].length<3)return false}
+  for(const it of items){const p=[it.x,it.y];if(it.k==='f'){if(sdist(hulls[it.b||0],p)<=.012)return false;if(two&&sdist(hulls[1-it.b],p)>-.012)return false}else{for(let b=0;b<(two?2:1);b++)if(sdist(hulls[b],p)>-.012)return false}}return true}
+function minPins(){const n=pegs.length;let best=0;for(let m=0;m<(1<<n);m++){let c=0;for(let i=0;i<n;i++)if(m>>i&1)c++;if(c<3||(best&&c>=best))continue;
+    const h=hull(pegs.filter((_,i)=>m>>i&1));if(h.length!==c)continue;let ok=true;for(const it of items){const d=sdist(h,[it.x,it.y]);if(it.k==='f'?d<=.012:d>-.012){ok=false;break}}if(ok)best=c}return best}
+let hulls=[[],[]];
+function rebuild(){for(let b=0;b<2;b++)hulls[b]=hull(pegs.filter((_,i)=>sel[i]===b))}
+function load(n){lv=n;gen(n);rebuild();ui();hud()}
+/* ---- 操作 ---- */
+const toPx=p=>{const m=26,w=view.w-m*2,h=view.h-m*2-10;return[m+p[0]*w,m+16+p[1]*h]};
+function tap(x,y){if(solved)return;let bi=-1,bd=30;pegs.forEach((p,i)=>{const q=toPx(p),d=Math.hypot(q[0]-x,q[1]-y);if(d<bd){bd=d;bi=i}});if(bi<0)return;
+  const was=sel[bi];sel[bi]=was===cur?-1:cur;rebuild();wob[cur]=1;if(was>=0&&was!==cur)wob[was]=1;
+  const per=perim(hulls[cur]);Kit.tone(sel[bi]>=0?Math.max(220,900-per*500):260,.18,'triangle',.06);Kit.buzz(6);
+  if(valid())win();hud()}
+function perim(h){let s=0;for(let i=0;i<h.length;i++){const a=h[i],b=h[(i+1)%h.length];s+=Math.hypot(a[0]-b[0],a[1]-b[1])}return s}
+function used(){return sel.filter(v=>v>=0).length}
+function win(){solved=true;solveT=0;const u=used();const st=u<=par?3:u<=par+2?2:1;const prev=stars[lv]||0;if(st>prev)stars[lv]=st;Kit.store.set('arcade-band-stars',JSON.stringify(stars));
+  if(lv+1>maxLv())Kit.store.set('arcade-band-lv',lv+1);Kit.best(ID,lv);
+  setTimeout(()=>{Kit.chord([659,784,988,1319],.12,'triangle',.07);Kit.buzz([12,40,12])},120);ui()}
+function clearAll(){if(solved)return;sel=pegs.map(()=>-1);rebuild();wob=[1,1];Kit.tone(300,.1,'sine',.05);hud()}
+function totalStars(){return Object.values(stars).reduce((a,b)=>a+b,0)}
+const board=$('board');board.addEventListener('pointerdown',e=>{e.preventDefault();if(Kit.sheetOpen())return;const r=board.getBoundingClientRect();if(solved&&solveT>.6){load(lv+1);return}tap(e.clientX-r.left,e.clientY-r.top)});
+$('bClear').onclick=clearAll;$('bNext').onclick=()=>{if(solved||lv<maxLv())load(lv+1)};
+$('bSwap').onclick=()=>{cur=1-cur;Kit.tone(cur?700:520,.06,'triangle',.05);ui()};
+function ui(){$('bSwap').hidden=!two;$('bSwap').className='ctl '+(cur?'band-o':'band-b');$('swapT').textContent=cur?'橙のゴム':'青のゴム';$('bNext').disabled=!(solved||lv<maxLv())}
+/* ---- 描画 ---- */
+function bandPath(h,r,s){/* ピンの外側をまわる輪（凸包の外側に r だけ膨らませる） */
+  const n=h.length;if(!n)return;ctx.beginPath();if(n===1){ctx.arc(h[0][0],h[0][1],r,0,7);return}
+  const c=h.reduce((a,p)=>[a[0]+p[0]/n,a[1]+p[1]/n],[0,0]);const P=h.map(p=>[c[0]+(p[0]-c[0])*s,c[1]+(p[1]-c[1])*s]);
+  let ar=0;for(let i=0;i<n;i++){const a=P[i],b=P[(i+1)%n];ar+=a[0]*b[1]-b[0]*a[1]}const dir=ar>0?1:-1;/* 画面座標で外向き法線 */
+  for(let i=0;i<n;i++){const a=P[i],b=P[(i+1)%n];const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;const nx=(b[1]-a[1])/L*dir,ny=-(b[0]-a[0])/L*dir;
+    const a0=Math.atan2(ny,nx);if(i===0)ctx.moveTo(a[0]+nx*r,a[1]+ny*r);ctx.lineTo(b[0]+nx*r,b[1]+ny*r);
+    const c2=P[(i+2)%n];const L2=Math.hypot(c2[0]-b[0],c2[1]-b[1])||1;const nx2=(c2[1]-b[1])/L2*dir,ny2=-(c2[0]-b[0])/L2*dir;let a1=Math.atan2(ny2,nx2);
+    ctx.arc(b[0],b[1],r,a0,a1,dir<0)}ctx.closePath()}
+function flower(x,y,r,col,t,ok){ctx.save();ctx.translate(x,y);ctx.rotate(Math.sin(t*1.3+x)*.08);const s=ok?1+.08*Math.sin(t*8):1;ctx.scale(s,s);
+  ctx.fillStyle=col;for(let i=0;i<5;i++){ctx.beginPath();const a=i/5*Math.PI*2;ctx.ellipse(Math.cos(a)*r*.55,Math.sin(a)*r*.55,r*.48,r*.34,a,0,7);ctx.fill()}
+  ctx.fillStyle='#ffd60a';ctx.beginPath();ctx.arc(0,0,r*.32,0,7);ctx.fill();ctx.restore()}
+function urchin(x,y,r,t,bad){ctx.save();ctx.translate(x+(bad?Math.sin(t*60)*2:0),y);ctx.strokeStyle=bad?'#ff3b30':'#3a2f2a';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<12;i++){const a=i/12*Math.PI*2+t*.2;ctx.moveTo(Math.cos(a)*r*.5,Math.sin(a)*r*.5);ctx.lineTo(Math.cos(a)*r*1.05,Math.sin(a)*r*1.05)}ctx.stroke();
+  const g=ctx.createRadialGradient(-r*.2,-r*.2,1,0,0,r*.6);g.addColorStop(0,bad?'#ff8a80':'#8e6f62');g.addColorStop(1,bad?'#c4001d':'#3a2f2a');ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r*.6,0,7);ctx.fill();ctx.restore()}
+function draw(t){const w=view.w,h=view.h,dk=isDark();ctx.clearRect(0,0,w,h);
+  const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,dk?'#2a221c':'#e9cfa6');bg.addColorStop(1,dk?'#1d1813':'#d9b98a');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+  ctx.fillStyle=dk?'rgba(255,255,255,.025)':'rgba(120,80,30,.07)';for(let i=0;i<80;i++){const x=(i*97.3)%w,y=(i*53.7+i*i*.3)%h;ctx.beginPath();ctx.arc(x,y,1.2+(i%3),0,7);ctx.fill()}
+  const sx=Math.sin(shake*40)*shake*6;ctx.save();ctx.translate(sx,0);
+  const PR=7;
+  /* 輪ゴム */for(let b=0;b<(two?2:1);b++){const hh=hulls[b].map(toPx);if(!hh.length)continue;const s=1+wob[b]*.035*Math.sin(t*38);
+    bandPath(hh,PR+2,s);ctx.fillStyle=two?(b?'rgba(255,159,10,':'rgba(10,132,255,')+(solved?.18:.1)+')':solved?'rgba(48,209,88,.18)':'rgba(255,55,95,.08)';if(hh.length>=3)ctx.fill();
+    ctx.save();ctx.shadowColor='rgba(0,0,0,.25)';ctx.shadowBlur=4;ctx.shadowOffsetY=2;bandPath(hh,PR+2,s);ctx.strokeStyle=two?BC[b]:(solved?'#30d158':'#ff375f');ctx.lineWidth=5;ctx.lineJoin='round';ctx.stroke();ctx.restore();
+    bandPath(hh,PR+2,s);ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=1.2;ctx.stroke()}
+  /* 花ととげ */const fr=Math.min(w,h)*.032+4;
+  for(const it of items){const q=toPx([it.x,it.y]);if(it.k==='f'){const ok=hulls[it.b||0].length>=3&&sdist(hulls[it.b||0],[it.x,it.y])>.012;
+      if(ok){ctx.fillStyle=solved?'rgba(48,209,88,.3)':'rgba(255,255,255,.35)';ctx.beginPath();ctx.arc(q[0],q[1],fr*1.25,0,7);ctx.fill()}flower(q[0],q[1],fr,two?(it.b?'#ff9f0a':'#64a8ff'):'#ff6fa3',t,ok&&solved)}
+    else{let bad=false;for(let b=0;b<(two?2:1);b++)if(hulls[b].length>=3&&sdist(hulls[b],[it.x,it.y])>-.012)bad=true;urchin(q[0],q[1],fr*.95,t,bad)}}
+  /* ピン */pegs.forEach((p,i)=>{const q=toPx(p);const s=sel[i];ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(q[0]+2,q[1]+4,PR,PR*.6,0,0,7);ctx.fill();
+    const g=ctx.createRadialGradient(q[0]-2,q[1]-3,1,q[0],q[1],PR);g.addColorStop(0,'#fff6d5');g.addColorStop(.5,s>=0?(two?BC[s]:'#ff375f'):'#d4a640');g.addColorStop(1,s>=0?'#3a2f2a':'#7a5a1a');ctx.fillStyle=g;ctx.beginPath();ctx.arc(q[0],q[1],PR,0,7);ctx.fill()});
+  ctx.restore();
+  if(solved){const a=Math.min(1,solveT*3);const u=used(),st=u<=par?3:u<=par+2?2:1;ctx.globalAlpha=a;ctx.fillStyle=dk?'rgba(0,0,0,.45)':'rgba(255,255,255,.6)';ctx.fillRect(0,h/2-48,w,96);
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=FONT(800,26);ctx.fillStyle=dk?'#fff':'#1c1c1e';ctx.fillText('完成',w/2,h/2-18);ctx.font=FONT(700,22);ctx.fillStyle='#ffcc00';ctx.fillText('★'.repeat(st)+'☆'.repeat(3-st),w/2,h/2+12);
+    ctx.font=FONT(600,12);ctx.fillStyle=dk?'rgba(235,235,245,.6)':'rgba(60,60,67,.6)';ctx.fillText('タップで次の面へ',w/2,h/2+36);ctx.globalAlpha=1}}
+function hud(){const u=used();setT('sLv',lv);setT('sPins',u+' / '+par);setT('sStar',totalStars());
+  setT('chipL',two?'色の花を同じ色の輪へ':'花を囲み、とげは外へ');const st=stars[lv]||0;setT('chipR',st?'★'.repeat(st)+'☆'.repeat(3-st):'めやす '+par+' 本');$('hint').style.opacity=lv===1&&!u?1:0}
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;wob=wob.map(v=>Math.max(0,v-dt*2.5));shake=Math.max(0,shake-dt*2);if(solved)solveT+=dt;draw(now/1000);requestAnimationFrame(frame)}
+function menu(){const m=maxLv();Kit.sheet({title:'Band',text:'ピンをタップすると、選んだピンの外側に輪ゴムが張ります。花はすべて内側に、とげの玉はすべて外側にすると完成です。',
+  body:Kit.list([['タップ','ピンにかける・外す'],['輪ゴム','選んだピンの外側を囲む'],['少ないピンで','星が増える（めやす以下で 3 つ）'],['9 面から','青と橙の 2 本。花は同じ色の輪だけに'],['いまの面',m+' 面まで'],['星の合計',totalStars()]])+Kit.soundRow(),
+  primary:{label:m>1?m+' 面から続ける':'はじめる',on:()=>load(m)},secondary:m>1?{label:'1 面から',on:()=>load(1)}:null})}
+$('menuB').addEventListener('click',menu);
+last=performance.now();load(maxLv());requestAnimationFrame(frame);menu();
+/* テスト用：めやすの本数で解く */
+function solve(){if(two){const n=pegs.length;/* 2 本は総当たりが重いので、生成時の答えに近いものを探す */
+    for(let m=0;m<(1<<n);m++){const A=pegs.filter((_,i)=>m>>i&1);if(A.length<3||A.length>6)continue;const h0=hull(A);if(h0.length!==A.length)continue;
+      if(!items.filter(i=>i.k==='f'&&i.b===0).every(i=>sdist(h0,[i.x,i.y])>.012))continue;if(items.some(i=>i.k==='r'&&sdist(h0,[i.x,i.y])>-.012))continue;if(items.some(i=>i.k==='f'&&i.b===1&&sdist(h0,[i.x,i.y])>-.012))continue;
+      for(let k=0;k<(1<<n);k++){if(k&m)continue;const B=pegs.filter((_,i)=>k>>i&1);if(B.length<3||B.length>6)continue;const h1=hull(B);if(h1.length!==B.length)continue;
+        if(items.every(i=>i.k==='f'?(i.b===1?sdist(h1,[i.x,i.y])>.012:sdist(h1,[i.x,i.y])<-.012):sdist(h1,[i.x,i.y])<-.012)){sel=pegs.map((_,i)=>m>>i&1?0:k>>i&1?1:-1);return true}}}return false}
+  const n=pegs.length;for(let m=0;m<(1<<n);m++){let c=0;for(let i=0;i<n;i++)if(m>>i&1)c++;if(c!==par)continue;const h=hull(pegs.filter((_,i)=>m>>i&1));if(h.length!==c)continue;
+    if(items.every(it=>{const d=sdist(h,[it.x,it.y]);return it.k==='f'?d>.012:d<-.012})){sel=pegs.map((_,i)=>m>>i&1?0:-1);return true}}return false}
+window.__band={start(){Kit.hideSheet();load(1)},load,solve(){const ok=solve();rebuild();if(valid())win();return ok},
+  auto(i){if(i%30===10&&!solved&&lv<=14){const ok=solve();rebuild();if(ok&&valid())win();else window.__bandFail=(window.__bandFail||[]).concat(lv)}else if(solved&&solveT>.7)load(lv+1)},
+  get s(){return{lv,par,two,solved,pegs:pegs.length,items:items.length,stars:totalStars(),fail:window.__bandFail||[]}}};
+}
+</script>
+</body>
+</html>

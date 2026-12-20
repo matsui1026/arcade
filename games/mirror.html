@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Mirror</title>
+<meta name="claude:search" content="Mirror はスマートフォン向けの鏡像アクション。画面の左右に 1 人ずつ、指 1 本で 2 人を同時に動かす。右の子は鏡うつしで、左へ動かすと右へ動く。迫ってくる壁のすき間に、2 人そろって入れるか。ときどき光の帯を越えると、鏡うつしと同じ向きが入れ替わる。どこまで走れたかを記録し、みんなでのスコア勝負にも対応する。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 夜の鏡の回廊。きらりと反転する音。
+IDEA: 指は 1 本、体は 2 つ。鏡の向きを頭で切り替える。
+PICTURE: 中央の鏡の線、左右で色の違う通路、光る 2 人。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（距離/宝石/ベスト）→ 盤。
+*/
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">鏡像アクション</div><h1>Mirror</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sScore">0</b><span>スコア</span></div>
+    <div class="stat"><b id="sGem">0</b><span>宝石</span></div>
+    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
+  </div>
+  <div class="board" id="board" aria-label="指を左右に動かして 2 人を同時に操作する。右の子は鏡うつしに動く">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL">鏡うつし</div><div class="chip" id="chipR">みんなで</div></div>
+    <div class="hint" id="hint">指を左右に動かす</div>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='mirror';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const W=()=>view.w,H=()=>view.h;const R=11;
+let state='menu',u=.5,mode=0,dist=0,gems=0,speed=0,rows=[],nextRow=0,nextGate=0,trails=[],burst=[],shake=0,flip=0,drag=null,last,t0=0;
+/* mode 0 = 鏡うつし, 1 = 同じ向き */
+const lane=()=>W()/2;
+const xs=()=>{const l=lane();return[u*l,mode?l+u*l:W()-u*l]};
+const score=()=>Math.floor(dist/10)+gems*5;
+function start(){Kit.hideSheet();u=.5;mode=0;dist=0;gems=0;speed=180;rows=[];nextRow=200;nextGate=2600;trails=[];burst=[];shake=0;flip=0;state='play';t0=0;hud()}
+/* ---- 列をつくる ---- */
+function spawn(y){const gw=Math.max(.26,.42-dist/30000);const r=R/lane()+.02;const k=Math.random();
+  if(nextGate<=0){rows.push({y,gate:1});nextGate=2400+Math.random()*1200;return 260}
+  if(k<.16){/* 片側だけ */const side=Math.random()<.5?0:1;const g=r+gw/2+Math.random()*(1-gw-2*r);rows.push({y,bars:side?[null,g]:[g,null],gw});addGem(y-70);return 150}
+  /* 両側：2 人が同時に通れる位置を必ず用意 */const g=gw/2+Math.random()*(1-gw);const jit=(Math.random()-.5)*2*Math.max(0,gw-2*r-.07);
+  /* すき間は u（指の位置）で表す。右の見た目は向きに合わせて描く */const gR=g+jit;rows.push({y,bars:[g,Math.max(gw/2,Math.min(1-gw/2,gR))],gw});if(Math.random()<.35)addGem(y-75);return 175+Math.random()*40}
+function addGem(y){rows.push({y,gem:[Math.random()<.5?0:1,.12+Math.random()*.76],got:0})}
+/* ---- 更新 ---- */
+function update(dt){t0+=dt;speed=Math.min(430,180+t0*4.5);const dy=speed*dt;dist+=dy;nextRow-=dy;nextGate-=dy;
+  if(nextRow<=0)nextRow=spawn(-30);
+  for(const r of rows)r.y+=dy;rows=rows.filter(r=>r.y<H()+60);
+  const py=H()*.82,[xl,xr]=xs(),l=lane();
+  for(const r of rows){if(r.gate&&!r.done&&r.y>=py){r.done=1;mode=1-mode;flip=1;Kit.chord([1320,990,1320],.06,'triangle',.05);Kit.buzz([10,30,10]);hud()}
+    if(r.gem&&!r.got){const gx=r.gem[0]?(mode?l+r.gem[1]*l:W()-r.gem[1]*l):r.gem[1]*l;const cx=r.gem[0]?xr:xl;if(Math.abs(r.y-py)<R+9&&Math.abs(gx-cx)<R+9){r.got=1;gems++;Kit.tone(1568,.06,'triangle',.05);burst.push({x:gx,y:r.y,l:.5});hud()}}
+    if(r.bars&&Math.abs(r.y-py)<R+6){for(let s=0;s<2;s++){const g=r.bars[s];if(g==null)continue;const x=s?xr:xl,ux=s?(mode?(x-l)/l:(W()-x)/l):x/l;
+        const gapC=g;const off=Math.abs(ux-gapC)*l;if(off>r.gw*l/2-R+2){crash(x,py);return}}}}
+  trails.push({a:xl,b:xr,y:py,l:.35});for(const p of trails){p.y+=dy;p.l-=dt}trails=trails.filter(p=>p.l>0);for(const b of burst)b.l-=dt;burst=burst.filter(b=>b.l>0);flip=Math.max(0,flip-dt*2);shake=Math.max(0,shake-dt*3)}
+function crash(x,y){state='over';shake=1;Kit.tone(110,.35,'sawtooth',.1);Kit.buzz([40,30,60]);for(let i=0;i<16;i++)burst.push({x,y,l:.8,vx:(Math.random()-.5)*300,vy:(Math.random()-.5)*300});hud();setTimeout(over,650)}
+function over(){if(window.Net&&Net.on&&Net.info&&Net.info.me>=0){Net.score(score(),true);Net.waitRank();return}
+  const s=score(),nb=Kit.best(ID,s);Kit.sheet({title:nb?'ベスト更新':'ぶつかりました',text:Math.floor(dist/10)+' m 走りました。',body:Kit.list([['スコア',s+' 点',nb],['距離',Math.floor(dist/10)+' m'],['宝石',gems+' 個（1 個 5 点）'],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}
+/* ---- 入力：相対ドラッグ ---- */
+const board=$('board');
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();drag={x:e.clientX,u,id:e.pointerId};board.setPointerCapture&&board.setPointerCapture(e.pointerId)});
+board.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId||state!=='play')return;u=Math.max(R/lane(),Math.min(1-R/lane(),drag.u+(e.clientX-drag.x)/lane()*1.15))});
+board.addEventListener('pointerup',()=>{drag=null});board.addEventListener('pointercancel',()=>{drag=null});
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==='Escape')pause();if(state!=='play')return;if(e.key==='ArrowLeft')u=Math.max(.05,u-.08);if(e.key==='ArrowRight')u=Math.min(.95,u+.08)});
+/* ---- 描画 ---- */
+function hero(x,y,col,t,dk){ctx.fillStyle=col;ctx.globalAlpha=.25;ctx.beginPath();ctx.arc(x,y,R+6+Math.sin(t*8)*2,0,7);ctx.fill();ctx.globalAlpha=1;const g=ctx.createRadialGradient(x-3,y-4,1,x,y,R);g.addColorStop(0,'#fff');g.addColorStop(.4,col);g.addColorStop(1,col);ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,R,0,7);ctx.fill();
+  ctx.fillStyle='#1c1c1e';ctx.beginPath();ctx.arc(x-3.5,y-2,1.6,0,7);ctx.arc(x+3.5,y-2,1.6,0,7);ctx.fill()}
+function draw(t){const w=W(),h=H(),dk=isDark(),l=lane();ctx.clearRect(0,0,w,h);const sx=(Math.random()-.5)*shake*12;ctx.save();ctx.translate(sx,0);
+  ctx.fillStyle=dk?'#101422':'#eef1fb';ctx.fillRect(0,0,l,h);ctx.fillStyle=mode?(dk?'#2a1c10':'#fff2e0'):(dk?'#10202a':'#e6f6ff');ctx.fillRect(l,0,l,h);
+  /* 床の流れ */ctx.fillStyle=dk?'rgba(255,255,255,.04)':'rgba(0,0,40,.05)';const off=dist%60;for(let y=-60+off;y<h;y+=60){ctx.fillRect(0,y,w,2)}
+  /* 鏡の線 */const mg=ctx.createLinearGradient(l-6,0,l+6,0);mg.addColorStop(0,'rgba(255,255,255,0)');mg.addColorStop(.5,mode?'rgba(255,159,10,.9)':'rgba(100,210,255,.9)');mg.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=mg;ctx.fillRect(l-6,0,12,h);
+  for(const r of rows){if(r.gate){const gg=ctx.createLinearGradient(0,r.y-14,0,r.y+14);gg.addColorStop(0,'rgba(191,90,242,0)');gg.addColorStop(.5,'rgba(191,90,242,.75)');gg.addColorStop(1,'rgba(191,90,242,0)');ctx.fillStyle=gg;ctx.fillRect(0,r.y-14,w,28);
+      ctx.fillStyle='#fff';ctx.font=FONT(800,12);ctx.textAlign='center';ctx.fillText(mode?'↔ 鏡うつしに':'⇉ 同じ向きに',w/2,r.y+4);continue}
+    if(r.gem){if(r.got)continue;const gx=r.gem[0]?(mode?l+r.gem[1]*l:w-r.gem[1]*l):r.gem[1]*l;ctx.save();ctx.translate(gx,r.y);ctx.rotate(t*2);ctx.fillStyle='#ffd60a';ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(7,0);ctx.lineTo(0,8);ctx.lineTo(-7,0);ctx.closePath();ctx.fill();ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillRect(-1.5,-5,3,5);ctx.restore();continue}
+    for(let s=0;s<2;s++){const g=r.bars[s];if(g==null)continue;const x0=s?l:0;const gc=s?(mode?l+g*l:w-g*l):g*l;const gl=gc-r.gw*l/2,gr=gc+r.gw*l/2;const col=s?(mode?'#ff9f0a':'#32ade6'):'#5e5ce6';
+      ctx.fillStyle=col;ctx.beginPath();ctx.roundRect?ctx.roundRect(x0+2,r.y-7,Math.max(0,gl-x0-2),14,7):ctx.rect(x0,r.y-7,gl-x0,14);ctx.fill();ctx.beginPath();ctx.roundRect?ctx.roundRect(gr,r.y-7,Math.max(0,x0+l-gr-2),14,7):ctx.rect(gr,r.y-7,x0+l-gr,14);ctx.fill()}}
+  const [xl,xr]=xs(),py=h*.82;for(const p of trails){ctx.globalAlpha=p.l*1.4;ctx.fillStyle='#5e5ce6';ctx.beginPath();ctx.arc(p.a,p.y,R*p.l*2,0,7);ctx.fill();ctx.fillStyle=mode?'#ff9f0a':'#32ade6';ctx.beginPath();ctx.arc(p.b,p.y,R*p.l*2,0,7);ctx.fill()}ctx.globalAlpha=1;
+  if(state!=='over'||shake>.5){ctx.strokeStyle=dk?'rgba(255,255,255,.15)':'rgba(0,0,0,.08)';ctx.setLineDash([3,5]);ctx.beginPath();ctx.moveTo(xl,py);ctx.lineTo(xr,py);ctx.stroke();ctx.setLineDash([]);hero(xl,py,'#5e5ce6',t,dk);hero(xr,py,mode?'#ff9f0a':'#32ade6',t,dk)}
+  for(const b of burst){ctx.globalAlpha=Math.max(0,b.l*2);ctx.fillStyle=b.vx!==undefined?'#ff453a':'#ffd60a';const k=.8-b.l;ctx.beginPath();ctx.arc(b.x+(b.vx||0)*k,b.y+(b.vy||0)*k,b.vx!==undefined?4:12*(1-b.l*2),0,7);ctx.fill()}ctx.globalAlpha=1;
+  if(flip>0){ctx.fillStyle='rgba(191,90,242,'+flip*.25+')';ctx.fillRect(0,0,w,h)}ctx.restore()}
+function hud(){setT('sScore',score());setT('sGem',gems);setT('sBest',Kit.best(ID));setT('chipL',mode?'同じ向き':'鏡うつし');$('chipR').style.display=window.Net&&Net.on?'':'none';$('hint').style.opacity=state==='play'&&dist<900?1:0;if(window.Net&&Net.on&&state==='play')Net.score(score())}
+let hudT=0;
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play'){update(dt);hudT+=dt;if(hudT>.25){hudT=0;hud()}}else{for(const b of burst)b.l-=dt;burst=burst.filter(b=>b.l>0);shake=Math.max(0,shake-dt*3)}draw(now/1000);requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Mirror',text:'左右の 2 人を、指 1 本で同時に動かします。右の子は鏡うつしに動きます。壁のすき間に 2 人そろって入ってください。',body:Kit.list([['指を左右に','2 人が動く（どこを触っても同じ）'],['紫の光の帯','鏡うつしと同じ向きが入れ替わる'],['宝石','5 点'],['10 m','1 点'],['ぶつかったら','おしまい']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';drag=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+if(window.Net)Net.init({game:ID,title:'Mirror',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+/* テスト用：次の壁のすき間へ動く */
+window.__mirror={start,end(){if(state==='play'){state='over';over()}},
+  auto(){if(state!=='play')return;const py=H()*.82;const nx=rows.filter(r=>r.bars&&r.y<py+R+8).sort((a,b)=>b.y-a.y)[0];if(!nx)return;const l=lane();
+    let lo=0,hi=1;if(nx.bars[0]!=null){lo=Math.max(lo,nx.bars[0]-nx.gw/2+R/l);hi=Math.min(hi,nx.bars[0]+nx.gw/2-R/l)}if(nx.bars[1]!=null){const g=nx.bars[1];lo=Math.max(lo,g-nx.gw/2+R/l);hi=Math.min(hi,g+nx.gw/2-R/l)}
+    const tg=(lo+hi)/2;u+=Math.max(-.035,Math.min(.035,tg-u))},
+  get s(){return{state,dist:Math.round(dist),gems,mode,score:score()}}};
+}
+</script>
+</body>
+</html>

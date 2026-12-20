@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Loop</title>
+<meta name="claude:search" content="Loop はスマートフォン向けのタイムループ・パズル。1 手ごとに時間が 1 つ進む。「ループ」を押すと時間が最初に戻り、さっきまでの自分は同じ動きをそのまま繰り返す。過去の自分にスイッチを踏ませて扉を開け、今の自分が出口へ向かう。踏むと閉まる扉もあり、過去の自分がスイッチから降りる瞬間まで計算する。少ないループで解くほど星が増える。8 面。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 夜の研究所。時間が巻き戻る、きゅるっという音。
+IDEA: 過去の自分は、さっきの自分そのもの。未来の自分のために、今どこに立つか。
+PICTURE: 暗い床に光るスイッチと扉。半透明の過去の自分たちと、その行き先の点線。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行（面/時間/ループ）→ 盤 → 操作。
+*/
+.controls .ctl{font-size:14px}
+.ctl.loopb{background:var(--indigo);color:#fff}.ctl.loopb svg{color:#fff}
+.hint{color:rgba(235,235,245,.75)}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">タイムループ・パズル</div><h1>Loop</h1></div>
+    <div class="actions"><button class="icon" id="menuB" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sLv">1</b><span>面</span></div>
+    <div class="stat"><b id="sT">0 / 10</b><span>時間</span></div>
+    <div class="stat"><b id="sLoop">1 / 2</b><span>自分 / めやす</span></div>
+  </div>
+  <div class="board" id="board" aria-label="スワイプで 1 マス動く。1 手ごとに時間が進む">
+    <canvas id="cv"></canvas>
+    <div class="hint" id="hint">スワイプで 1 マス進む</div>
+  </div>
+  <div class="controls">
+    <button class="ctl" id="bUndo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>戻す</button>
+    <button class="ctl" id="bWait"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>待つ</button>
+    <button class="ctl loopb" id="bLoop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>ループ</button>
+  </div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='loop';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+/* 記号：# 壁 . 床 S 出発 E 出口 a/b スイッチ A/B 踏むと開く扉 1/2 踏むと閉まる扉（1=a, 2=b） 同じ文字のスイッチはすべて踏むと有効 */
+const LV=[
+ {T:10,par:2,txt:'スイッチを踏んでいる間だけ扉が開く。1 回目の自分にスイッチを踏ませよう。',m:['#######','#..E..#','###A###','#.....#','#a...S#','#######']},
+ {T:12,par:3,txt:'扉が 2 つ。過去の自分は何人でも増やせる。',m:['#######','#E#####','#B#...#','#.#..b#','#A#...#','#.#a..#','#.....#','#S....#','#######']},
+ {T:12,par:3,txt:'スイッチが扉の向こう。先に入り口を開けてもらう。',m:['#######','#S.b..#','#####B#','#E.A..#','####a##','#######']},
+ {T:10,par:2,txt:'赤い扉はスイッチを踏むと閉まる。過去の自分には、ちょうどいい時に降りてもらう。',m:['#######','#E1...#','###A###','#.....#','#S...a#','#######']},
+ {T:8,par:3,txt:'同じ文字のスイッチは、全部踏まないと開かない。',m:['#######','#a...a#','#.###.#','#..S..#','###A###','#..E..#','#######']},
+ {T:14,par:3,txt:'閉まる扉と開く扉が続く。踏む瞬間をずらす。',m:['#######','#E..B.#','#####.#','#a.1A.#','#.#####','#S...b#','#######']},
+ {T:10,par:3,txt:'両方踏むと開く扉と、両方踏むと閉まる扉。',m:['#######','#a#E#a#','#.#1#.#','#.#A#.#','#.....#','#..S..#','#######']},
+ {T:18,par:2,txt:'長い回り道。過去の自分は、扉を通る一瞬だけ踏んでいればいい。',m:['#########','#E.2.B..#','#######.#','#a..1.A.#','#.#####.#','#S.....b#','#########']}
+];
+const PC={a:'#64d2ff',b:'#ff6bd6'};
+let li=0,G=null,W=0,Hh=0,start=null,exitP=null,past=[],acts=[],states=[],solved=false,solveT=0,anim=0,fail=false,flash=0,last,stars={};
+try{stars=JSON.parse(Kit.store.get('arcade-loop-stars','{}'))||{}}catch(e){stars={}}
+const maxLv=()=>Math.min(LV.length,+Kit.store.get('arcade-loop-lv',1)||1);
+const at=(x,y)=>(G[y]&&G[y][x])||'#';
+function load(i){li=i;const L=LV[i];G=L.m.map(r=>r.split(''));Hh=G.length;W=G[0].length;
+  for(let y=0;y<Hh;y++)for(let x=0;x<W;x++){if(G[y][x]==='S'){start=[x,y];G[y][x]='.'}if(G[y][x]==='E')exitP=[x,y]}
+  past=[];acts=[];solved=false;fail=false;solveT=0;sim();anim=1;hud();}
+const plateOf=c=>c==='1'?'a':c==='2'?'b':c.toLowerCase();
+function doors(pos){const pressed={};const need={};for(let y=0;y<Hh;y++)for(let x=0;x<W;x++){const c=G[y][x];if(c==='a'||c==='b'){need[c]=(need[c]||0)+1;if(pos.some(p=>p[0]===x&&p[1]===y))pressed[c]=(pressed[c]||0)+1}}
+  const on=k=>need[k]&&pressed[k]===need[k];const open={};for(let y=0;y<Hh;y++)for(let x=0;x<W;x++){const c=G[y][x];if('AB12'.includes(c)){const occ=pos.some(p=>p[0]===x&&p[1]===y);const p=on(plateOf(c));open[x+','+y]=occ||(c<'A'?!p:p)}}return{open,on}}
+const D={u:[0,-1],d:[0,1],l:[-1,0],r:[1,0],w:[0,0]};
+/* 全員を 0 から動かし直す。T まで（今の自分は手が尽きたら待つ） */
+function sim(){const all=past.concat([acts]);let pos=all.map(()=>start.slice());states=[{pos:pos.map(p=>p.slice()),dr:doors(pos)}];
+  for(let t=0;t<LV[li].T;t++){const dr=doors(pos);pos=pos.map((p,i)=>{const a=all[i][t]||'w';const n=[p[0]+D[a][0],p[1]+D[a][1]];const c=at(n[0],n[1]);if(c==='#')return p;if('AB12'.includes(c)&&!dr.open[n[0]+','+n[1]])return p;return n});states.push({pos:pos.map(p=>p.slice()),dr:doors(pos)})}}
+const tick=()=>acts.length;
+function act(a){if(solved||fail)return;if(tick()>=LV[li].T){Kit.toast('時間切れ。ループしてください');return}
+  const before=states[tick()].pos[past.length];acts.push(a);sim();anim=0;const now=states[tick()].pos[past.length];
+  if(a!=='w'&&before[0]===now[0]&&before[1]===now[1]){Kit.tone(140,.08,'square',.04);Kit.buzz(20)}else Kit.tone(a==='w'?440:520+tick()*12,.05,'triangle',.04);
+  if(now[0]===exitP[0]&&now[1]===exitP[1])win();else if(tick()>=LV[li].T){if(past.length+1<LV[li].par+2)setTimeout(()=>{if(!solved&&tick()>=LV[li].T)doLoop()},350);else{fail=true;Kit.sheet({title:'時間切れ',text:'もう一度、最初から考えてみましょう。',primary:{label:'やり直す',on:()=>load(li)}})}}hud()}
+function doLoop(){if(solved)return;if(!acts.length){Kit.toast('まず 1 手以上動いてください');return}if(past.length+1>=LV[li].par+2){Kit.toast('これ以上ループできません。「戻す」かやり直し');return}
+  past.push(acts);acts=[];sim();anim=1;flash=1;Kit.chord([880,660,440,330],.08,'sine',.05,.05);Kit.buzz([8,30,8]);hud()}
+function undo(){if(solved)return;fail=false;if(acts.length){acts.pop()}else if(past.length){acts=past.pop()}else return;sim();anim=1;Kit.tone(360,.05,'sine',.04);hud()}
+function win(){solved=true;solveT=0;const n=past.length+1,st=n<=LV[li].par?3:n<=LV[li].par+1?2:1;if(st>(stars[li]||0))stars[li]=st;Kit.store.set('arcade-loop-stars',JSON.stringify(stars));
+  if(li+2>maxLv())Kit.store.set('arcade-loop-lv',Math.min(LV.length,li+2));Kit.best(ID,Object.keys(stars).length);setTimeout(()=>{Kit.chord([523,659,784,1047],.14,'triangle',.07);Kit.buzz([10,40,10])},150)}
+function nextLv(){if(li+1<LV.length)load(li+1);else{Kit.sheet({title:'全 8 面クリア',text:'過去の自分と、うまく息が合いました。',body:Kit.list([['星の合計',totalStars()+' / '+LV.length*3]]),primary:{label:'1 面から',on:()=>load(0)}})}}
+/* ---- 入力 ---- */
+const board=$('board');let sw=null;
+board.addEventListener('pointerdown',e=>{e.preventDefault();if(Kit.sheetOpen())return;if(solved&&solveT>.6){nextLv();return}sw={x:e.clientX,y:e.clientY,id:e.pointerId}});
+board.addEventListener('pointerup',e=>{if(!sw||sw.id!==e.pointerId)return;const dx=e.clientX-sw.x,dy=e.clientY-sw.y;sw=null;if(Math.max(Math.abs(dx),Math.abs(dy))<20){
+    /* 短いタップ：自分の隣のマスをタップしたらそこへ */const r=board.getBoundingClientRect(),g=geom(),p=states[tick()].pos[past.length];const cx=Math.floor((e.clientX-r.left-g.ox)/g.s),cy=Math.floor((e.clientY-r.top-g.oy)/g.s);
+    const ddx=cx-p[0],ddy=cy-p[1];if(Math.abs(ddx)+Math.abs(ddy)===1)act(ddx>0?'r':ddx<0?'l':ddy>0?'d':'u');return}
+  if(Math.abs(dx)>Math.abs(dy))act(dx>0?'r':'l');else act(dy>0?'d':'u')});
+board.addEventListener('pointercancel',()=>{sw=null});
+$('bWait').onclick=()=>act('w');$('bLoop').onclick=doLoop;$('bUndo').onclick=undo;
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;const m={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d',' ':'w'}[e.key];if(m){e.preventDefault();act(m)}if(e.key==='l')doLoop();if(e.key==='z'||e.key==='Backspace')undo()});
+/* ---- 描画 ---- */
+function geom(){const w=view.w,h=view.h-64;const s=Math.floor(Math.min(w/W,h/Hh));return{s,ox:Math.floor((w-s*W)/2),oy:Math.floor((h-s*Hh)/2)+30}}
+function lerp(a,b,k){return[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k]}
+function orb(x,y,r,col,alpha,label,face,t){ctx.globalAlpha=alpha;const g=ctx.createRadialGradient(x-r*.3,y-r*.35,r*.1,x,y,r);g.addColorStop(0,'#fff');g.addColorStop(.35,col);g.addColorStop(1,col);ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  if(face){ctx.fillStyle='#1c1c1e';ctx.beginPath();ctx.arc(x-r*.28,y-r*.05,r*.11,0,7);ctx.arc(x+r*.28,y-r*.05,r*.11,0,7);ctx.fill()}
+  if(label){ctx.fillStyle='#fff';ctx.font=FONT(800,Math.round(r*.9));ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,x,y+1)}ctx.globalAlpha=1}
+function draw(t){const w=view.w,h=view.h,dk=true;ctx.clearRect(0,0,w,h);const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#141a2e');bg.addColorStop(1,'#0b0e19');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+  if(!G)return;const g=geom(),s=g.s,T=tick();const k=Math.min(1,anim/.14),e=1-Math.pow(1-k,3);const st=states[T],prev=states[Math.max(0,T-(anim>=1?0:1))];
+  for(let y=0;y<Hh;y++)for(let x=0;x<W;x++){const c=G[y][x],X=g.ox+x*s,Y=g.oy+y*s;
+    if(c==='#'){ctx.fillStyle='#262f4d';ctx.fillRect(X,Y,s,s);ctx.fillStyle='#303b60';ctx.fillRect(X,Y,s,s*.18);continue}
+    ctx.fillStyle=(x+y)%2?'#1a2140':'#1d2546';ctx.fillRect(X,Y,s,s);
+    if(c==='a'||c==='b'){const on=st.dr.on(c);ctx.fillStyle=PC[c];ctx.globalAlpha=on?1:.45;ctx.beginPath();ctx.arc(X+s/2,Y+s/2,s*.32,0,7);ctx.fill();ctx.globalAlpha=1;ctx.fillStyle='#0b0e19';ctx.beginPath();ctx.arc(X+s/2,Y+s/2,s*(on?.16:.22),0,7);ctx.fill();if(on){ctx.strokeStyle=PC[c];ctx.globalAlpha=.4+.3*Math.sin(t*6);ctx.lineWidth=2;ctx.beginPath();ctx.arc(X+s/2,Y+s/2,s*.42,0,7);ctx.stroke();ctx.globalAlpha=1}}
+    if('AB12'.includes(c)){const op=st.dr.open[x+','+y];const col=PC[plateOf(c)];const inv=c<'A';ctx.fillStyle=col;ctx.globalAlpha=op?.18:.95;const n=4;for(let i=0;i<n;i++){const bx=X+s*.1+i*(s*.8/n);ctx.fillRect(bx,Y+s*.08+(op?s*.6:0),s*.8/n-3,op?s*.2:s*.84)}ctx.globalAlpha=1;
+      if(inv&&!op){ctx.strokeStyle='#ff453a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(X+s*.2,Y+s*.2);ctx.lineTo(X+s*.8,Y+s*.8);ctx.stroke()}
+      if(inv){ctx.fillStyle='#ff453a';ctx.fillRect(X,Y,s,3);ctx.fillRect(X,Y+s-3,s,3)}}
+    if(c==='E'){for(let i=0;i<3;i++){ctx.strokeStyle='rgba(48,209,88,'+(.8-i*.22)+')';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(X+s/2,Y+s/2,s*(.14+i*.12)+Math.sin(t*4+i)*2,t*2+i,t*2+i+4.2);ctx.stroke()}}}
+  /* 過去の自分の、これからの道（点線） */
+  past.forEach((_,i)=>{ctx.strokeStyle='rgba(191,90,242,.55)';ctx.setLineDash([3,5]);ctx.lineWidth=2;ctx.beginPath();for(let tt=T;tt<states.length;tt++){const p=states[tt].pos[i];const X=g.ox+p[0]*s+s/2,Y=g.oy+p[1]*s+s/2;tt===T?ctx.moveTo(X,Y):ctx.lineTo(X,Y)}ctx.stroke();ctx.setLineDash([])});
+  /* 人 */const n=st.pos.length;for(let i=0;i<n;i++){const a=prev.pos[i]||st.pos[i],b=st.pos[i];const p=lerp(a,b,e);const X=g.ox+p[0]*s+s/2,Y=g.oy+p[1]*s+s/2;const cur=i===n-1;
+    if(cur){ctx.fillStyle='rgba(100,210,255,.18)';ctx.beginPath();ctx.arc(X,Y,s*.5+Math.sin(t*5)*2,0,7);ctx.fill();orb(X,Y,s*.32,'#5ac8fa',1,'',true,t)}else orb(X,Y,s*.28,'#bf5af2',.62,String(i+1),false,t)}
+  /* この面のひとこと（折り返して下に） */if(!solved){ctx.font=FONT(600,12);ctx.fillStyle='rgba(235,235,245,.72)';ctx.textAlign='center';ctx.textBaseline='alphabetic';const lines=[];let cur='';for(const ch of LV[li].txt){if(ctx.measureText(cur+ch).width>w-32){lines.push(cur);cur=ch}else cur+=ch}if(cur)lines.push(cur);lines.forEach((l2,k)=>ctx.fillText(l2,w/2,h-10-(lines.length-1-k)*16))}
+  /* 時間の帯 */const L=LV[li],bw=w-40,y0=10;ctx.fillStyle='rgba(255,255,255,.08)';ctx.fillRect(20,y0,bw,6);ctx.fillStyle='#5ac8fa';ctx.fillRect(20,y0,bw*T/L.T,6);for(let i=1;i<L.T;i++){ctx.fillStyle='rgba(11,14,25,.8)';ctx.fillRect(20+bw*i/L.T-1,y0,2,6)}
+  if(flash>0){ctx.fillStyle='rgba(191,90,242,'+flash*.35+')';ctx.fillRect(0,0,w,h);ctx.strokeStyle='rgba(255,255,255,'+flash+')';ctx.lineWidth=2;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(w/2,h/2,(1-flash)*w*(.4+i*.25),0,7);ctx.stroke()}}
+  if(solved){const a=Math.min(1,solveT*2.5),n2=past.length+1,sc=n2<=L.par?3:n2<=L.par+1?2:1;ctx.globalAlpha=a;ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,h/2-50,w,100);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=FONT(800,24);ctx.fillStyle='#fff';ctx.fillText('脱出',w/2,h/2-20);ctx.font=FONT(700,20);ctx.fillStyle='#ffd60a';ctx.fillText('★'.repeat(sc)+'☆'.repeat(3-sc),w/2,h/2+10);ctx.font=FONT(600,12);ctx.fillStyle='rgba(235,235,245,.7)';ctx.fillText(n2+' 人の自分で　タップで次へ',w/2,h/2+34);ctx.globalAlpha=1}}
+function totalStars(){return Object.values(stars).reduce((a,b)=>a+b,0)}
+function hud(){const L=LV[li];setT('sLv',(li+1)+' / '+LV.length);setT('sT',tick()+' / '+L.T);setT('sLoop',(past.length+1)+' / '+L.par);$('hint').style.opacity=li===0&&!past.length&&tick()<2?1:0;
+  $('bLoop').disabled=solved||past.length+1>=L.par+2;$('bUndo').disabled=solved||(!acts.length&&!past.length)}
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;anim+=dt;flash=Math.max(0,flash-dt*2);if(solved)solveT+=dt;draw(now/1000);requestAnimationFrame(frame)}
+function menu(){const m=maxLv();Kit.sheet({title:'Loop',text:'1 手動くごとに時間が 1 つ進みます。「ループ」で時間が最初に戻り、さっきまでの自分は同じ動きを繰り返します。',
+  body:Kit.list([['スワイプ・となりをタップ','1 マス進む'],['待つ','その場で 1 つ時間を進める'],['ループ','時間を戻し、今の自分を過去の自分に'],['青い丸のスイッチ','踏んでいる間、同じ色の扉が開く'],['赤い線の扉','スイッチを踏むと閉まる'],['戻す','1 手戻る。ループも取り消せる'],['めやすの人数で','星 3 つ']])+Kit.list([['いまの面',m+' / '+LV.length],['星の合計',totalStars()+' / '+LV.length*3]])+Kit.soundRow(),
+  primary:{label:m>1?m+' 面から続ける':'はじめる',on:()=>load(m-1)},secondary:{label:'今の面をやり直す',on:()=>load(li)}})}
+$('menuB').addEventListener('click',menu);
+last=performance.now();load(maxLv()-1);requestAnimationFrame(frame);menu();
+/* テスト用：用意した解き方を入れる（| でループ） */
+const SOL=['llll|ullwuu','rrrruuuu|rruu|uuwwuuwwuu','rr|rrrrddld|rrrrddlwlll','rrrrwu|urrwuull','lluu|rruu|wwwwdd','rrrr|wwuu|uurrrruullll','ulluuu|urruuud|uwwwwwuuu','rrrrrrwwwwwwu|rrrrrruuuullllll'];
+let plan=null;
+window.__loop={start(){Kit.hideSheet();load(0)},load,
+  auto(i){if(i%4)return;if(solved){if(solveT>.7){plan=null;if(li+1<LV.length)load(li+1)}return}if(!plan)plan=SOL[li].split('');const c=plan.shift();if(c==='|')doLoop();else if(c)act(c)},
+  get s(){return{li,solved,past:past.length,tick:tick(),stars:totalStars()}}};
+}
+</script>
+</body>
+</html>
