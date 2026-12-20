@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Dock</title>
+<meta name="claude:search" content="Dock はスマートフォン向けの宇宙ドッキングゲーム。小さな宇宙船を操縦して、ゆっくり回る宇宙ステーションの緑のドッキングポートへつなぐ。宇宙では一度動くと止まらないので、向きを変えて前進と後退の噴射で速さを打ち消しながら近づく。相対速度が 1.0 未満、角度のずれが 17 度以内でつながる。燃料には限りがあり、漂う岩にぶつかると機体を失う。8 つのステージを、燃料と時間を残して成功させるほど高得点。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 静かな宇宙。噴射の短いしゅっという音と、つながったときの金属音。
+IDEA: 止まらない慣性を、向きと噴射で打ち消して、回るポートに合わせる。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行 → 盤 → 操作ボタン。
+*/
+.hint{bottom:auto;top:96px;color:#fff}.ctl[aria-pressed=true]{background:var(--blue);color:#fff}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">宇宙ドッキング</div><h1>Dock</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sScore">0</b><span>スコア</span></div><div class="stat"><b id="sLv">1 / 8</b><span>ステージ</span></div><div class="stat"><b id="sBest">0</b><span>ベスト</span></div></div>
+  <div class="board" id="board" aria-label="宇宙ドッキング。下のボタンで回転と噴射をして、緑のポートへそっとつなぐ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR" style="display:none">みんなで</div></div>
+    <div class="hint" id="hint">下のボタンで回転と噴射。緑のポートへそっと</div>
+  </div>
+  <div class="controls"><button class="ctl" id="bL" aria-label="左に回る">↺</button><button class="ctl" id="bB">後退</button><button class="ctl" id="bF">前進</button><button class="ctl" id="bR" aria-label="右に回る">↻</button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='dock';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const W=()=>view.w,H=()=>view.h;
+const NET=()=>!!(window.Net&&Net.on&&Net.info&&Net.info.me>=0);
+const LV=[{d:28,rot:0,deb:0,v:0},{d:40,rot:0,deb:0,v:1},{d:40,rot:0,deb:5,v:.6},{d:36,rot:.06,deb:0,v:.6},{d:44,rot:.07,deb:5,v:1},{d:44,rot:.11,deb:4,v:1.2},{d:50,rot:.09,deb:8,v:2},{d:52,rot:.13,deb:9,v:2.2}];
+const R=9,TH=4,RT=2,ROT=2.1,FUELMAX=100;
+let state='menu',score=0,lv=0,lives=3,sh,st,deb=[],fuel=FUELMAX,keys={l:0,r:0,f:0,b:0},t=0,fx=[],msg=null,last,res=null,docked=0,tries=0;
+function setup(){const L=LV[lv];st={x:0,y:0,phi:-Math.PI/2+(Math.random()-.5)*1.5,w:L.rot*(Math.random()<.5?1:-1)};const a=Math.random()*Math.PI*2;
+  sh={x:Math.cos(a)*L.d,y:Math.sin(a)*L.d,vx:(Math.random()-.5)*L.v,vy:(Math.random()-.5)*L.v,ang:a+Math.PI+(Math.random()-.5)*1.4,alive:true};
+  deb=[];for(let i=0;i<L.deb;i++){const b=Math.random()*7,r=14+Math.random()*(L.d-10);deb.push({x:Math.cos(b)*r,y:Math.sin(b)*r,vx:(Math.random()-.5)*1.2,vy:(Math.random()-.5)*1.2,r:.8+Math.random()*1.3,s:Math.random()*7})}
+  fuel=FUELMAX;t=0;res=null;fx=[];hud()}
+function start(){Kit.hideSheet();score=0;lv=0;lives=3;docked=0;msg=null;state='play';setup()}
+function port(){const c=Math.cos(st.phi),s=Math.sin(st.phi);return{x:st.x+c*(R+.6),y:st.y+s*(R+.6),nx:c,ny:s,vx:-s*(R+.6)*st.w,vy:c*(R+.6)*st.w}}
+function boom(why){sh.alive=false;lives--;Kit.tone(70,.6,'sawtooth',.15);Kit.buzz([120,50,150]);for(let i=0;i<40;i++){const a=Math.random()*7,v=Math.random()*8;fx.push({x:sh.x,y:sh.y,vx:Math.cos(a)*v+sh.vx,vy:Math.sin(a)*v+sh.vy,l:1.2})}
+  res={t:why+(lives>0?'　残り '+lives+' 機':''),l:2.2,ok:false};hud()}
+function update(dt){t+=dt;st.phi+=st.w*dt;for(const f of fx){f.x+=f.vx*dt;f.y+=f.vy*dt;f.l-=dt}fx=fx.filter(f=>f.l>0);if(msg){msg.l-=dt;if(msg.l<=0)msg=null}
+  for(const d of deb){d.x+=d.vx*dt;d.y+=d.vy*dt;d.s+=dt;const dd=Math.hypot(d.x,d.y);if(dd<R+d.r){const nx=d.x/dd,ny=d.y/dd,dot=d.vx*nx+d.vy*ny;if(dot<0){d.vx-=2*dot*nx;d.vy-=2*dot*ny}}if(dd>70){d.vx-=d.x/dd*.3;d.vy-=d.y/dd*.3}}
+  if(res){res.l-=dt;if(res.l<=0){if(res.ok){lv++;if(lv>=LV.length)return over(true);setup()}else if(lives<=0)return over(false);else setup()}return hud()}
+  const c=Math.cos(sh.ang),s=Math.sin(sh.ang);
+  if(fuel>0){if(keys.l){sh.ang-=ROT*dt;fuel-=1.5*dt}if(keys.r){sh.ang+=ROT*dt;fuel-=1.5*dt}if(keys.f){sh.vx+=c*TH*dt;sh.vy+=s*TH*dt;fuel-=9*dt}if(keys.b){sh.vx-=c*RT*dt;sh.vy-=s*RT*dt;fuel-=5*dt}fuel=Math.max(0,fuel)}
+  if((keys.f||keys.b)&&fuel>0&&Math.random()<dt*20)Kit.tone(70,.05,'sawtooth',.015);
+  sh.x+=sh.vx*dt;sh.y+=sh.vy*dt;
+  const P=port(),nose={x:sh.x+c*1.6,y:sh.y+s*1.6};const rv=Math.hypot(sh.vx-P.vx,sh.vy-P.vy),ae=Math.abs(((Math.atan2(-P.ny,-P.nx)-sh.ang)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI);
+  if(Math.hypot(nose.x-P.x,nose.y-P.y)<1.5){if(rv<1&&ae<.3){const pts=250+Math.round(fuel*3)+Math.max(0,Math.round(60-t))*3+(rv<.4?100:0);score+=pts;docked++;res={t:'ドッキング成功　+'+pts+(rv<.4?'（そっと）':''),l:2,ok:true};Kit.chord([523,659,784,1047],.15,'triangle',.08);Kit.buzz([30,30,60]);sh.vx=P.vx;sh.vy=P.vy;return hud()}
+    else return boom(rv>=1?'速すぎて衝突':'角度がずれて衝突')}
+  const ds=Math.hypot(sh.x-st.x,sh.y-st.y);if(ds<R+1.2){if(Math.hypot(sh.vx,sh.vy)>1.2)return boom('ステーションに衝突');const nx=(sh.x-st.x)/ds,ny=(sh.y-st.y)/ds,dot=sh.vx*nx+sh.vy*ny;if(dot<0){sh.vx-=1.6*dot*nx;sh.vy-=1.6*dot*ny}sh.x=st.x+nx*(R+1.2);sh.y=st.y+ny*(R+1.2);Kit.tone(200,.08,'square',.04)}
+  for(const d of deb)if(Math.hypot(sh.x-d.x,sh.y-d.y)<d.r+1)return boom('岩にぶつかった');
+  if(Math.hypot(sh.x,sh.y)>90)return boom('宇宙のかなたへ流された');
+  if(fuel<=0&&!msg)msg={t:'燃料切れ。いまの勢いのまま',l:2};
+  hud()}
+function over(win){state='over';hud();Kit.chord([392,523,659],.16,'triangle',.07);const nb=Kit.best(ID,score);
+  Kit.sheet({title:win?(nb?'ベスト更新':'全ステーション完了'):'任務終了',text:win?'8 つのドッキングをすべて成功させました。':'機体をすべて失いました。',body:Kit.list([['スコア',score+' 点',nb],['ドッキング',docked+' / 8'],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}
+for(const[id,k]of[['bL','l'],['bB','b'],['bF','f'],['bR','r']]){const b=$(id);const on=e=>{e.preventDefault();keys[k]=1;b.setAttribute('aria-pressed','true')},off=()=>{keys[k]=0;b.setAttribute('aria-pressed','false')};b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off)}
+const KM={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'f',ArrowDown:'b'};addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(KM[e.key]){keys[KM[e.key]]=1;e.preventDefault()}if(e.key==='p'||e.key==='Escape')pause()});addEventListener('keyup',e=>{if(KM[e.key])keys[KM[e.key]]=0});
+const stars=Array.from({length:120},(_,i)=>({x:Math.sin(i*12.9898)*43758%1,y:Math.sin(i*78.233)*12345%1,b:(i*37%10)/10}));
+function draw(){const w=W(),h=H(),dk=isDark();ctx.clearRect(0,0,w,h);ctx.fillStyle='#03050c';ctx.fillRect(0,0,w,h);for(const s of stars){ctx.fillStyle='rgba(255,255,255,'+(.2+s.b*.6)+')';ctx.fillRect(Math.abs(s.x)*w,Math.abs(s.y)*h,1.3,1.3)}
+  if(!sh)return;const cx=(sh.x+st.x)/2,cy=(sh.y+st.y)/2,span=Math.max(30,Math.abs(sh.x-st.x)+R*2+10,(Math.abs(sh.y-st.y)+R*2+10)*w/h);const s=w/span,X=x=>w/2+(x-cx)*s,Y=y=>h/2+(y-cy)*s;
+  ctx.fillStyle='rgba(80,120,200,.15)';ctx.beginPath();ctx.arc(X(st.x)-w*.6,Y(st.y)+h*.8,Math.max(w,h)*.7,0,7);ctx.fill();
+  /* ステーション */ctx.save();ctx.translate(X(st.x),Y(st.y));ctx.rotate(st.phi);ctx.fillStyle='#8e9aa6';ctx.beginPath();ctx.arc(0,0,R*s,0,7);ctx.fill();ctx.fillStyle='#636e7a';ctx.beginPath();ctx.arc(0,0,R*s*.55,0,7);ctx.fill();
+    ctx.fillStyle='#1e3a5f';for(const a of[Math.PI/2,-Math.PI/2]){ctx.save();ctx.rotate(a);ctx.fillRect(R*s*.9,-R*s*.25,R*s*1.6,R*s*.5);ctx.strokeStyle='#3d6ea8';ctx.lineWidth=1;for(let k=1;k<4;k++){ctx.beginPath();ctx.moveTo(R*s*(.9+k*.4),-R*s*.25);ctx.lineTo(R*s*(.9+k*.4),R*s*.25);ctx.stroke()}ctx.restore()}
+    ctx.fillStyle='#d1d5db';ctx.fillRect(R*s-3,-1.1*s,1.2*s+3,2.2*s);ctx.fillStyle=Math.floor(t*3)%2?'#30d158':'#1a6b31';ctx.beginPath();ctx.arc(R*s+.6*s,0,.35*s,0,7);ctx.fill();ctx.restore();
+  /* 進入路 */const P=port();ctx.setLineDash([4,6]);ctx.strokeStyle='rgba(48,209,88,.5)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(X(P.x),Y(P.y));ctx.lineTo(X(P.x+P.nx*14),Y(P.y+P.ny*14));ctx.stroke();ctx.setLineDash([]);
+  for(const d of deb){ctx.save();ctx.translate(X(d.x),Y(d.y));ctx.rotate(d.s);ctx.fillStyle='#6b5e55';ctx.beginPath();for(let i=0;i<7;i++){const a=i/7*7,r=d.r*s*(.8+.2*Math.sin(i*3+d.r));ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.fill();ctx.restore()}
+  if(sh.alive){ctx.save();ctx.translate(X(sh.x),Y(sh.y));ctx.rotate(sh.ang);const k=Math.max(.9,s*.18);ctx.scale(s/6*1.2,s/6*1.2);
+    if(keys.f&&fuel>0){ctx.fillStyle='rgba(255,159,10,'+(.6+Math.random()*.4)+')';ctx.beginPath();ctx.moveTo(-6,-2);ctx.lineTo(-12-Math.random()*4,0);ctx.lineTo(-6,2);ctx.fill()}
+    if(keys.b&&fuel>0){ctx.fillStyle='rgba(100,210,255,.8)';ctx.fillRect(7,-4,3,1.5);ctx.fillRect(7,2.5,3,1.5)}
+    if((keys.l||keys.r)&&fuel>0){ctx.fillStyle='rgba(255,255,255,.8)';ctx.fillRect(5,keys.l?3:-4.5,1.5,1.5);ctx.fillRect(-5,keys.l?-4.5:3,1.5,1.5)}
+    ctx.fillStyle='#e5e5ea';ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(4,-4);ctx.lineTo(-6,-4);ctx.lineTo(-6,4);ctx.lineTo(4,4);ctx.closePath();ctx.fill();ctx.fillStyle='#ff9f0a';ctx.fillRect(-6,-5,4,10);ctx.fillStyle='#64d2ff';ctx.fillRect(3,-1.5,4,3);ctx.restore()}
+  for(const f of fx){ctx.globalAlpha=Math.min(1,f.l);ctx.fillStyle=f.l>.7?'#ff9f0a':'#8e8e93';ctx.beginPath();ctx.arc(X(f.x),Y(f.y),2+f.l*2,0,7);ctx.fill()}ctx.globalAlpha=1;
+  /* 計器 */const c=Math.cos(sh.ang),sn=Math.sin(sh.ang);const rv=Math.hypot(sh.vx-P.vx,sh.vy-P.vy),dist=Math.max(0,Math.hypot(sh.x+c*1.6-P.x,sh.y+sn*1.6-P.y));const ae=Math.abs(((Math.atan2(-P.ny,-P.nx)-sh.ang)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI)*180/Math.PI;
+  ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(10,10,150,72);ctx.font=FONT(700,12);ctx.textAlign='left';const row=(l,v,ok,y)=>{ctx.fillStyle='#fff';ctx.fillText(l,18,y);ctx.fillStyle=ok?'#30d158':'#ff9f0a';ctx.textAlign='right';ctx.fillText(v,152,y);ctx.textAlign='left'};
+  row('距離',dist.toFixed(1),dist<5,28);row('相対速度',rv.toFixed(2),rv<1,46);row('角度のずれ',Math.round(ae)+'°',ae<17,64);
+  ctx.fillStyle='rgba(255,255,255,.2)';ctx.fillRect(w-110,16,96,8);ctx.fillStyle=fuel<25?'#ff453a':'#64d2ff';ctx.fillRect(w-110,16,96*fuel/FUELMAX,8);ctx.fillStyle='#fff';ctx.textAlign='right';ctx.fillText('燃料',w-114,24);ctx.fillText('ステージ '+(lv+1)+' / 8　機体 '+lives,w-14,42);
+  /* 速度ベクトル */ctx.strokeStyle='#ffd60a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(sh.x),Y(sh.y));ctx.lineTo(X(sh.x+(sh.vx-P.vx)*3),Y(sh.y+(sh.vy-P.vy)*3));ctx.stroke();
+  if(msg){ctx.globalAlpha=Math.min(1,msg.l*2);ctx.fillStyle='#ff9f0a';ctx.font=FONT(700,14);ctx.textAlign='center';ctx.fillText(msg.t,w/2,h-16);ctx.globalAlpha=1}
+  if(res){ctx.globalAlpha=Math.min(1,res.l*2);ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,h*.4,w,46);ctx.fillStyle=res.ok?'#30d158':'#ff453a';ctx.font=FONT(800,17);ctx.textAlign='center';ctx.fillText(res.t,w/2,h*.4+29);ctx.globalAlpha=1}}
+function hud(){setT('sScore',score);setT('sLv',Math.min(8,lv+1)+' / 8');setT('sBest',Kit.best(ID));$('chipL').style.display='none';$('hint').style.opacity=state==='play'&&lv===0&&t<6?1:0}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play')update(dt);draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Dock',text:'宇宙船を、回るステーションの緑のポートへつなぎます。宇宙では一度動くと止まりません。',body:Kit.list([['↺ ↻','向きを変える'],['前進','向いている方へ加速'],['後退','反対へ弱く加速。ブレーキに使う'],['黄色の線','ポートから見た自分の動き'],['つなぐ条件','相対速度 1.0 未満・角度のずれ 17° 以内'],['点','成功 250＋燃料の残り＋早さ。そっとなら +100'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'発進',on:start}})}
+function pause(){if(state!=='play')return;state='paused';keys={l:0,r:0,f:0,b:0};Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__dock={start,end(){if(state==='play')over(false)},
+  auto(){if(state!=='play'||!sh||res)return;const P=port(),B=window.__B=window.__B||{ph:0};const A={x:P.x+P.nx*7,y:P.y+P.ny*7};const rvx=sh.vx-P.vx,rvy=sh.vy-P.vy;
+    const ang=x=>((x-sh.ang)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI;const c=Math.cos(sh.ang),s=Math.sin(sh.ang);const dA=Math.hypot(A.x-sh.x,A.y-sh.y);
+    const onAxis=Math.abs((sh.x-P.x)*-P.ny+(sh.y-P.y)*P.nx)<(B.ph===1?1.1:.5)&&((sh.x-P.x)*P.nx+(sh.y-P.y)*P.ny)>1.5;
+    if(!(onAxis&&Math.hypot(rvx,rvy)<.6)&&!(B.ph===1&&onAxis)){B.ph=0;const sp=Math.min(3,dA*.5);const vdx=P.vx+(A.x-sh.x)/(dA||1)*sp,vdy=P.vy+(A.y-sh.y)/(dA||1)*sp;const dvx=vdx-sh.vx,dvy=vdy-sh.vy,dv=Math.hypot(dvx,dvy);
+      if(dv<.12){keys.f=keys.b=keys.l=keys.r=0;return}const e=ang(Math.atan2(dvy,dvx));keys.l=e<-.06?1:0;keys.r=e>.06?1:0;keys.f=Math.abs(e)<.25?1:0;keys.b=0}
+    else{B.ph=1;const e=ang(Math.atan2(-P.ny,-P.nx));keys.l=e<-.03?1:0;keys.r=e>.03?1:0;const along=rvx*-P.nx+rvy*-P.ny;keys.f=Math.abs(e)<.1&&along<.45?1:0;keys.b=along>.7?1:0}},
+  get s(){return{state,score,lv,lives,docked,fuel:Math.round(fuel)}},get d(){return{sh,keys:{...keys},P:port(),fuel}}};
+
+}
+</script>
+</body>
+</html>

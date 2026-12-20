@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Rotor</title>
+<meta name="claude:search" content="Rotor はスマートフォン向けのヘリコプター救助ゲーム。水につかった町の屋上で助けを待つ人を、ヘリの真上でホバリングしてロープで吊り上げ、左の基地まで運ぶ。盤のどこを押してもその場が操縦桿になり、上下で上昇と降下、左右で機体を傾けて進む。一度に乗せられるのは 3 人。ビルにぶつかったり強く着地したりすると墜落して時間を失う。180 秒で何人助けられるかを競い、みんなでのスコア勝負にも対応する。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 雨上がりの水没した町。ローターの連打と、ロープが巻き上がる音。
+IDEA: 惰性のある機体を、屋上の真上でぴたりと止める。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行 → 盤。
+*/
+.hint{bottom:auto;top:56px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">ヘリ救助</div><h1>Rotor</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sScore">0</b><span>スコア</span></div><div class="stat"><b id="sSaved">0 人</b><span>救助</span></div><div class="stat"><b id="sTime">180 秒</b><span>残り</span></div></div>
+  <div class="board" id="board" aria-label="ヘリ救助。押した所からなぞって操縦し、屋上の人を吊り上げて基地へ運ぶ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR" style="display:none">みんなで</div></div>
+    <div class="hint" id="hint">押してなぞる：上で上昇、左右で傾ける</div>
+  </div>
+
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='rotor';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const W=()=>view.w,H=()=>view.h;
+const NET=()=>!!(window.Net&&Net.on&&Net.info&&Net.info.me>=0);
+const TIME=180,WORLD=900,CAP=3,G=9.8;
+let state='menu',score=0,saved=0,tleft=TIME,heli,blds=[],ppl=[],joy={x:0,y:0},jo=null,winch=0,wind=0,windT=0,msg=null,crashT=0,parts=[],last,t=0;
+function makeWorld(){blds=[];let x=110;while(x<WORLD-40){const w=14+Math.random()*12,h=8+Math.random()*34;blds.push({x,w,h});x+=w+8+Math.random()*26}
+  const pick=[...blds].sort(()=>Math.random()-.5).slice(0,9);ppl=pick.map(b=>({b,x:b.x+b.w/2+(Math.random()-.5)*(b.w-6),home:true,on:false,got:false,wave:Math.random()*6}))}
+function spawn(){heli={x:40,y:4,vx:0,vy:0,tilt:0,load:[],landed:true}}
+function start(){Kit.hideSheet();score=0;saved=0;tleft=TIME;t=0;parts=[];msg=null;crashT=0;makeWorld();spawn();joy={x:0,y:0};state='play';hud()}
+const ground=x=>x<70?4:2;
+function crash(){Kit.tone(70,.7,'sawtooth',.15);Kit.buzz([120,60,200]);for(let i=0;i<30;i++){const a=Math.random()*7,v=Math.random()*12;parts.push({x:heli.x,y:heli.y+2,vx:Math.cos(a)*v+heli.vx*.4,vy:Math.sin(a)*v+4,l:1.4})}
+  heli.load.forEach(p=>{p.on=false;p.home=true});tleft=Math.max(0,tleft-10);msg={t:'墜落　−10 秒',l:2};crashT=1.6;heli.dead=true;hud()}
+function update(dt){t+=dt;tleft-=dt;if(tleft<=0){tleft=0;return over()}
+  for(const q of parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy-=G*dt;q.l-=dt}parts=parts.filter(q=>q.l>0);if(msg){msg.l-=dt;if(msg.l<=0)msg=null}
+  if(crashT>0){crashT-=dt;if(crashT<=0)spawn();hud();return}
+  windT-=dt;if(windT<=0){windT=1.5+Math.random()*2;wind=(Math.random()-.5)*4}
+  const h=heli;const tt=joy.x*.6;h.tilt+=(tt-h.tilt)*Math.min(1,dt*4);const T=Math.max(0,G*(1+joy.y*.95));
+  h.vx+=(T*Math.sin(h.tilt)-.2*h.vx+wind*.25)*dt;h.vy+=(T*Math.cos(h.tilt)-G-.6*h.vy)*dt;
+  h.x+=h.vx*dt;h.y+=h.vy*dt;if(h.x<6){h.x=6;h.vx=0}if(h.x>WORLD-6){h.x=WORLD-6;h.vx=0}if(h.y>95){h.y=95;h.vy=Math.min(0,h.vy)}
+  let floor=ground(h.x);for(const b of blds){if(h.x+4>b.x&&h.x-4<b.x+b.w){if(h.y<b.h-.8){crash();return}floor=Math.max(floor,b.h)}}
+  if(h.x<70&&h.x>10)floor=Math.max(floor,4);
+  h.landed=false;if(h.y<=floor){if(Math.abs(h.vy)>5||Math.abs(h.vx)>5||Math.abs(h.tilt)>.4){crash();return}h.y=floor;h.vy=Math.max(0,h.vy);h.vx*=.8;h.landed=true;if(floor<=2.01&&h.x>70){crash();return}}
+  /* 吊り上げ */const tgt=ppl.find(p=>p.home&&!p.got&&Math.abs(p.x-h.x)<5&&h.y-p.b.h>3&&h.y-p.b.h<24);
+  if(tgt&&h.load.length<CAP&&Math.abs(h.vx)<4&&Math.abs(h.vy)<3){winch+=dt/1.1;if(winch>=1){winch=0;tgt.home=false;tgt.on=true;h.load.push(tgt);Kit.chord([660,880],.1,'triangle',.06);Kit.buzz(20);msg={t:'救助 '+h.load.length+' / '+CAP,l:1.2}}}else winch=Math.max(0,winch-dt*1.5);
+  /* 基地に下ろす */if(h.landed&&h.x<70&&h.load.length){const n=h.load.length;h.load.forEach(p=>{p.on=false;p.got=true});h.load=[];saved+=n;score+=n*100+(n===CAP?50:0);msg={t:n+' 人を基地へ　+'+(n*100+(n===CAP?50:0)),l:1.8};Kit.chord([523,659,784,1047],.14,'triangle',.07);
+    if(ppl.every(p=>p.got)){score+=Math.round(tleft)*5;msg={t:'全員救助　残り時間ボーナス',l:2};return over()}}
+  hud()}
+function over(){state='over';hud();Kit.chord([392,523,659],.16,'triangle',.07);
+  if(NET()){Net.score(score,true);Net.waitRank();return}
+  const nb=Kit.best(ID,score);Kit.sheet({title:nb?'ベスト更新':'救助おわり',text:ppl.length+' 人のうち '+saved+' 人を基地へ運びました。',body:Kit.list([['スコア',score+' 点',nb],['救助',saved+' / '+ppl.length+' 人'],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}
+const board=$('board');
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();const r=board.getBoundingClientRect();jo={x:e.clientX,y:e.clientY,sx:e.clientX-r.left,sy:e.clientY-r.top};board.setPointerCapture&&board.setPointerCapture(e.pointerId)});
+board.addEventListener('pointermove',e=>{if(!jo)return;joy.x=Math.max(-1,Math.min(1,(e.clientX-jo.x)/60));joy.y=Math.max(-1,Math.min(1,-(e.clientY-jo.y)/60))});
+const up=()=>{jo=null;joy={x:0,y:0}};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
+const K={};addEventListener('keydown',e=>{if(Kit.sheetOpen())return;K[e.key]=1;kj();if(e.key==='p'||e.key==='Escape')pause()});addEventListener('keyup',e=>{K[e.key]=0;kj()});
+function kj(){if(jo)return;joy.x=(K.ArrowRight?1:0)-(K.ArrowLeft?1:0);joy.y=(K.ArrowUp?1:0)-(K.ArrowDown?.6:0)}
+function draw(){const w=W(),h=H(),dk=isDark();ctx.clearRect(0,0,w,h);if(!heli)return;
+  const s=w/105,camX=Math.max(w/2/s,Math.min(WORLD-w/2/s,heli.x)),camY=Math.max(h*.42/s,heli.y+5),X=x=>(x-camX)*s+w/2,Y=y=>h*.55-(y-camY+h*.13/s)*s;
+  const sky=ctx.createLinearGradient(0,0,0,h);sky.addColorStop(0,dk?'#1a1f2b':'#8aa6c1');sky.addColorStop(1,dk?'#2e3442':'#d7dde3');ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+  ctx.fillStyle=dk?'rgba(255,255,255,.05)':'rgba(255,255,255,.35)';for(let i=0;i<5;i++){const cx=((i*230-camX*s*.3)%(w+200)+w+200)%(w+200)-100;ctx.beginPath();ctx.ellipse(cx,40+i*18,60,14,0,0,7);ctx.fill()}
+  /* 遠景の山 */ctx.fillStyle=dk?'#2a3140':'#a8b5c2';ctx.beginPath();ctx.moveTo(0,Y(0));for(let x=0;x<=w;x+=10){const wx=camX+(x-w/2)/s*.4;ctx.lineTo(x,Y(18+Math.sin(wx*.02)*10+Math.sin(wx*.05)*5))}ctx.lineTo(w,Y(0));ctx.fill();
+  for(const b of blds){if(X(b.x+b.w)<0||X(b.x)>w)continue;ctx.fillStyle=dk?'#4a4f5a':'#8e8a84';ctx.fillRect(X(b.x),Y(b.h),b.w*s,b.h*s);ctx.fillStyle=dk?'#5c6270':'#a19c95';ctx.fillRect(X(b.x)-2,Y(b.h),b.w*s+4,3);
+    ctx.fillStyle=dk?'rgba(255,214,10,.35)':'rgba(40,50,70,.35)';for(let yy=4;yy<b.h-2;yy+=4)for(let xx=2;xx<b.w-2;xx+=4)ctx.fillRect(X(b.x+xx),Y(yy+2),s*1.6,s*1.6)}
+  /* 水 */const wy=Y(2+Math.sin(t)*.15);ctx.fillStyle=dk?'rgba(40,70,110,.92)':'rgba(70,120,160,.9)';ctx.fillRect(X(70),wy,w,h-wy);ctx.fillStyle=dk?'#3a3f2a':'#6f8a4a';ctx.fillRect(X(0)-200,Y(4),X(70)-X(0)+200,h);
+  ctx.fillStyle=dk?'#3a3a3c':'#d1d1d6';ctx.fillRect(X(20),Y(4)-2,40*s,4);ctx.fillStyle='#ffd60a';ctx.font=FONT(800,Math.max(10,s*4));ctx.textAlign='center';ctx.fillText('H',X(40),Y(4)-4);
+  ctx.fillStyle=dk?'#fff':'#1c1c1e';ctx.font=FONT(700,11);ctx.fillText('基地',X(40),Y(4)+16);
+  for(const p of ppl){if(!p.home||p.got)continue;const px=X(p.x),py=Y(p.b.h);if(px<-10||px>w+10)continue;const wv=Math.sin(t*6+p.wave)*.6;
+    ctx.strokeStyle=dk?'#ffd60a':'#ff3b30';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px,py-s*1.6);ctx.moveTo(px,py-s*1.3);ctx.lineTo(px+s*.9*Math.cos(-1+wv),py-s*1.3-s*1.2);ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(px,py-s*2,s*.45,0,7);ctx.fill()}
+  /* ヘリ */if(!heli.dead){const hx=X(heli.x),hy=Y(heli.y);ctx.save();ctx.translate(hx,hy);ctx.rotate(heli.tilt);
+    if(winch>0){const tgt=ppl.find(p=>p.home&&Math.abs(p.x-heli.x)<5);if(tgt){ctx.strokeStyle='#e5e5ea';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(0,-s*1.2);ctx.lineTo(0,(heli.y-tgt.b.h)*s*winch*.9);ctx.stroke()}}
+    ctx.fillStyle='#ff9f0a';ctx.beginPath();ctx.ellipse(0,-s*1.8,s*2.6,s*1.3,0,0,7);ctx.fill();ctx.fillRect(-s*6.5,-s*2.2,s*4.5,s*.8);ctx.fillRect(-s*6.8,-s*3.2,s*.8,s*2);
+    ctx.fillStyle='#64d2ff';ctx.beginPath();ctx.ellipse(s*1.3,-s*2,s*1.1,s*.8,0,0,7);ctx.fill();ctx.strokeStyle='#3a3a3c';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-s*2,0);ctx.lineTo(s*2,0);ctx.moveTo(-s*1.2,0);ctx.lineTo(-s*1,-s*.7);ctx.moveTo(s*1.2,0);ctx.lineTo(s*1,-s*.7);ctx.moveTo(0,-s*3.1);ctx.lineTo(0,-s*3.6);ctx.stroke();
+    const rl=s*5*Math.abs(Math.cos(t*40));ctx.strokeStyle='rgba(60,60,60,.8)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-rl,-s*3.7);ctx.lineTo(rl,-s*3.7);ctx.stroke();ctx.restore();
+    ctx.fillStyle='#fff';ctx.font=FONT(700,11);ctx.textAlign='center';if(heli.load.length)ctx.fillText(heli.load.length+' 人',hx,hy-s*4.5)}
+  for(const q of parts){ctx.globalAlpha=Math.min(1,q.l);ctx.fillStyle=q.l>.8?'#ff9f0a':'#636366';ctx.beginPath();ctx.arc(X(q.x),Y(q.y),2+q.l*2,0,7);ctx.fill()}ctx.globalAlpha=1;
+  /* 吊り上げ表示 */if(winch>0){ctx.fillStyle='rgba(0,0,0,.4)';ctx.fillRect(w/2-50,h-60,100,8);ctx.fillStyle='#30d158';ctx.fillRect(w/2-50,h-60,100*winch,8)}
+  /* ミニマップ */const mw=w-24,my=14;ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(12,my,mw,14);ctx.fillStyle='#ffd60a';ctx.fillRect(12+40/WORLD*mw-3,my+3,6,8);
+  for(const p of ppl)if(p.home&&!p.got){ctx.fillStyle='#ff453a';ctx.fillRect(12+p.x/WORLD*mw-1.5,my+4,3,6)}ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(12+heli.x/WORLD*mw,my+7,3.5,0,7);ctx.fill();
+  ctx.fillStyle=dk?'#fff':'#1c1c1e';ctx.textAlign='left';ctx.font=FONT(700,12);ctx.fillText('乗せている '+heli.load.length+' / '+CAP+'　風 '+(wind>0?'→':'←')+' '+Math.abs(wind).toFixed(1),12,44);
+  if(jo){ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(jo.sx,jo.sy,60,0,7);ctx.stroke();ctx.fillStyle='rgba(255,255,255,.7)';ctx.beginPath();ctx.arc(jo.sx+joy.x*60,jo.sy-joy.y*60,16,0,7);ctx.fill()}
+  if(msg){ctx.globalAlpha=Math.min(1,msg.l);ctx.fillStyle=dk?'#ffd60a':'#1c1c1e';ctx.font=FONT(800,18);ctx.textAlign='center';ctx.fillText(msg.t,w/2,h*.3);ctx.globalAlpha=1}}
+function hud(){setT('sScore',score);setT('sSaved',saved+' 人');setT('sTime',Math.ceil(tleft)+' 秒');$('chipL').style.display='none';$('chipR').style.display=window.Net&&Net.on?'':'none';$('hint').style.opacity=state==='play'&&tleft>TIME-8?1:0;if(NET()&&state==='play')Net.score(score)}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play')update(dt);draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Rotor',text:'水につかった町の屋上で、人が助けを待っています。180 秒でヘリに乗せて、左の基地へ運びます。',body:Kit.list([['盤のどこかを押してなぞる','上で上昇、下で降下、左右で機体を傾ける'],['指を離す','その場でホバリング'],['人の真上で止まる','ロープで吊り上げる（3 人まで）'],['基地の H にそっと着陸','乗せた人を下ろす。1 人 100 点'],['ぶつかる・強く着地','墜落して 10 秒失う'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'スタート',on:start}})}
+function pause(){if(state!=='play')return;state='paused';jo=null;joy={x:0,y:0};Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+if(window.Net)Net.init({game:ID,title:'Rotor',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__rotor={start,end(){if(state==='play')over()},
+  auto(){if(state!=='play'||!heli||heli.dead)return;const h=heli;let tx,ty;
+    const home=h.load.length>=CAP||(h.load.length&&!ppl.some(p=>p.home&&!p.got));const tg=home?null:ppl.filter(p=>p.home&&!p.got).sort((a,b)=>Math.abs(a.x-h.x)-Math.abs(b.x-h.x))[0];
+    let clr=0;const lo=Math.min(h.x,tg?tg.x:40)-6,hi=Math.max(h.x,tg?tg.x:40)+6;for(const b of blds)if(b.x+b.w>lo&&b.x<hi)clr=Math.max(clr,b.h);
+    if(tg){tx=tg.x;ty=Math.abs(tg.x-h.x)<2.5&&Math.abs(h.vx)<2.5?tg.b.h+9:clr+9}else{tx=40;ty=Math.abs(40-h.x)<4&&Math.abs(h.vx)<2.5?3.5:clr+9}
+    const ex=tx-h.x,ey=ty-h.y;const vxd=Math.max(-14,Math.min(14,ex*.7)),vyd=Math.max(-5,Math.min(6,ey*.9));joy.x=Math.max(-1,Math.min(1,(vxd-h.vx)*.12));joy.y=Math.max(-1,Math.min(1,(vyd-h.vy)*.25+(h.y<clr+3&&Math.abs(ex)>3?.6:0)))},
+  get s(){return{state,score,saved,tleft:Math.round(tleft),load:heli?heli.load.length:0,x:heli&&Math.round(heli.x),y:heli&&Math.round(heli.y),dead:heli&&heli.dead,msg:msg&&msg.t}}};
+
+}
+</script>
+</body>
+</html>

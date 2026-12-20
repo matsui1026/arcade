@@ -1,6 +1,6 @@
 # Arcade
 
-スマートフォン向けのミニゲーム 137 本を集めたゲーム集です。ビルド不要の静的サイトで、GitHub Pages でそのまま動きます。
+スマートフォン向けのミニゲーム 147 本を集めたゲーム集です。ビルド不要の静的サイトで、GitHub Pages でそのまま動きます。
 
 ## 遊び方
 
@@ -9,7 +9,7 @@
 
 ## みんなで遊ぶ（別々の端末で同時プレイ）
 
-対応ゲーム（51 本）では、ヘッダーの「みんなで」から別々の端末で一緒に遊べます。アカウントや登録は要りません。
+対応ゲーム（57 本）では、ヘッダーの「みんなで」から別々の端末で一緒に遊べます。アカウントや登録は要りません。
 
 1. 1 台目で同じゲームを開き、「みんなで」→ 名前を入れて「部屋を作る」。4 文字のコードが出ます。
 2. 2 台目以降も同じ Arcade のリンクを開き、同じゲームの「みんなで」→ コードを入れて「入る」。
@@ -29,7 +29,7 @@
 
 - **リアルタイム対戦（ホストが動かす）：** Push, Puck, Quad, Tag, Grab, Tug, Volley, Duel, Bumper, Tank, Crown, Rush, Draw, Splat, Coil
 - **手番で交互に：** Five, Drop, Flip, Checkers, Boxes, Pairs, Cue, Yacht, Curl, Salvo
-- **スコア勝負（同じ条件でそれぞれ遊ぶ）：** Carrom, Dart, Arrow, Skee, Swat, Gallery, Fairway, Putt, Strike, Hoop, Herd, Mirror, Halve ほか
+- **スコア勝負（同じ条件でそれぞれ遊ぶ）：** Carrom, Dart, Arrow, Skee, Swat, Gallery, Fairway, Putt, Strike, Hoop, Herd, Mirror, Halve, Scope, Hook, Rotor, Wreck, Pitch, Pass ほか
 
 ### つながらないとき
 

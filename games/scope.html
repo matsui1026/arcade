@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Scope</title>
+<meta name="claude:search" content="Scope はスマートフォン向けの長距離射撃ゲーム。スコープをのぞいて 200 m から 1000 m の鉄の的を 10 枚撃ち抜く。遠いほど弾は落ち、風に流されるので、スコープの目盛りで上と風上にずらして狙う。息を止めると照準の揺れが小さくなるが、長くは続かない。動く的は先を読んで撃つ。合計点を記録し、みんなでのスコア勝負にも対応する。iOS 純正アプリ風のデザイン。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 乾いた射撃場。重い発砲音、少し遅れて鉄を叩くカーン。
+IDEA: 目盛りで弾道を読み、息を止めた一瞬に引き金を引く。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行 → 盤 → 操作ボタン。
+*/
+.hint{bottom:auto;top:52px;color:#fff}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">スナイパー</div><h1>Scope</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sScore">0</b><span>スコア</span></div><div class="stat"><b id="sHit">0 / 10</b><span>命中</span></div><div class="stat"><b id="sBest">0</b><span>ベスト</span></div></div>
+  <div class="board" id="board" aria-label="スナイパーのスコープ。なぞって照準を動かし、息を止めて撃つ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR" style="display:none">みんなで</div></div>
+    <div class="hint" id="hint">なぞって照準を的へ。息を止めて、撃つ</div>
+  </div>
+  <div class="controls"><button class="ctl" id="bBreath" aria-pressed="false">息を止める</button><button class="ctl" id="bFire" style="background:var(--red);color:#fff">撃つ</button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='scope';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const W=()=>view.w,H=()=>view.h;
+const NET=()=>!!(window.Net&&Net.on&&Net.info&&Net.info.me>=0);
+const DIST=[200,300,350,450,500,600,650,750,850,1000],MOVE=[0,0,0,1,0,0,1,0,1,1];
+const TL=14;
+let state='menu',score=0,ti=0,shots=0,hits=0,tg=null,ax=0,ay=6,wind=0,windT=0,breath=1,holding=false,gasp=0,t=0,tt=0,bullets=[],fx=[],msg=null,last,next=0;
+const plateY=d=>2400/d;
+function newTarget(){const d=DIST[ti];const mv=MOVE[ti];tg={d,x:(Math.random()-.5)*44,y:plateY(d),r:300/d,v:mv?(Math.random()<.5?-1:1)*(1+Math.random()*.8):0,range:8,x0:0,hit:false,sh:0};tg.x0=tg.x;tt=0;wind=(Math.random()-.5)*8;windT=0;next=0;hud()}
+function start(){Kit.hideSheet();score=0;ti=0;shots=0;hits=0;bullets=[];fx=[];ax=0;ay=6;breath=1;gasp=0;t=0;msg=null;state='play';newTarget()}
+const P=()=>Math.min(W(),H())/15;
+function tgPos(at){if(!tg.v)return tg.x;let x=tg.x0+tg.v*at*1000/tg.d;const R=tg.range,span=2*R;let u=((x-tg.x0+R)%(2*span)+2*span)%(2*span);u=u>span?2*span-u:u;return tg.x0-R+u}
+function sway(){const amp=gasp>0?2.2:holding?.14:1.0;return{x:amp*(Math.sin(t*1.3)*.8+Math.sin(t*3.1+1)*.2),y:amp*(Math.cos(t*1.7)*.7+Math.sin(t*4.3)*.15+(holding?0:.25*Math.sin(t*8)))}}
+const dropM=d=>.09*(d/100)**2,windM=(w,d)=>w*.07*(d/100),leadM=v=>v*1000/850;
+function fire(){if(state!=='play'||!tg||tg.hit||tg.sh>=3||bullets.length)return;const s=sway();const fl=tg.d/850;
+  const ix=ax+s.x+windM(wind,tg.d),iy=ay+s.y+dropM(tg.d);bullets.push({x:ix,y:iy,at:tt+fl,t:0,fl,sx:ax+s.x,sy:ay+s.y});tg.sh++;shots++;
+  Kit.tone(70,.25,'sawtooth',.16);Kit.tone(1800,.05,'square',.04);Kit.buzz(30);fx.push({k:'kick',l:.25});hud()}
+function resolve(b){const px=tgPos(b.at),py=tg.y,dd=Math.hypot(b.x-px,b.y-py);
+  if(dd<tg.r&&!tg.hit){tg.hit=true;hits++;const cen=Math.round(50*(1-dd/tg.r)),tb=Math.max(0,Math.round(TL-tt));const mul=[1,.6,.35][tg.sh-1];const p=Math.round((50+tg.d/10+cen+tb)*mul);score+=p;
+    msg={t:(cen>40?'ど真ん中 ':'命中 ')+'+'+p,l:1.4};Kit.chord([1568,2093],.25,'triangle',.07);fx.push({k:'ring',x:px,y:py,l:.8});next=1.3}
+  else{fx.push({k:'dust',x:b.x,y:Math.max(b.y,py+tg.r*1.3),l:.7});msg={t:(b.y>py?'下 ':'上 ')+(b.x>px?'右へ外れ':'左へ外れ'),l:1.1};Kit.tone(240,.08,'triangle',.03);if(tg.sh>=3)next=1.3}
+  hud()}
+function update(dt){t+=dt;tt+=dt;windT+=dt;if(windT>2){windT=0;wind=Math.max(-6,Math.min(6,wind+(Math.random()-.5)*1.4))}
+  if(gasp>0){gasp-=dt;holding=false}else if(holding){breath-=dt/4;if(breath<=0){breath=0;holding=false;gasp=1.5;Kit.tone(180,.2,'sine',.05)}}else breath=Math.min(1,breath+dt*.35);
+  for(const b of bullets){b.t+=dt}const done=bullets.filter(b=>b.t>=b.fl);bullets=bullets.filter(b=>b.t<b.fl);done.forEach(resolve);
+  for(const f of fx)f.l-=dt;fx=fx.filter(f=>f.l>0);if(msg){msg.l-=dt;if(msg.l<=0)msg=null}
+  if(next>0){next-=dt;if(next<=0){ti++;if(ti>=DIST.length)return over();newTarget()}}
+  else if(!tg.hit&&tt>TL&&!bullets.length){msg={t:'時間切れ',l:1.1};next=1}
+  hud()}
+function over(){state='over';hud();Kit.chord([392,523,659],.16,'triangle',.07);
+  if(NET()){Net.score(score,true);Net.waitRank();return}
+  const nb=Kit.best(ID,score);Kit.sheet({title:nb?'ベスト更新':'射撃終了',text:'10 枚の的のうち '+hits+' 枚を撃ち抜きました。',body:Kit.list([['スコア',score+' 点',nb],['命中',hits+' / 10'],['撃った数',shots+' 発'],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}
+/* 操作：盤をなぞると照準が動く */
+const board=$('board');let drag=null;
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();drag={x:e.clientX,y:e.clientY};board.setPointerCapture&&board.setPointerCapture(e.pointerId)});
+board.addEventListener('pointermove',e=>{if(!drag)return;const p=P();ax-=(e.clientX-drag.x)/p*.55;ay-=(e.clientY-drag.y)/p*.55;ax=Math.max(-34,Math.min(34,ax));ay=Math.max(-10,Math.min(16,ay));drag={x:e.clientX,y:e.clientY}});
+const up=()=>{drag=null};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
+const bh=$('bBreath');const hon=e=>{e.preventDefault();if(state==='play'&&gasp<=0&&breath>.05){holding=true;Kit.tone(300,.05,'sine',.03)}},hoff=()=>{holding=false};
+bh.addEventListener('pointerdown',hon);bh.addEventListener('pointerup',hoff);bh.addEventListener('pointerleave',hoff);bh.addEventListener('pointercancel',hoff);
+$('bFire').addEventListener('pointerdown',e=>{e.preventDefault();fire()});
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key===' '){fire();e.preventDefault()}if(e.key==='Shift')holding=true;if(e.key==='p'||e.key==='Escape')pause();
+  const k={ArrowLeft:[-.4,0],ArrowRight:[.4,0],ArrowUp:[0,-.4],ArrowDown:[0,.4]}[e.key];if(k){ax+=k[0];ay+=k[1]}});
+addEventListener('keyup',e=>{if(e.key==='Shift')holding=false});
+function draw(){const w=W(),h=H(),dk=isDark(),p=P();ctx.clearRect(0,0,w,h);ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
+  if(!tg){return}
+  const s=state==='play'?sway():{x:0,y:0};let kick=0;for(const f of fx)if(f.k==='kick')kick=f.l*3;
+  const cx=ax+s.x,cy=ay+s.y-kick;
+  ctx.save();ctx.translate(w/2-cx*p,h/2-cy*p);ctx.scale(p,p);
+  const L=-60,R=60;
+  const sky=ctx.createLinearGradient(0,-30,0,0);sky.addColorStop(0,dk?'#1a2a44':'#7fb6e6');sky.addColorStop(1,dk?'#55607a':'#e9dcc0');ctx.fillStyle=sky;ctx.fillRect(L,-40,R-L,40);
+  ctx.fillStyle=dk?'#3b3f4a':'#a7a2a0';ctx.beginPath();ctx.moveTo(L,0);for(let x=L;x<=R;x+=2)ctx.lineTo(x,-2.2-Math.sin(x*.21)*1.2-Math.sin(x*.07+1)*1.6);ctx.lineTo(R,0);ctx.fill();
+  ctx.fillStyle=dk?'#3d4a2c':'#c7b27a';ctx.fillRect(L,0,R-L,40);
+  for(let d=150;d<=1200;d+=50){const y=plateY(d);ctx.fillStyle=(d/50)%2?(dk?'#44522f':'#cdb985'):(dk?'#3a4529':'#bfa86f');ctx.fillRect(L,y,R-L,Math.max(.05,plateY(d-50)-y))}
+  /* 距離の杭 */ctx.fillStyle=dk?'#aaa':'#6b5a3a';ctx.font='0.9px -apple-system,sans-serif';ctx.textAlign='center';
+  for(let d=200;d<=1000;d+=100){const y=plateY(d),sz=Math.max(.25,60/d);for(let x=-50;x<=50;x+=25){ctx.fillRect(x-sz*.08,y-sz,sz*.16,sz)}}
+  /* 吹き流し */{const y=plateY(tg.d)-3.5*120/tg.d,x=tg.x+6;ctx.strokeStyle='#555';ctx.lineWidth=.06;ctx.beginPath();ctx.moveTo(x,y+3*120/tg.d);ctx.lineTo(x,y);ctx.stroke();const len=1.4*120/tg.d*(.3+Math.abs(wind)/6);ctx.fillStyle='#ff6b2c';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.sign(wind||1)*len,y+.2*120/tg.d+Math.sin(t*9)*.05);ctx.lineTo(x,y+.45*120/tg.d);ctx.fill()}
+  /* 的 */const tx=tgPos(tt),ty=tg.y,r=tg.r;
+  if(tg.v){ctx.fillStyle=dk?'#777':'#7a6a50';ctx.fillRect(tg.x0-tg.range-r,ty+r*2.2,2*tg.range+2*r,r*.25)}
+  ctx.fillStyle='#4a4a4a';ctx.fillRect(tx-r*.12,ty,r*.24,r*2.4);
+  const hitf=fx.find(f=>f.k==='ring');ctx.fillStyle=tg.hit?'#ffd60a':'#f2f2f2';ctx.beginPath();ctx.arc(tx,ty,r,0,7);ctx.fill();ctx.fillStyle=tg.hit?'#ff9f0a':'#ff3b30';ctx.beginPath();ctx.arc(tx,ty,r*.45,0,7);ctx.fill();
+  ctx.strokeStyle='#222';ctx.lineWidth=r*.06;ctx.beginPath();ctx.arc(tx,ty,r,0,7);ctx.stroke();
+  if(hitf){ctx.strokeStyle='rgba(255,214,10,'+hitf.l+')';ctx.lineWidth=.15;ctx.beginPath();ctx.arc(hitf.x,hitf.y,r+(1-hitf.l)*3,0,7);ctx.stroke()}
+  for(const f of fx)if(f.k==='dust'){ctx.fillStyle='rgba(200,180,140,'+f.l*.8+')';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(f.x+Math.sin(i*2.1)*.4*(1.2-f.l),f.y-(1-f.l)*1.5*(i%3)*.5,.25+(1-f.l)*.4,0,7);ctx.fill()}}
+  for(const b of bullets){const k=b.t/b.fl;ctx.fillStyle='rgba(255,230,150,.9)';ctx.beginPath();ctx.arc(b.sx+(b.x-b.sx)*k,b.sy+(b.y-b.sy)*k*k,.08+.2*(1-k),0,7);ctx.fill()}
+  ctx.restore();
+  /* スコープ */const R0=Math.min(w,h)*.47;ctx.fillStyle='#000';ctx.beginPath();ctx.rect(0,0,w,h);ctx.moveTo(w/2+R0,h/2);ctx.arc(w/2,h/2,R0,0,Math.PI*2,true);ctx.fill('evenodd');
+  const g=ctx.createRadialGradient(w/2,h/2,R0*.8,w/2,h/2,R0);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.65)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(w/2,h/2,R0,0,7);ctx.fill();
+  ctx.strokeStyle='#111';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(w/2-R0,h/2);ctx.lineTo(w/2+R0,h/2);ctx.moveTo(w/2,h/2-R0);ctx.lineTo(w/2,h/2+R0);ctx.stroke();
+  ctx.lineWidth=3.5;ctx.beginPath();ctx.moveTo(w/2-R0,h/2);ctx.lineTo(w/2-p*5,h/2);ctx.moveTo(w/2+p*5,h/2);ctx.lineTo(w/2+R0,h/2);ctx.moveTo(w/2,h/2+p*5);ctx.lineTo(w/2,h/2+R0);ctx.stroke();
+  ctx.fillStyle='#111';for(let i=-5;i<=5;i++){if(!i)continue;ctx.beginPath();ctx.arc(w/2+i*p,h/2,2,0,7);ctx.fill();ctx.beginPath();ctx.arc(w/2,h/2+i*p,2,0,7);ctx.fill()}
+  ctx.font=FONT(600,9);ctx.textAlign='left';for(const i of[2,4]){ctx.fillText(i,w/2+4,h/2+i*p+3)}
+  ctx.fillStyle='rgba(255,59,48,.9)';ctx.beginPath();ctx.arc(w/2,h/2,1.6,0,7);ctx.fill();
+  /* 的への矢印 */const dx=(tgPos(tt)-cx)*p,dy=(tg.y-cy)*p;if(Math.hypot(dx,dy)>R0*.9&&!tg.hit){const a=Math.atan2(dy,dx);ctx.save();ctx.translate(w/2+Math.cos(a)*R0*.8,h/2+Math.sin(a)*R0*.8);ctx.rotate(a);ctx.fillStyle='#ffd60a';ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-6,-8);ctx.lineTo(-6,8);ctx.fill();ctx.restore()}
+  /* データ */ctx.fillStyle='#fff';ctx.font=FONT(700,13);ctx.textAlign='left';
+  const ln=['的 '+Math.min(10,ti+1)+' / 10　'+tg.d+' m','落下 '+dropM(tg.d).toFixed(1)+' 目盛り（上を狙う）','風 '+(wind>=0?'→ ':'← ')+Math.abs(windM(wind,tg.d)).toFixed(1)+' 目盛り（風上を狙う）'];if(tg.v)ln.push('動く的　先読み '+(tg.v>0?'→ ':'← ')+leadM(Math.abs(tg.v)).toFixed(1)+' 目盛り');
+  ln.forEach((s,i)=>{ctx.fillText(s,12,h-12-(ln.length-1-i)*17)});
+  /* 息 */const bw=90;ctx.fillStyle='rgba(255,255,255,.2)';ctx.fillRect(w-bw-12,14,bw,6);ctx.fillStyle=gasp>0?'#ff453a':holding?'#64d2ff':'#fff';ctx.fillRect(w-bw-12,14,bw*breath,6);ctx.font=FONT(600,11);ctx.textAlign='right';ctx.fillText(gasp>0?'息が苦しい':holding?'息を止めている':'息',w-12,34);
+  ctx.textAlign='left';ctx.fillText('残り '+Math.max(0,Math.ceil(TL-tt))+' 秒　弾 '+(3-tg.sh),12,20);
+  if(msg){ctx.globalAlpha=Math.min(1,msg.l*2);ctx.fillStyle='#ffd60a';ctx.font=FONT(800,20);ctx.textAlign='center';ctx.fillText(msg.t,w/2,h/2-R0*.45);ctx.globalAlpha=1}}
+function hud(){setT('sScore',score);setT('sHit',hits+' / 10');setT('sBest',Kit.best(ID));setT('chipL',tg?tg.d+' m':'');$('chipL').style.display='none';$('chipR').style.display=window.Net&&Net.on?'':'none';$('hint').style.opacity=state==='play'&&ti===0&&tt<5?1:0;$('bBreath').setAttribute('aria-pressed',holding);if(NET()&&state==='play')Net.score(score)}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play')update(dt);draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Scope',text:'200 m から 1000 m までの鉄の的を、10 枚撃ち抜きます。遠いほど弾は落ち、風に流されます。',body:Kit.list([['盤をなぞる','照準を動かす'],['息を止める（押し続け）','揺れが小さくなる。4 秒まで'],['撃つ','弾は遅れて届く'],['目盛り','落下の分だけ上、風上へずらして狙う'],['1 枚に','弾 3 発・14 秒'],['点','距離＋中心に近いほど＋早いほど'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'スタート',on:start}})}
+function pause(){if(state!=='play')return;state='paused';holding=false;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+if(window.Net)Net.init({game:ID,title:'Scope',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__scope={start,end(){if(state==='play')over()},
+  auto(i){if(state!=='play'||!tg||tg.hit||bullets.length)return;const fl=tg.d/850;const px=tgPos(tt+fl);ax+= (px-windM(wind,tg.d)-ax)*.3;ay+=(tg.y-dropM(tg.d)-ay)*.3;holding=breath>.3&&gasp<=0;const s=sway();if(holding&&Math.abs(s.x)<.08&&Math.abs(s.y)<.08&&Math.abs(px-windM(wind,tg.d)-ax)<.05)fire()},
+  get s(){return{state,score,hits,shots,ti}}};
+
+}
+</script>
+</body>
+</html>

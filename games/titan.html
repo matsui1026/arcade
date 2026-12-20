@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Titan</title>
+<meta name="claude:search" content="Titan はスマートフォン向けのボス戦アクション。小さな機体で、画面の上に立ちはだかる巨大な機械の巨人タイタンと戦う。弾は自動で撃ち、盤を左右になぞって機体を動かす。赤い予告の場所にはビームやミサイルが来るのでよけ、地面を走る衝撃波はダッシュの無敵ですり抜ける。コアが開いた瞬間はダメージ 3 倍、腕を壊すとその腕の攻撃が止まる。強さの違う 3 体を倒し、ノーダメージならボーナス。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 夜の廃工場。重い駆動音と、予告の警告音。
+IDEA: 予告を読んで動き、コアが開いた数秒に火力を集める。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行 → 盤 → 操作ボタン。
+*/
+.hint{bottom:auto;top:56px;color:#fff}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">巨大メカのボス戦</div><h1>Titan</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sScore">0</b><span>スコア</span></div><div class="stat"><b id="sBoss">1 / 3</b><span>ボス</span></div><div class="stat"><b id="sBest">0</b><span>ベスト</span></div></div>
+  <div class="board" id="board" aria-label="巨大メカのボス戦。左右になぞって機体を動かし、ダッシュで攻撃をよける">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR" style="display:none">みんなで</div></div>
+    <div class="hint" id="hint">左右になぞって移動。赤い予告から離れる</div>
+  </div>
+  <div class="controls"><button class="ctl" id="bDash">ダッシュ</button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script>
+{
+const ID='titan';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const W=()=>view.w,H=()=>view.h;
+const NET=()=>!!(window.Net&&Net.on&&Net.info&&Net.info.me>=0);
+const BOSSES=[{n:'タイタン I',hp:420,arm:90,sp:1,col:'#8e9aa6'},{n:'タイタン II',hp:620,arm:130,sp:1.25,col:'#a07a5a'},{n:'タイタン III',hp:860,arm:170,sp:1.5,col:'#6b5aa6'}];
+let state='menu',score=0,bi=0,boss=null,pl=null,shots=[],haz=[],fx=[],t=0,fireT=0,atkT=0,last,msg=null,tx=null,dmgTaken=0,stage=0,shake=0,bt=0;
+function newBoss(){const B=BOSSES[bi];boss={...B,max:B.hp,arms:[{hp:B.arm,max:B.arm,x:-1},{hp:B.arm,max:B.arm,x:1}],open:0,flash:0,dead:0,y:0};haz=[];shots=[];atkT=2;bt=0;msg={t:B.n,l:2};hud()}
+function start(){Kit.hideSheet();score=0;bi=0;t=0;fx=[];dmgTaken=0;pl={x:.5,hp:5,dash:0,cd:0,inv:0,dir:1,vx:0};state='play';newBoss()}
+function dash(){if(state!=='play'||pl.cd>0)return;pl.dash=.28;pl.inv=.42;pl.cd=.9;Kit.tone(520,.1,'sawtooth',.05);Kit.buzz(10)}
+function attack(){const B=boss,sp=B.sp,alive=B.arms.filter(a=>a.hp>0);const pool=['missiles','slam'];if(alive.length)pool.push('beams','sweep');if(alive.length===2)pool.push('beams');const k=pool[Math.floor(Math.random()*pool.length)];
+  if(k==='beams'){const n=2+Math.floor(Math.random()*2)+(bi>0?1:0);for(let i=0;i<n;i++)haz.push({k:'beam',x:.08+Math.random()*.84,w:.09,warn:1.1/sp+i*.12,on:.5})}
+  else if(k==='sweep'){const dir=Math.random()<.5?1:-1;haz.push({k:'sweep',x:dir>0?0:1,dir,warn:1/sp,spd:.55*sp,w:.12})}
+  else if(k==='missiles'){const n=4+bi*2;for(let i=0;i<n;i++)haz.push({k:'mis',x:.06+Math.random()*.88,warn:1.1/sp+i*.18,r:.07})}
+  else{haz.push({k:'slam',warn:.9/sp,x:.5,spd:.7*sp,w:0,gap:Math.random()*.6+.2})}
+  atkT=(2.6-bi*.35)/sp;if(Math.random()<.45)boss.open=Math.max(boss.open,0);setTimeout(()=>{},0);B.next=k}
+function hurt(){if(pl.inv>0)return;pl.hp--;dmgTaken++;pl.inv=1;shake=.4;Kit.tone(110,.3,'square',.1);Kit.buzz([60,40,60]);msg={t:'被弾',l:.7};if(pl.hp<=0){state='dying';setTimeout(over,900)}}
+function update(dt){t+=dt;bt+=dt;shake=Math.max(0,shake-dt*2);const w=W(),h=H();
+  /* 移動 */if(tx!==null){const d=tx-pl.x;pl.vx=Math.max(-1.6,Math.min(1.6,d*12))}else pl.vx*=.8;if(pl.dash>0){pl.dash-=dt;pl.vx=pl.dir*3.2}else if(Math.abs(pl.vx)>.05)pl.dir=Math.sign(pl.vx);
+  pl.x=Math.max(.05,Math.min(.95,pl.x+pl.vx*dt));pl.inv=Math.max(0,pl.inv-dt);pl.cd=Math.max(0,pl.cd-dt);
+  /* 射撃 */fireT-=dt;if(fireT<=0&&!boss.dead){fireT=.11;shots.push({x:pl.x-.012,y:.86},{x:pl.x+.012,y:.86});Kit.tone(1400,.02,'square',.012)}
+  for(const s of shots){s.y-=dt*1.6;if(s.y<.34&&!s.hit&&!boss.dead){const dx=s.x-.5;let hit=null;
+      for(const a of boss.arms)if(a.hp>0&&Math.abs(dx-a.x*.27)<.08){hit=a}
+      if(hit){s.hit=1;hit.hp-=1;score+=1;fx.push({x:s.x,y:s.y,l:.15,c:'#ffd60a'});if(hit.hp<=0){score+=150;msg={t:'腕を破壊　+150',l:1.2};Kit.chord([220,165,110],.2,'sawtooth',.1);shake=.5;for(let i=0;i<20;i++)fx.push({x:.5+hit.x*.27,y:.26,vx:(Math.random()-.5),vy:(Math.random()-.5),l:.8,c:'#ff9f0a'})}}
+      else if(Math.abs(dx)<.12&&s.y<.3){s.hit=1;const m=boss.open>0?3:.25;boss.hp-=m;score+=boss.open>0?6:0;boss.flash=.06;fx.push({x:s.x,y:s.y,l:.15,c:boss.open>0?'#ff375f':'#c7c7cc'});if(boss.hp<=0)kill()}}}
+  shots=shots.filter(s=>s.y>0&&!s.hit);
+  if(boss.dead){boss.dead+=dt;if(boss.dead>2.5){bi++;if(bi>=BOSSES.length)return over(true);newBoss()}return finish(dt)}
+  boss.open=Math.max(0,boss.open-dt);boss.flash=Math.max(0,boss.flash-dt);
+  atkT-=dt;if(atkT<=0){if(!haz.length&&Math.random()<.5&&boss.open<=0){boss.open=2.6;atkT=2.8;msg={t:'コアが開いた',l:1}}else attack()}
+  /* 危険 */for(const z of haz){if(z.warn>0){z.warn-=dt;if(z.warn<=0){z.live=true;Kit.tone(z.k==='mis'?90:z.k==='slam'?60:180,.25,'sawtooth',.08);if(z.k==='slam')shake=.5}continue}
+    if(z.k==='beam'){z.on-=dt;if(Math.abs(pl.x-z.x)<z.w/2+.02)hurt();if(z.on<=0)z.done=1}
+    else if(z.k==='sweep'){z.x+=z.dir*z.spd*dt;if(Math.abs(pl.x-z.x)<z.w/2)hurt();if(z.x<-.1||z.x>1.1)z.done=1}
+    else if(z.k==='mis'){z.boom=(z.boom||0)+dt;if(z.boom<.05&&Math.abs(pl.x-z.x)<z.r+.02)hurt();if(z.boom>.35)z.done=1}
+    else if(z.k==='slam'){z.w+=z.spd*dt;if(Math.abs(Math.abs(pl.x-.5)-z.w)<.035)hurt();if(z.w>.6)z.done=1}}
+  haz=haz.filter(z=>!z.done);finish(dt)}
+function finish(dt){for(const f of fx){f.l-=dt;if(f.vx){f.x+=f.vx*dt*.4;f.y+=f.vy*dt*.4}}fx=fx.filter(f=>f.l>0);if(msg){msg.l-=dt;if(msg.l<=0)msg=null}hud()}
+function kill(){boss.hp=0;boss.dead=.01;haz=[];const tb=Math.max(0,Math.round(90-bt))*5;score+=500+tb;msg={t:boss.n+' 撃破　+'+(500+tb),l:2.4};Kit.chord([392,523,659,784,1047],.2,'triangle',.09);Kit.buzz([80,40,120]);shake=1;
+  for(let i=0;i<50;i++)fx.push({x:.5+(Math.random()-.5)*.4,y:.2+(Math.random()-.5)*.2,vx:(Math.random()-.5)*2,vy:(Math.random()-.5)*2,l:1.5,c:Math.random()<.5?'#ff9f0a':'#ffd60a'})}
+function over(win){if(state==='over')return;state='over';tx=null;if(win&&dmgTaken===0)score+=1000;hud();
+  const nb=Kit.best(ID,score);Kit.sheet({title:win?(nb?'ベスト更新':'全機撃破'):'撃墜されました',text:win?'3 体のタイタンをすべて倒しました。':BOSSES[bi].n+' で力尽きました。',body:Kit.list([['スコア',score+' 点',nb],['倒した数',bi+' / 3'],['被弾',dmgTaken+' 回'+(win&&!dmgTaken?'（ノーダメージ +1000）':'')],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}
+const board=$('board');const px=e=>{const r=board.getBoundingClientRect();return (e.clientX-r.left)/r.width};
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();tx=px(e);board.setPointerCapture&&board.setPointerCapture(e.pointerId)});
+board.addEventListener('pointermove',e=>{if(tx!==null)tx=px(e)});const up=()=>{tx=null};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
+$('bDash').addEventListener('pointerdown',e=>{e.preventDefault();dash()});
+const K={};addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key===' '){dash();e.preventDefault()}if(e.key==='ArrowLeft')tx=pl?pl.x-.3:null;if(e.key==='ArrowRight')tx=pl?pl.x+.3:null;if(e.key==='p'||e.key==='Escape')pause()});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight')tx=null});
+function draw(){const w=W(),h=H(),dk=isDark();ctx.clearRect(0,0,w,h);if(!boss)return;const sh=shake*8*(Math.random()-.5);ctx.save();ctx.translate(sh,sh*.6);
+  const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,dk?'#0b0d14':'#2b3040');bg.addColorStop(1,dk?'#1c1f2a':'#4a4f60');ctx.fillStyle=bg;ctx.fillRect(-10,-10,w+20,h+20);
+  ctx.strokeStyle='rgba(255,255,255,.05)';ctx.lineWidth=1;for(let i=0;i<12;i++){const y=h*.5+i*i*4;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}for(let i=-6;i<=6;i++){ctx.beginPath();ctx.moveTo(w/2+i*w*.08,h*.5);ctx.lineTo(w/2+i*w*.4,h);ctx.stroke()}
+  /* ボス */const B=boss,bx=w/2,by=h*.2+Math.sin(t*1.2)*4,S=Math.min(w,h*.8)/390;
+  if(!(B.dead&&Math.floor(B.dead*12)%2)){ctx.save();ctx.translate(bx,by);ctx.scale(S,S);
+    ctx.fillStyle=B.col;ctx.beginPath();ctx.moveTo(-70,-40);ctx.lineTo(70,-40);ctx.lineTo(90,10);ctx.lineTo(50,60);ctx.lineTo(-50,60);ctx.lineTo(-90,10);ctx.closePath();ctx.fill();
+    ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(-60,-32,120,10);ctx.fillStyle=dk?'#1c1c1e':'#2c2c2e';ctx.fillRect(-30,-70,60,34);ctx.fillStyle='#ff453a';ctx.fillRect(-20,-58,40,6);
+    for(const a of B.arms){ctx.save();ctx.translate(a.x*105,10);if(a.hp>0){ctx.fillStyle=B.col;ctx.fillRect(-22,-30,44,70);ctx.fillStyle='#3a3a3c';ctx.fillRect(-12,40,24,30);ctx.fillStyle=haz.some(z=>z.warn>0&&(z.k==='beam'||z.k==='sweep'))?'#ff453a':'#64d2ff';ctx.fillRect(-8,62,16,8);
+      ctx.fillStyle='rgba(0,0,0,.4)';ctx.fillRect(-22,-40,44,5);ctx.fillStyle='#30d158';ctx.fillRect(-22,-40,44*a.hp/a.max,5)}else{ctx.fillStyle='#3a3a3c';ctx.fillRect(-18,-24,36,30);ctx.fillStyle='#ff9f0a';ctx.globalAlpha=.5+.5*Math.sin(t*20);ctx.beginPath();ctx.arc(0,8,6,0,7);ctx.fill();ctx.globalAlpha=1}ctx.restore()}
+    const op=B.open>0;ctx.fillStyle=op?'#ff375f':'#48484a';ctx.beginPath();ctx.arc(0,18,op?24:18,0,7);ctx.fill();if(op){ctx.fillStyle='#ffd1dc';ctx.beginPath();ctx.arc(0,18,10+Math.sin(t*14)*3,0,7);ctx.fill()}else{ctx.strokeStyle='#636366';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-18,18);ctx.lineTo(18,18);ctx.moveTo(0,0);ctx.lineTo(0,36);ctx.stroke()}
+    if(B.flash>0&&op){ctx.fillStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.arc(0,18,26,0,7);ctx.fill()}ctx.restore()}
+  /* 危険 */const gy=h*.86;for(const z of haz){const wr=z.warn>0,blink=Math.floor(t*10)%2;
+    if(z.k==='beam'){if(wr){ctx.fillStyle='rgba(255,69,58,'+(blink?.35:.15)+')';ctx.fillRect((z.x-z.w/2)*w,by+40*S,z.w*w,h)}else{ctx.fillStyle='rgba(100,210,255,.85)';ctx.fillRect((z.x-z.w/2)*w,by+40*S,z.w*w,h);ctx.fillStyle='#fff';ctx.fillRect((z.x-z.w/5)*w,by+40*S,z.w*w*.4,h)}}
+    else if(z.k==='sweep'){if(wr){ctx.fillStyle='rgba(255,69,58,'+(blink?.5:.2)+')';ctx.fillRect(z.dir>0?0:w-12,0,12,h);ctx.fillStyle='#ff453a';ctx.font=FONT(800,14);ctx.textAlign='center';ctx.fillText(z.dir>0?'→ なぎ払い':'なぎ払い ←',w/2,h*.45)}else{ctx.fillStyle='rgba(255,159,10,.8)';ctx.fillRect((z.x-z.w/2)*w,by+40*S,z.w*w,h)}}
+    else if(z.k==='mis'){if(wr){ctx.strokeStyle='rgba(255,69,58,'+(blink?.9:.5)+')';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(z.x*w,gy+10,z.r*w,8,0,0,7);ctx.stroke();const k=Math.max(0,1-z.warn);ctx.fillStyle='#ff9f0a';ctx.fillRect(z.x*w-2,gy-(1-k)*h*.6,4,10)}else{ctx.fillStyle='rgba(255,159,10,'+(1-(z.boom||0)/.35)+')';ctx.beginPath();ctx.arc(z.x*w,gy,z.r*w*1.2*(.5+(z.boom||0)*2),0,7);ctx.fill()}}
+    else if(z.k==='slam'){if(wr){ctx.fillStyle='rgba(255,69,58,'+(blink?.4:.15)+')';ctx.fillRect(0,gy-6,w,32);ctx.fillStyle='#ff453a';ctx.font=FONT(800,14);ctx.textAlign='center';ctx.fillText('衝撃波！ダッシュで抜ける',w/2,h*.45)}else for(const sx of[.5-z.w,.5+z.w]){ctx.fillStyle='rgba(255,214,10,.9)';ctx.beginPath();ctx.moveTo(sx*w-10,gy+24);ctx.lineTo(sx*w,gy-18);ctx.lineTo(sx*w+10,gy+24);ctx.fill()}}}
+  for(const s of shots){ctx.fillStyle='#ffd60a';ctx.fillRect(s.x*w-1.5,s.y*h,3,10)}
+  for(const f of fx){ctx.globalAlpha=Math.min(1,f.l*4);ctx.fillStyle=f.c;ctx.beginPath();ctx.arc(f.x*w,f.y*h,f.vx?5:4,0,7);ctx.fill()}ctx.globalAlpha=1;
+  /* 自機 */if(pl&&state!=='over'&&!(pl.inv>0&&pl.dash<=0&&Math.floor(t*20)%2)){const x=pl.x*w,y=gy;ctx.save();ctx.translate(x,y);
+    if(pl.dash>0){ctx.fillStyle='rgba(100,210,255,.35)';ctx.fillRect(-pl.dir*40-14,-18,28,36)}ctx.fillStyle='#0a84ff';ctx.fillRect(-14,-10,28,20);ctx.fillStyle='#5e5ce6';ctx.fillRect(-18,8,10,12);ctx.fillRect(8,8,10,12);ctx.fillStyle='#64d2ff';ctx.fillRect(-6,-18,12,10);ctx.fillStyle='#d1d1d6';ctx.fillRect(-16,-20,4,12);ctx.fillRect(12,-20,4,12);ctx.restore()}
+  ctx.restore();
+  /* HUD */ctx.fillStyle='rgba(0,0,0,.4)';ctx.fillRect(12,12,w-24,8);ctx.fillStyle=boss.open>0?'#ff375f':'#ff9f0a';ctx.fillRect(12,12,(w-24)*Math.max(0,boss.hp)/boss.max,8);
+  ctx.fillStyle='#fff';ctx.font=FONT(700,12);ctx.textAlign='left';ctx.fillText(boss.n+(boss.open>0?'　コアが開いている！':''),12,36);
+  if(pl){for(let i=0;i<5;i++){ctx.fillStyle=i<pl.hp?'#30d158':'rgba(255,255,255,.2)';ctx.fillRect(12+i*16,h-16,12,6)}ctx.fillStyle=pl.cd>0?'rgba(255,255,255,.3)':'#64d2ff';ctx.textAlign='right';ctx.fillText(pl.cd>0?'ダッシュ準備中':'ダッシュ OK',w-12,h-10)}
+  if(msg){ctx.globalAlpha=Math.min(1,msg.l*2);ctx.fillStyle='#fff';ctx.font=FONT(800,20);ctx.textAlign='center';ctx.fillText(msg.t,w/2,h*.55);ctx.globalAlpha=1}}
+function hud(){setT('sScore',score);setT('sBoss',Math.min(3,bi+1)+' / 3');setT('sBest',Kit.best(ID));$('chipL').style.display='none';$('hint').style.opacity=state==='play'&&bi===0&&bt<5?1:0;$('bDash').disabled=!pl||pl.cd>0}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play'||state==='dying'){if(state==='dying'){finish(dt)}else update(dt)}draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Titan',text:'巨大な機械の巨人タイタンを、小さな機体で 3 体倒します。弾は自動で撃ちます。',body:Kit.list([['盤を左右になぞる','機体が指の下へ動く'],['ダッシュ','一瞬すばやく動き、その間は無敵'],['赤い予告','そこにビームやミサイルが来る'],['衝撃波','地面を走る。ダッシュですり抜ける'],['コアが開いたとき','ダメージ 3 倍。閉じていると 3 分の 1'],['腕を壊す','その腕の攻撃が止まる'],['5 回当たると','撃墜'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'出撃',on:start}})}
+function pause(){if(state!=='play')return;state='paused';tx=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__titan={start,end(){if(state==='play')over(false)},
+  auto(){if(state!=='play'||!pl)return;const danger=x=>haz.some(z=>{const soon=z.warn<.5;if(z.k==='beam')return soon&&Math.abs(x-z.x)<z.w/2+.05;if(z.k==='mis')return soon&&Math.abs(x-z.x)<z.r+.05;if(z.k==='sweep')return z.warn<=0&&Math.abs(x-z.x)<.25&&Math.sign(x-z.x)===z.dir;return false});
+    const sl=haz.find(z=>z.k==='slam'&&z.warn<=0);if(sl&&Math.abs(Math.abs(pl.x-.5)-sl.w)<.09&&Math.abs(pl.x-.5)>sl.w){pl.dir=Math.sign(.5-pl.x)||1;dash()}
+    const sw=haz.find(z=>z.k==='sweep'&&z.warn<=0&&Math.abs(pl.x-z.x)<.12);if(sw){pl.dir=-sw.dir;dash()}
+    let best=pl.x,bs=-1e9;for(let x=.06;x<.95;x+=.02){let sc=-Math.abs(x-.5)*.5-Math.abs(x-pl.x)*.3;if(danger(x))sc-=10;if(sc>bs){bs=sc;best=x}}tx=best},
+  get s(){return{state,score,bi,hp:pl?pl.hp:0,bossHp:boss?Math.round(boss.hp):0}}};
+
+}
+</script>
+</body>
+</html>
