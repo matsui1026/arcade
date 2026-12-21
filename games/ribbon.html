@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Ribbon</title>
+<meta name="claude:search" content="Ribbon はスマートフォン向けの新体操リボンのゲーム。音楽に合わせて動く光の玉を指でなぞって追いかけると、指のあとに虹色のリボンがついてくる。まる、なみ、8 の字、うずまき、ハート、くるくる、ほし、ちょうちょの 8 つの形を描き、光の玉の近くを追うほど点が増え、形ごとにずっと近くを追えたらボーナス。合計点を競い、みんなでのスコア勝負にも対応する。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 体育館のやわらかな音楽。リボンが空気を切るさらさらという音。
+IDEA: 光を指で追うだけで、リボンが形を描く。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行 → 盤。
+*/
+.hint{bottom:auto;top:40px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">新体操リボン</div><h1>Ribbon</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sScore">0</b><span>スコア</span></div><div class="stat"><b id="sShape">0 / 8</b><span>形</span></div><div class="stat"><b id="sBest">0</b><span>ベスト</span></div></div>
+  <div class="board" id="board" aria-label="新体操リボン。光の玉を指でなぞって追いかけ、リボンで形を描く">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR" style="display:none">みんなで</div></div>
+    <div class="hint" id="hint">光の玉を指で追いかける</div>
+  </div>
+
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='ribbon';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const W=()=>view.w,H=()=>view.h;
+const NET=()=>!!(window.Net&&Net.on&&Net.info&&Net.info.me>=0);
+/* Ribbon：光の玉を指で追いかけ、リボンで形を描く */
+const TAU=Math.PI*2;
+const SH=[
+ ['まる',u=>[Math.cos(TAU*2*u-Math.PI/2)*.85,Math.sin(TAU*2*u-Math.PI/2)*.85]],
+ ['なみ',u=>[-.95+1.9*u,.55*Math.sin(TAU*3*u)]],
+ ['8 の字',u=>{const a=TAU*2*u+Math.PI/2,d=1+Math.sin(a)**2;return[1.15*Math.cos(a)/d,1.15*Math.sin(a)*Math.cos(a)/d*1.3]}],
+ ['うずまき',u=>{const a=TAU*3*u,r=.12+.83*u;return[Math.cos(a)*r,Math.sin(a)*r]}],
+ ['ハート',u=>{const a=TAU*u;return[.95*Math.sin(a)**3,-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))/17*.95+.08]}],
+ ['くるくる',u=>{const a=TAU*5*u;return[-.85+1.7*u-.22*Math.sin(a),-.35*Math.cos(a)]}],
+ ['ほし',u=>{const P=[];for(let k=0;k<=5;k++){const a=-Math.PI/2+k*TAU*2/5;P.push([Math.cos(a)*.9,Math.sin(a)*.9])}const f=u*5,i=Math.min(4,Math.floor(f)),q=f-i;return[P[i][0]+(P[i+1][0]-P[i][0])*q,P[i][1]+(P[i+1][1]-P[i][1])*q]}],
+ ['ちょうちょ',u=>{const a=TAU*u;const r=Math.exp(Math.cos(a))-2*Math.cos(4*a)-Math.pow(Math.sin(a/12),5);return[Math.sin(a)*r*.2,-Math.cos(a)*r*.2+.15]}]];
+const DUR=[6,6,6.5,6.5,6,6.5,6,7];
+let state='menu',score=0,si=0,ph='move',pt=0,fin=null,trail=[],great=0,good=0,frames=0,segG=0,segN=0,msg=null,last,t=0,stars=[],pulse=0,cleanAll=0;
+function lay(){const w=W(),h=H();return{w,h,cx:w/2,cy:h*.46,S:Math.min(w,h*.8)*.42}}
+const toScr=(p,L)=>[L.cx+p[0]*L.S,L.cy+p[1]*L.S];
+function guide(){if(si>=SH.length){const L=lay();return toScr(SH[SH.length-1][1](1),L)}if(ph==='move'){const L=lay();const a=si>0?toScr(SH[si-1][1](1),L):[L.cx,L.cy+L.S*1.1];const b=toScr(SH[si][1](0),L);const k=Math.min(1,pt/1.2),e=k*k*(3-2*k);return[a[0]+(b[0]-a[0])*e,a[1]+(b[1]-a[1])*e]}
+  return toScr(SH[si][1](Math.min(1,pt/DUR[si])),lay())}
+function start(){Kit.hideSheet();score=0;si=0;ph='move';pt=0;trail=[];great=0;good=0;frames=0;msg=null;stars=[];cleanAll=0;state='play';hud()}
+function update(dt){t+=dt;pt+=dt;pulse=Math.max(0,pulse-dt);if(msg){msg.l-=dt;if(msg.l<=0)msg=null}for(const s of stars)s.l-=dt;stars=stars.filter(s=>s.l>0);
+  const L=lay(),g=guide();
+  if(fin){trail.unshift({x:fin.x,y:fin.y,a:t});if(trail.length>46)trail.pop()}else if(trail.length)trail.pop();
+  if(ph==='move'){if(pt>=1.2){ph='go';pt=0;segG=0;segN=0}hud();return}
+  frames++;segN+=dt;const d=fin?Math.hypot(fin.x-g[0],fin.y-g[1])/L.S:9;
+  if(d<.09){score+=dt*30;great+=dt;segG+=dt;if(Math.random()<dt*8)stars.push({x:g[0]+(Math.random()-.5)*20,y:g[1]+(Math.random()-.5)*20,l:.6})}else if(d<.18){score+=dt*14;good+=dt;segG+=dt*.4}else pulse=.3;
+  if(pt>=DUR[si]){const r=segG/segN;let b=0;if(r>.8){b=60;cleanAll++;msg={t:SH[si][0]+'  きれい！ +60',l:1.4};Kit.chord([1047,1319,1568],.1,'triangle',.06)}else if(r>.55){b=25;msg={t:SH[si][0]+'  いいね +25',l:1.2};Kit.chord([880,1047],.1,'triangle',.05)}else msg={t:SH[si][0],l:1};score+=b;
+    si++;if(si>=SH.length)return over();ph='move';pt=0}
+  if(Math.floor(t*4)!==Math.floor((t-dt)*4)&&ph==='go')Kit.tone([523,659,784,659][Math.floor(t*4)%4],.06,'sine',.02);hud()}
+function over(){state='over';score=Math.round(score);hud();Kit.chord([523,659,784,1047],.2,'triangle',.07);
+  if(NET()){Net.score(score,true);Net.waitRank();return}
+  const tot=SH.reduce((a,_,i)=>a+DUR[i],0),acc=Math.round(great/tot*100);
+  const nb=Kit.best(ID,score);Kit.sheet({title:nb?'ベスト更新':'演技終了',text:SH.length+' つの形を描きました。',body:Kit.list([['スコア',score+' 点',nb],['ぴったり追えた時間',acc+'%'],['きれいに描けた形',cleanAll+' / '+SH.length],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}
+const board=$('board');const pos=e=>{const r=board.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();fin=pos(e);board.setPointerCapture&&board.setPointerCapture(e.pointerId)});
+board.addEventListener('pointermove',e=>{if(fin)fin=pos(e)});
+const up=()=>{fin=null};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==='Escape')pause()});
+function draw(){const L=lay(),{w,h}=L,dk=isDark();ctx.clearRect(0,0,w,h);
+  const bg=ctx.createRadialGradient(w/2,h*.4,10,w/2,h*.5,Math.max(w,h));bg.addColorStop(0,dk?'#2a1f45':'#fff4fb');bg.addColorStop(1,dk?'#120d22':'#e9e1ff');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+  ctx.fillStyle=dk?'#3b2c5c':'#f6d9e8';ctx.fillRect(0,h*.86,w,h);ctx.strokeStyle=dk?'#6b5a9a':'#ffb3d1';ctx.lineWidth=2;ctx.strokeRect(10,h*.86+6,w-20,h*.14-10);
+  if(state==='menu')return;
+  const sh=SH[Math.min(si,SH.length-1)][1];
+  /* 形のうすい線 */ctx.strokeStyle=dk?'rgba(255,255,255,.12)':'rgba(170,120,200,.18)';ctx.lineWidth=10;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();for(let k=0;k<=200;k++){const p=toScr(sh(k/200),L);k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])}ctx.stroke();
+  if(ph==='go'){const u0=pt/DUR[si];ctx.strokeStyle=dk?'rgba(255,214,10,.5)':'rgba(255,111,163,.55)';ctx.lineWidth=3;ctx.setLineDash([4,6]);ctx.beginPath();for(let k=0;k<=40;k++){const u=Math.min(1,u0+k/40*.18);const p=toScr(sh(u),L);k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])}ctx.stroke();ctx.setLineDash([])}
+  /* 選手 */const bx=w/2,by=h*.95,s=Math.min(h*.2,90);const hand=fin||{x:bx+s*.4,y:by-s*1.2};
+  ctx.fillStyle=dk?'#ff9fc4':'#c2185b';ctx.beginPath();ctx.arc(bx,by-s*1.02,s*.11,0,7);ctx.fill();ctx.beginPath();ctx.moveTo(bx-s*.12,by-s*.88);ctx.lineTo(bx+s*.12,by-s*.88);ctx.lineTo(bx+s*.08,by-s*.45);ctx.lineTo(bx-s*.08,by-s*.45);ctx.fill();
+  ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=s*.07;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(bx-s*.05,by-s*.45);ctx.lineTo(bx-s*.12,by);ctx.moveTo(bx+s*.05,by-s*.45);ctx.lineTo(bx+s*.2,by-s*.08);ctx.moveTo(bx-s*.1,by-s*.84);ctx.lineTo(bx-s*.35,by-s*1.15);ctx.stroke();
+  const sx=bx+s*.1,sy=by-s*.84,dx=hand.x-sx,dy=hand.y-sy,dl=Math.hypot(dx,dy)||1,hx=sx+dx/dl*Math.min(dl,s*.45),hy=sy+dy/dl*Math.min(dl,s*.45);ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(hx,hy);ctx.stroke();
+  ctx.strokeStyle=dk?'#ddd':'#7a5c3e';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(hx,hy);ctx.lineTo(hand.x,hand.y);ctx.stroke();
+  /* リボン */for(let i=1;i<trail.length;i++){const a=trail[i-1],b=trail[i],k=i/trail.length;ctx.strokeStyle='hsla('+((330+i*3+t*40)%360)+',90%,'+(dk?65:60)+'%,'+(1-k*.85)+')';ctx.lineWidth=10*(1-k*.6);ctx.beginPath();ctx.moveTo(a.x,a.y+Math.sin(a.a*8+i*.3)*k*4);ctx.lineTo(b.x,b.y+Math.sin(b.a*8+i*.3)*k*4);ctx.stroke()}
+  /* 光の玉 */const g=guide();const gr=10+Math.sin(t*6)*2;const gg=ctx.createRadialGradient(g[0],g[1],1,g[0],g[1],gr*2.4);gg.addColorStop(0,'#fff');gg.addColorStop(.35,pulse>0?'#ff9f0a':'#ffd60a');gg.addColorStop(1,'rgba(255,214,10,0)');ctx.fillStyle=gg;ctx.beginPath();ctx.arc(g[0],g[1],gr*2.4,0,7);ctx.fill();
+  if(ph==='go'){ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(g[0],g[1],L.S*.09,0,7);ctx.stroke()}
+  for(const st of stars){ctx.fillStyle='rgba(255,255,255,'+st.l/.6+')';ctx.beginPath();for(let k=0;k<8;k++){const a=k*Math.PI/4,q=k%2?2:6;ctx.lineTo(st.x+Math.cos(a)*q,st.y-(.6-st.l)*30+Math.sin(a)*q)}ctx.fill()}
+  ctx.fillStyle=dk?'#ebebf5':'#3c3c43';ctx.font=FONT(700,13);ctx.textAlign='left';ctx.fillText('形 '+Math.min(SH.length,si+1)+' / '+SH.length+'　'+SH[Math.min(si,SH.length-1)][0],12,20);
+  if(ph==='go'){ctx.fillStyle=dk?'rgba(255,255,255,.15)':'rgba(0,0,0,.08)';ctx.fillRect(12,28,w*.4,5);ctx.fillStyle='#ff6fa3';ctx.fillRect(12,28,w*.4*Math.min(1,pt/DUR[si]),5)}
+  if(!fin&&ph==='go'){ctx.textAlign='center';ctx.font=FONT(700,14);ctx.fillStyle='#ff6fa3';ctx.fillText('指をはなさずに追いかけて',w/2,h*.1)}
+  if(msg){ctx.globalAlpha=Math.min(1,msg.l*2);ctx.fillStyle=dk?'#ffd60a':'#d6336c';ctx.font=FONT(800,20);ctx.textAlign='center';ctx.fillText(msg.t,w/2,h*.16);ctx.globalAlpha=1}}
+function hud(){setT('sScore',Math.round(score));setT('sShape',Math.min(SH.length,si+(state==='play'?1:0))+' / '+SH.length);setT('sBest',Kit.best(ID));$('chipL').style.display='none';$('chipR').style.display=window.Net&&Net.on?'':'none';$('hint').style.opacity=state==='play'&&si===0?1:0;if(NET()&&state==='play')Net.score(Math.round(score))}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play')update(dt);draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Ribbon',text:'光の玉を指で追いかけて、リボンでまる・8 の字・ハート・ほしなど 8 つの形を描きます。',body:Kit.list([['指でなぞる','リボンが指のあとについてくる'],['光の玉','近くを追うほど点が増える'],['形ごと','ずっと近くを追えたらボーナス'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'演技をはじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';fin=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+if(window.Net)Net.init({game:ID,title:'Ribbon',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__ribbon={start,end(){if(state==='play')over()},auto(i){if(state!=='play')return;const g=guide();fin={x:g[0]+Math.sin(i*.3)*6,y:g[1]+Math.cos(i*.2)*6}},get s(){return{state,score:Math.round(score),si,cleanAll}}};
+
+}
+</script>
+</body>
+</html>

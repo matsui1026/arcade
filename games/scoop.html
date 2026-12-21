@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Scoop</title>
+<meta name="claude:search" content="Scoop はスマートフォン向けの金魚すくいゲーム。水そうを泳ぐ小赤、出目金、大きな赤、めずらしい金色の金魚を、紙のポイですくう。指を水にふれるとポイが水に入り、指をはなすと上にいる金魚をすくう。ポイは水の中にあるあいだ少しずつ弱くなり、速く動かすともっと弱って金魚もにげる。重い金魚を弱ったポイでのせると破れる。3 本のポイと 75 秒で合計点を競い、同時にすくうとボーナス。みんなでのスコア勝負にも対応する。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 夏祭りの夜店。水のちゃぷんという音と、遠くの太鼓。
+IDEA: そっと入れて、ゆっくり寄せて、すっと上げる。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行 → 盤。
+*/
+.hint{bottom:auto;top:46px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">金魚すくい</div><h1>Scoop</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sScore">0</b><span>スコア</span></div><div class="stat"><b id="sFish">0</b><span>すくった</span></div><div class="stat"><b id="sBest">0</b><span>ベスト</span></div></div>
+  <div class="board" id="board" aria-label="金魚すくい。指を水にふれてポイを入れ、金魚の下へ動かして指をはなす">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR" style="display:none">みんなで</div></div>
+    <div class="hint" id="hint">金魚の上で指をつけ、そっと動かしてはなす</div>
+  </div>
+
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='scoop';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const W=()=>view.w,H=()=>view.h;
+const NET=()=>!!(window.Net&&Net.on&&Net.info&&Net.info.me>=0);
+/* Scoop：紙のポイが破れないように、金魚をすくう */
+const KIND=[{n:'小赤',c:'#ff4a2e',c2:'#ffb199',s:1,p:10,wt:1,sp:1},{n:'出目金',c:'#1d1d22',c2:'#5a5a66',s:1.2,p:30,wt:1.6,sp:.8},{n:'大きな赤',c:'#ff6a2e',c2:'#fff2e6',s:1.6,p:40,wt:2.6,sp:.7},{n:'金色',c:'#ffc21a',c2:'#fff1b3',s:1.1,p:60,wt:1.3,sp:1.3}];
+const TL=75,POI=3;
+let state='menu',score=0,fish=[],poi=null,pois=POI,dur=1,time=TL,caught=[],msg=null,fx=[],last,t=0,net=0,best1=0,ripples=[];
+function lay(){const w=W(),h=H();return{w,h,x0:10,y0:36,x1:w-10,y1:h-74,R:Math.max(26,Math.min(w,h)*.085)}}
+function addFish(k){const L=lay();const kd=KIND[k];fish.push({k,x:L.x0+40+Math.random()*(L.x1-L.x0-80),y:L.y0+40+Math.random()*(L.y1-L.y0-80),a:Math.random()*7,v:20,tw:Math.random()*7,turn:0,flee:0,sz:(Math.min(L.w,L.h)*.032)*kd.s})}
+function fill(){const want=[0,0,0,0,0,0,1,1,2,3,0,1];while(fish.length<12){const k=want[Math.floor(Math.random()*want.length)];addFish(k)}}
+function start(){Kit.hideSheet();score=0;fish=[];poi=null;pois=POI;dur=1;time=TL;caught=[];msg=null;fx=[];t=0;best1=0;ripples=[];state='play';fill();hud()}
+function lift(){if(!poi)return;const L=lay();const got=fish.filter(f=>Math.hypot(f.x-poi.x,f.y-poi.y)<L.R*.82-f.sz*.3);ripples.push({x:poi.x,y:poi.y,l:.8});
+  if(got.length){const w=got.reduce((a,f)=>a+KIND[f.k].wt,0);if(w*.1>dur){tear();for(const f of got)f.flee=1.5;msg={t:'重くて破れた！',l:1.3}}
+    else{dur-=w*.15;let p=got.reduce((a,f)=>a+KIND[f.k].p,0);if(got.length>1)p=Math.round(p*(1+.5*(got.length-1)));score+=p;best1=Math.max(best1,p);
+      for(const f of got){caught.push(f.k);fish.splice(fish.indexOf(f),1);fx.push({k:'fly',kk:f.k,x:f.x,y:f.y,l:.6})}
+      msg={t:(got.length>1?got.length+' ひき同時！ ':got[0].k===3?'金色！ ':'')+'+'+p,l:1.3};Kit.chord(got.length>1?[880,1175,1568]:[1047,1319],.08,'triangle',.06);setTimeout(fill,600)}}
+  else Kit.tone(420,.05,'sine',.03);poi=null;hud()}
+function tear(){pois--;fx.push({k:'tear',x:poi?poi.x:0,y:poi?poi.y:0,l:1});Kit.tone(160,.18,'sawtooth',.05);Kit.buzz(40);poi=null;dur=1;if(pois<=0)setTimeout(()=>{if(state==='play')over()},700)}
+function update(dt){t+=dt;time-=dt;if(time<=0){time=0;poi=null;return over()}const L=lay();
+  if(poi){const sp=Math.hypot(poi.x-poi.px,poi.y-poi.py)/Math.max(dt,.001);poi.px=poi.x;poi.py=poi.y;poi.sp=sp;dur-=dt*(.025+Math.max(0,sp-120)*.0006);if(Math.random()<dt*3)ripples.push({x:poi.x,y:poi.y,l:.6});if(dur<=0){dur=0;tear();msg={t:'ポイが破れた！',l:1.3}}}
+  for(const f of fish){const kd=KIND[f.k];f.tw+=dt*(6+f.v*.08);f.turn-=dt;if(f.turn<=0){f.turn=.6+Math.random()*1.8;f.ta=f.a+(Math.random()-.5)*2.2}
+    let tv=(18+Math.sin(t+f.tw)*6)*kd.sp;if(poi){const d=Math.hypot(f.x-poi.x,f.y-poi.y);if(d<L.R*2.2&&poi.sp>170){f.flee=.8}}
+    if(f.flee>0){f.flee-=dt;tv=110*kd.sp;if(poi)f.ta=Math.atan2(f.y-poi.y,f.x-poi.x)}
+    let da=((f.ta-f.a+Math.PI*3)%(Math.PI*2))-Math.PI;f.a+=da*Math.min(1,dt*3);f.v+=(tv-f.v)*Math.min(1,dt*2);
+    f.x+=Math.cos(f.a)*f.v*dt;f.y+=Math.sin(f.a)*f.v*dt;const m=f.sz;if(f.x<L.x0+m){f.x=L.x0+m;f.ta=0}if(f.x>L.x1-m){f.x=L.x1-m;f.ta=Math.PI}if(f.y<L.y0+m){f.y=L.y0+m;f.ta=Math.PI/2}if(f.y>L.y1-m){f.y=L.y1-m;f.ta=-Math.PI/2}}
+  for(const r of ripples)r.l-=dt;ripples=ripples.filter(r=>r.l>0);for(const f of fx)f.l-=dt;fx=fx.filter(f=>f.l>0);if(msg){msg.l-=dt;if(msg.l<=0)msg=null}hud()}
+function over(){if(state!=='play')return;state='over';hud();Kit.chord([659,784,1047],.16,'triangle',.07);
+  if(NET()){Net.score(score,true);Net.waitRank();return}
+  const cnt=KIND.map((k,i)=>caught.filter(c=>c===i).length);
+  const nb=Kit.best(ID,score);Kit.sheet({title:nb?'ベスト更新':'おしまい',text:'金魚を '+caught.length+' ひきすくいました。',body:Kit.list([['スコア',score+' 点',nb],...KIND.map((k,i)=>[k.n,cnt[i]+' ひき']),['いちばんの 1 回',best1+' 点'],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}
+const board=$('board');const pos=e=>{const r=board.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+board.addEventListener('pointerdown',e=>{if(state!=='play'||pois<=0)return;e.preventDefault();const p=pos(e),L=lay();if(p.y<L.y0||p.y>L.y1)return;poi={x:p.x,y:p.y,px:p.x,py:p.y,sp:0};for(const f of fish)if(Math.hypot(f.x-p.x,f.y-p.y)<L.R*1.1)f.flee=.7;ripples.push({x:p.x,y:p.y,l:.8});Kit.tone(300,.06,'sine',.03);board.setPointerCapture&&board.setPointerCapture(e.pointerId)});
+board.addEventListener('pointermove',e=>{if(!poi)return;const p=pos(e),L=lay();poi.x=Math.max(L.x0,Math.min(L.x1,p.x));poi.y=Math.max(L.y0,Math.min(L.y1,p.y))});
+board.addEventListener('pointerup',()=>lift());board.addEventListener('pointercancel',()=>lift());
+addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==='Escape')pause()});
+function fishD(x,y,a,sz,k,tw){const kd=KIND[k];ctx.save();ctx.translate(x,y);ctx.rotate(a);const sw=Math.sin(tw)*.35;
+  ctx.fillStyle=kd.c;ctx.globalAlpha=.85;ctx.beginPath();ctx.moveTo(-sz*.7,0);ctx.quadraticCurveTo(-sz*1.4,-sz*.9+sw*sz,-sz*1.7,-sz*.6+sw*sz);ctx.quadraticCurveTo(-sz*1.3,sw*sz*.5,-sz*1.7,sz*.6+sw*sz);ctx.quadraticCurveTo(-sz*1.4,sz*.9+sw*sz,-sz*.7,0);ctx.fill();ctx.globalAlpha=1;
+  ctx.fillStyle=kd.c;ctx.beginPath();ctx.ellipse(0,0,sz,sz*.55,0,0,7);ctx.fill();ctx.fillStyle=kd.c2;ctx.globalAlpha=.6;ctx.beginPath();ctx.ellipse(-sz*.2,0,sz*.45,sz*.22,0,0,7);ctx.fill();ctx.globalAlpha=1;
+  const eo=k===1?sz*.32:sz*.25;ctx.fillStyle=k===1?'#3a3a44':'#fff';ctx.beginPath();ctx.arc(sz*.55,-eo,k===1?sz*.2:sz*.12,0,7);ctx.arc(sz*.55,eo,k===1?sz*.2:sz*.12,0,7);ctx.fill();ctx.fillStyle='#000';ctx.beginPath();ctx.arc(sz*.6,-eo,sz*.07,0,7);ctx.arc(sz*.6,eo,sz*.07,0,7);ctx.fill();
+  if(k===3){ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.arc(-sz*.1,-sz*.2,sz*.07,0,7);ctx.fill()}ctx.restore()}
+function poiD(x,y,R,d,under,dk){ctx.save();ctx.strokeStyle=dk?'#ff9fc4':'#ff6fa3';ctx.lineWidth=R*.18;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x+R*.75,y+R*.75);ctx.lineTo(x+R*1.9,y+R*1.9);ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,'+(under?.25+d*.35:.85)+')';ctx.beginPath();ctx.arc(x,y,R,0,7);ctx.fill();if(d<.45){ctx.strokeStyle='rgba(120,140,170,.7)';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x-R*.5,y-R*.1);ctx.lineTo(x-R*.1,y+R*.05);ctx.lineTo(x+R*.2,y-R*.2);if(d<.25){ctx.moveTo(x-R*.1,y+R*.05);ctx.lineTo(x,y+R*.45)}ctx.stroke()}
+  ctx.strokeStyle=dk?'#ff9fc4':'#ff6fa3';ctx.lineWidth=R*.12;ctx.beginPath();ctx.arc(x,y,R,0,7);ctx.stroke();ctx.restore()}
+function draw(){const L=lay(),{w,h}=L,dk=isDark();ctx.clearRect(0,0,w,h);
+  ctx.fillStyle=dk?'#1f1420':'#ffe9e0';ctx.fillRect(0,0,w,h);for(let x=0;x<w;x+=36){ctx.fillStyle=(x/36)%2?(dk?'#2a1a2a':'#ffd2c2'):(dk?'#241725':'#fff1ea');ctx.fillRect(x,0,36,L.y0-6)}
+  const wg=ctx.createLinearGradient(0,L.y0,0,L.y1);wg.addColorStop(0,dk?'#123a5c':'#6fc6f2');wg.addColorStop(1,dk?'#0b2742':'#3c97d6');ctx.fillStyle=wg;ctx.beginPath();ctx.roundRect?ctx.roundRect(L.x0,L.y0,L.x1-L.x0,L.y1-L.y0,18):ctx.rect(L.x0,L.y0,L.x1-L.x0,L.y1-L.y0);ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=2;for(let i=0;i<7;i++){const yy=L.y0+20+i*(L.y1-L.y0)/7;ctx.beginPath();for(let x=L.x0+10;x<L.x1-10;x+=8)ctx.lineTo(x,yy+Math.sin(x*.04+t*1.5+i)*3);ctx.stroke()}
+  const sorted=fish.slice().sort((a,b)=>a.sz-b.sz);for(const f of sorted){ctx.fillStyle='rgba(0,30,60,.18)';ctx.beginPath();ctx.ellipse(f.x+4,f.y+6,f.sz,f.sz*.5,f.a,0,7);ctx.fill()}for(const f of sorted)fishD(f.x,f.y,f.a,f.sz,f.k,f.tw);
+  for(const r of ripples){ctx.strokeStyle='rgba(255,255,255,'+r.l*.7+')';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(r.x,r.y,L.R*(1.6-r.l),0,7);ctx.stroke()}
+  if(poi)poiD(poi.x,poi.y,L.R,dur,true,dk);
+  for(const f of fx){if(f.k==='fly'){const k=1-f.l/.6;fishD(f.x+(w-60-f.x)*k,f.y+(h-34-f.y)*k-Math.sin(k*Math.PI)*60,-1,10,f.kk,t*10)}if(f.k==='tear'){ctx.strokeStyle='rgba(255,255,255,'+f.l+')';ctx.lineWidth=2;for(let k=0;k<6;k++){const a=k;ctx.beginPath();ctx.moveTo(f.x,f.y);ctx.lineTo(f.x+Math.cos(a)*L.R*(1.4-f.l*.4),f.y+Math.sin(a)*L.R*(1.4-f.l*.4));ctx.stroke()}}}
+  /* 下の段 */const by=L.y1+8;ctx.fillStyle=dk?'#1c1c1e':'#fff';ctx.fillRect(0,by,w,h-by);
+  for(let i=0;i<POI;i++){const on=i<pois;ctx.globalAlpha=on?1:.25;poiD(22+i*42,by+26,13,i===POI-pois?dur:1,false,dk);ctx.globalAlpha=1}
+  ctx.fillStyle=dk?'rgba(120,200,255,.18)':'rgba(111,198,242,.35)';ctx.beginPath();ctx.ellipse(w-60,by+30,48,22,0,0,7);ctx.fill();ctx.strokeStyle=dk?'#8ad3ff':'#3c97d6';ctx.lineWidth=2;ctx.stroke();
+  caught.slice(-8).forEach((k,i)=>fishD(w-92+(i%4)*18,by+22+Math.floor(i/4)*14,Math.sin(t*2+i)*.5,6,k,t*8+i));
+  ctx.fillStyle=dk?'#ebebf5':'#3c3c43';ctx.font=FONT(700,12);ctx.textAlign='center';ctx.fillText(caught.length+' ひき',w-60,by+64>h-4?h-4:by+64);
+  ctx.textAlign='left';ctx.font=FONT(700,13);ctx.fillStyle=dk?'#ebebf5':'#3c3c43';ctx.fillText('のこり '+Math.ceil(time)+' 秒',14,24);
+  if(poi){const bw=w*.35,bx=w-bw-14;ctx.fillStyle=dk?'rgba(255,255,255,.15)':'rgba(0,0,0,.1)';ctx.fillRect(bx,14,bw,7);ctx.fillStyle=dur>.5?'#34c759':dur>.25?'#ff9f0a':'#ff3b30';ctx.fillRect(bx,14,bw*dur,7);ctx.textAlign='right';ctx.font=FONT(600,10);ctx.fillText('ポイの強さ',bx-6,22)}
+  if(msg){ctx.globalAlpha=Math.min(1,msg.l*2);ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=4;ctx.font=FONT(800,21);ctx.textAlign='center';ctx.strokeText(msg.t,w/2,L.y0+40);ctx.fillText(msg.t,w/2,L.y0+40);ctx.globalAlpha=1}}
+function hud(){setT('sScore',score);setT('sFish',caught.length);setT('sBest',Kit.best(ID));$('chipL').style.display='none';$('chipR').style.display=window.Net&&Net.on?'':'none';$('hint').style.opacity=state==='play'&&time>TL-6&&!caught.length?1:0;if(NET()&&state==='play')Net.score(score)}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play')update(dt);draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Scoop',text:'紙のポイで金魚をすくいます。ポイは水の中にあるあいだ弱くなり、3 本破れるか 75 秒で終わりです。',body:Kit.list([['水にふれる','ポイを入れる。金魚の真上に入れるとにげる'],['指をはなす','ポイを上げて、上にいる金魚をすくう'],['速く動かす','ポイが弱り、金魚もにげる'],['点','小赤 10・出目金 30・大きな赤 40・金色 60。同時にすくうとボーナス'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';poi=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+if(window.Net)Net.init({game:ID,title:'Scoop',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+window.__scoop={start,end(){if(state==='play')over()},auto(){if(state!=='play'||pois<=0)return;const L=lay();if(!poi){const f=fish.slice().sort((a,b)=>KIND[b.k].p-KIND[a.k].p)[0];if(f&&Math.random()<.05){poi={x:f.x,y:f.y,px:f.x,py:f.y,sp:0}}return}
+  const f=fish.filter(f=>Math.hypot(f.x-poi.x,f.y-poi.y)<L.R*3).sort((a,b)=>Math.hypot(a.x-poi.x,a.y-poi.y)-Math.hypot(b.x-poi.x,b.y-poi.y))[0];if(!f){lift();return}const d=Math.hypot(f.x-poi.x,f.y-poi.y);if(d<L.R*.4){lift();return}poi.x+=(f.x-poi.x)*.08;poi.y+=(f.y-poi.y)*.08},get s(){return{state,score,caught:caught.length,pois}}};
+
+}
+</script>
+</body>
+</html>

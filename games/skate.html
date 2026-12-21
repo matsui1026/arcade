@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Skate</title>
+<meta name="claude:search" content="Skate はスマートフォン向けのフィギュアスケートゲーム。ダブルやトリプルのジャンプ、スピン、ステップの 7 つの要素でフリー演技をすべる。ジャンプはふみきりの強さが緑のところでタップして跳び、足もとの輪が重なった瞬間にもう一度タップして着氷する。弱いと回転不足、着氷がずれると転倒。スピンはタップを続けて回転を緑の速さに保ち、ステップは流れてくる矢印の向きになぞる。合計点を競い、みんなでのスコア勝負にも対応する。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+/*
+VOICE: 夜のスケートリンク。氷を削るシャッという音と、客席の拍手。
+IDEA: 強さを合わせて跳び、輪が重なる瞬間に降りる。
+COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。
+LAYOUT: 戻る → 大見出し → 成績行 → 盤。
+*/
+
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <header>
+    <div><div class="eyebrow">フィギュアスケート</div><h1>Skate</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="sScore">0</b><span>スコア</span></div><div class="stat"><b id="sEl">0 / 7</b><span>要素</span></div><div class="stat"><b id="sBest">0</b><span>ベスト</span></div></div>
+  <div class="board" id="board" aria-label="フィギュアスケート。タップでジャンプと着氷、タップを続けてスピン、なぞってステップ">
+    <canvas id="cv"></canvas>
+    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR" style="display:none">みんなで</div></div>
+    <div class="hint" id="hint"></div>
+  </div>
+
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script>
+{
+const ID='skate';
+const $=id=>document.getElementById(id);
+let C=Kit.colors();Kit.onTheme(c=>{C=c});
+const view=Kit.canvas($('cv'));const ctx=view.ctx;
+const isDark=()=>{const d=/\d+/.exec(C.card||'');return !!(d&&+d[0]<100)};
+const L$={};const setT=(id,v)=>{v=String(v);if(L$[id]!==v){L$[id]=v;$(id).textContent=v}};
+const FONT=(w,s)=>w+' '+s+'px -apple-system,system-ui,sans-serif';
+const W=()=>view.w,H=()=>view.h;
+const NET=()=>!!(window.Net&&Net.on&&Net.info&&Net.info.me>=0);
+/* Skate：ジャンプ・スピン・ステップでフリー演技をまとめる */
+const PROG=[['jump',2],['step',6],['spin',0],['jump',3],['step',8],['spin',1],['jump',3]];
+const JN=['','','ダブル','トリプル'];
+let state='menu',score=0,ei=0,el=null,ph='intro',pt=0,msg=null,last,t=0,falls=0,tech=0,fx=[],clap=0;
+function newEl(){const[k,n]=PROG[ei];ph='intro';pt=0;el={k,n};
+  if(k==='jump'){el.m=0;el.dir=1;el.sp=.85+ei*.05;el.z0=n===2?.42:.68;el.z1=n===2?.62:.82;el.pow=null;el.air=0;el.rot=0;el.land=null}
+  if(k==='spin'){el.v=.3;el.inT=0;el.dur=6;el.el=0}
+  if(k==='step'){el.arr=[];const gap=.62-ei*.02;for(let i=0;i<n;i++)el.arr.push({d:Math.floor(Math.random()*4),at:1.2+i*gap,r:null});el.el=0;el.end=1.2+n*gap+.9}
+  hud()}
+function start(){Kit.hideSheet();score=0;ei=0;falls=0;tech=0;msg=null;fx=[];t=0;state='play';newEl()}
+function award(p,txt,good){p=Math.max(0,Math.round(p));score+=p;tech+=p;msg={t:txt+(p?'  +'+p:''),l:1.4};if(good){Kit.chord([784,988,1175],.1,'triangle',.06);clap=1.2}hud()}
+function endEl(){ph='done';pt=0}
+function act(dir){if(state!=='play'||ph!=='go')return;const e=el;
+  if(e.k==='jump'){if(e.pow===null){e.pow=e.m;const ok=e.pow>=e.z0&&e.pow<=e.z1;e.rot=ok?e.n:e.pow<e.z0?e.n-1:e.n;e.under=!ok&&e.pow<e.z0;e.over=e.pow>e.z1;e.air=0;e.airT=.75+e.rot*.16;Kit.tone(440,.08,'triangle',.05);return}
+    if(e.land===null&&e.air>0){e.land=e.air;return}}
+  if(e.k==='spin'){e.v=Math.min(1.2,e.v+.11);Kit.tone(500+e.v*300,.03,'sine',.03)}
+  if(e.k==='step'&&dir!==undefined){const a=e.arr.find(a=>a.r===null&&Math.abs(a.at-e.el)<.3);if(!a){return}const d=Math.abs(a.at-e.el);if(a.d!==dir){a.r=0;Kit.tone(200,.08,'square',.03);return}a.r=d<.1?2:1;Kit.tone(a.r===2?1175:880,.06,'triangle',.05)}}
+function update(dt){t+=dt;pt+=dt;clap=Math.max(0,clap-dt);if(msg){msg.l-=dt;if(msg.l<=0)msg=null}for(const f of fx)f.l-=dt;fx=fx.filter(f=>f.l>0);
+  if(ph==='intro'){if(pt>1.1){ph='go';pt=0}return}
+  if(ph==='done'){if(pt>1.5){ei++;if(ei>=PROG.length)return over();newEl()}return}
+  const e=el;
+  if(e.k==='jump'){if(e.pow===null){e.m+=e.dir*dt*e.sp;if(e.m>1){e.m=1;e.dir=-1}if(e.m<0){e.m=0;e.dir=1}if(pt>8){e.pow=0;e.rot=1;e.under=true;e.air=0;e.airT=.9}return}
+    e.air+=dt;if(e.air>=e.airT+.25||(e.land!==null&&e.air>=e.airT)){const lt=e.land===null?99:Math.abs(e.land-e.airT);const base=e.rot===3?95:e.rot===2?60:25;
+      if(lt<.09){award(base*(e.under||e.over?.75:1.25),(e.under?'回転不足の ':'')+(JN[e.rot]||'シングル'),true);fx.push({k:'ice',l:.6})}
+      else if(lt<.2){award(base*(e.under||e.over?.6:.95),(e.under?'回転不足の ':'')+(JN[e.rot]||'シングル'),true)}
+      else{falls++;award(base*.25,'転倒…',false);Kit.tone(140,.2,'sawtooth',.05);Kit.buzz(60);fx.push({k:'fall',l:1.2})}endEl()}return}
+  if(e.k==='spin'){e.el+=dt;e.v=Math.max(0,e.v-dt*.32);if(e.v>=.5&&e.v<=.95)e.inT+=dt;if(e.el>=e.dur){const r=e.inT/e.dur;award(30+r*90,r>.8?'きれいなスピン':r>.5?'スピン':'ぐらついたスピン',r>.5);endEl()}return}
+  if(e.k==='step'){e.el+=dt;for(const a of e.arr)if(a.r===null&&e.el-a.at>.3)a.r=0;if(e.el>=e.end){const s=e.arr.reduce((x,a)=>x+a.r,0);const r=s/(e.arr.length*2);award(20+r*80+(r===1?20:0),r===1?'完ぺきなステップ':r>.6?'なめらかなステップ':'ステップ',r>.6);endEl()}}}
+function over(){state='over';hud();Kit.chord([523,659,784,1047],.2,'triangle',.07);
+  if(NET()){Net.score(score,true);Net.waitRank();return}
+  const nb=Kit.best(ID,score);Kit.sheet({title:nb?'ベスト更新':'演技終了',text:falls?'転倒 '+falls+' 回。次はノーミスを目指そう。':'ノーミスの演技でした。',body:Kit.list([['スコア',score+' 点',nb],['要素',PROG.length+' つ'],['転倒',falls+' 回'],['ベスト',Kit.best(ID)+' 点']]),primary:{label:'もう一度',on:start}})}
+const board=$('board');let down=null;
+board.addEventListener('pointerdown',e=>{if(state!=='play')return;e.preventDefault();down={x:e.clientX,y:e.clientY};if(!el||el.k!=='step')act()});
+board.addEventListener('pointerup',e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;down=null;if(!el||el.k!=='step')return;if(Math.hypot(dx,dy)<14)return;act(Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?2:0))});
+addEventListener('keydown',e=>{if(Kit.sheetOpen()||e.repeat)return;const m={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3}[e.key];if(m!==undefined&&el&&el.k==='step')act(m);if(e.key===' '){act();e.preventDefault()}if(e.key==='p'||e.key==='Escape')pause()});
+function arrow(x,y,s,d,c){ctx.save();ctx.translate(x,y);ctx.rotate(d*Math.PI/2);ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(0,-s);ctx.lineTo(s*.8,0);ctx.lineTo(s*.3,0);ctx.lineTo(s*.3,s*.8);ctx.lineTo(-s*.3,s*.8);ctx.lineTo(-s*.3,0);ctx.lineTo(-s*.8,0);ctx.closePath();ctx.fill();ctx.restore()}
+function skater(x,y,s,spinA,lean,pose){ctx.save();ctx.translate(x,y);ctx.rotate(lean||0);const sx=Math.cos(spinA||0);ctx.scale(Math.abs(sx)<.15?.15*Math.sign(sx||1):sx,1);
+  const dress='#ff6fa3',dress2='#ff9fc4',skin='#ffe0c9';
+  ctx.strokeStyle='#cfd8e3';ctx.lineWidth=s*.02;ctx.beginPath();ctx.moveTo(-s*.09,0);ctx.lineTo(s*.03,0);ctx.moveTo(-s*.01,0);ctx.lineTo(s*.11,0);ctx.stroke();
+  ctx.fillStyle='#fff';ctx.fillRect(-s*.07,-s*.07,s*.07,s*.06);ctx.fillRect(s*.01,-s*.07,s*.07,s*.06);
+  ctx.fillStyle='#f6d1bd';ctx.fillRect(-s*.055,-s*.36,s*.04,s*.3);if(pose==='arab'){ctx.save();ctx.translate(s*.02,-s*.34);ctx.rotate(-1.3);ctx.fillRect(0,0,s*.04,s*.3);ctx.restore()}else ctx.fillRect(s*.015,-s*.36,s*.04,s*.3);
+  ctx.fillStyle=dress;ctx.beginPath();ctx.moveTo(-s*.07,-s*.62);ctx.lineTo(s*.07,-s*.62);ctx.lineTo(s*.06,-s*.45);ctx.quadraticCurveTo(s*.17,-s*.38,s*.15,-s*.33);ctx.lineTo(-s*.15,-s*.33);ctx.quadraticCurveTo(-s*.17,-s*.38,-s*.06,-s*.45);ctx.closePath();ctx.fill();
+  ctx.fillStyle=dress2;for(let k=0;k<5;k++){ctx.beginPath();ctx.arc(-s*.12+k*s*.06,-s*.33,s*.03,0,Math.PI);ctx.fill()}
+  ctx.strokeStyle=skin;ctx.lineWidth=s*.035;ctx.lineCap='round';ctx.beginPath();const up=pose==='up';ctx.moveTo(-s*.06,-s*.6);ctx.lineTo(-s*(up?.1:.2),-s*(up?.85:.52));ctx.moveTo(s*.06,-s*.6);ctx.lineTo(s*(up?.1:.2),-s*(up?.85:.52));ctx.stroke();
+  ctx.fillStyle=skin;ctx.beginPath();ctx.arc(0,-s*.71,s*.075,0,7);ctx.fill();ctx.fillStyle='#4a2f22';ctx.beginPath();ctx.arc(0,-s*.73,s*.077,Math.PI*.95,Math.PI*2.05);ctx.fill();ctx.beginPath();ctx.arc(-s*.02,-s*.81,s*.04,0,7);ctx.fill();
+  ctx.fillStyle='#ffd60a';ctx.beginPath();ctx.arc(s*.02,-s*.8,s*.015,0,7);ctx.fill();ctx.restore()}
+function draw(){const w=W(),h=H(),dk=isDark();ctx.clearRect(0,0,w,h);
+  const bg=ctx.createLinearGradient(0,0,0,h*.55);bg.addColorStop(0,dk?'#0e1430':'#2b3a7a');bg.addColorStop(1,dk?'#1d2a52':'#4d63b0');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h*.55);
+  for(let i=0;i<120;i++){const x=(i*53)%w,y=h*.18+((i*37)%(h*.3|1));ctx.fillStyle=['#ff9fc4','#ffd60a','#8ad3ff','#fff'][i%4];ctx.globalAlpha=.35+(clap>0?.4*Math.abs(Math.sin(t*20+i)):0);ctx.fillRect(x,y+(clap>0?Math.sin(t*25+i)*2:0),2.5,2.5)}ctx.globalAlpha=1;
+  ctx.fillStyle=dk?'#20324f':'#ffffff';ctx.fillRect(0,h*.5,w,h*.06);ctx.fillStyle='#ff6fa3';ctx.fillRect(0,h*.5,w,3);
+  const ice=ctx.createLinearGradient(0,h*.56,0,h);ice.addColorStop(0,dk?'#9db6d6':'#e8f4ff');ice.addColorStop(1,dk?'#5f7ea6':'#c9e2f7');ctx.fillStyle=ice;ctx.fillRect(0,h*.56,w,h);
+  ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=1;for(let i=0;i<6;i++){ctx.beginPath();ctx.ellipse(w/2+Math.sin(i)*60,h*.8+i*6,90+i*20,14,0,0,7);ctx.stroke()}
+  if(!el)return;const s=Math.min(h*.42,w*.6),gx=w/2,gy=h*.84;
+  /* 演技者 */let y=gy,spinA=0,lean=0,pose='';const e=el;
+  if(e.k==='jump'&&e.pow!==null&&ph!=='intro'){const k=Math.min(1,e.air/e.airT);y=gy-Math.sin(Math.PI*k)*s*(.25+e.rot*.06);spinA=k*e.rot*Math.PI*2;pose='up';if(fx.find(f=>f.k==='fall')){lean=1.2;y=gy-s*.05}}
+  else if(e.k==='spin'&&ph==='go'){spinA=t*(4+e.v*26);pose=e.v>.5?'up':'';lean=0}
+  else if(e.k==='step'&&ph==='go'){lean=Math.sin(t*4)*.15;pose='arab'}
+  else if(ph==='done'&&fx.find(f=>f.k==='fall')){lean=1.3}
+  ctx.fillStyle='rgba(40,60,100,.18)';ctx.beginPath();ctx.ellipse(gx,gy+2,s*.14,s*.025,0,0,7);ctx.fill();
+  skater(gx,y,s,spinA,lean,pose);
+  for(const f of fx)if(f.k==='ice'){ctx.fillStyle='rgba(255,255,255,'+f.l+')';for(let k=0;k<10;k++){ctx.beginPath();ctx.arc(gx+Math.cos(k)*s*.3*(1-f.l),gy-Math.abs(Math.sin(k*1.7))*s*.1*(1-f.l),2,0,7);ctx.fill()}}
+  /* UI */ctx.fillStyle='#fff';ctx.font=FONT(700,13);ctx.textAlign='left';ctx.fillText('要素 '+Math.min(PROG.length,ei+1)+' / '+PROG.length,12,20);
+  const name=e.k==='jump'?(JN[e.n]+'ジャンプ'):e.k==='spin'?'スピン':'ステップ';
+  if(ph==='intro'){ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(0,h*.2,w,56);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font=FONT(800,24);ctx.fillText(name,w/2,h*.2+30);ctx.font=FONT(600,12);ctx.fillText(e.k==='jump'?'緑のところでタップして跳び、輪が重なったらタップで着氷':e.k==='spin'?'タップを続けて、回転を緑の速さに保つ':'矢印が線に来たら、その向きになぞる',w/2,h*.2+48)}
+  if(ph==='go'&&e.k==='jump'){const bw=w*.62,bx=(w-bw)/2,by=h*.1;ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(bx,by,bw,14);ctx.fillStyle='#34c759';ctx.fillRect(bx+bw*e.z0,by,bw*(e.z1-e.z0),14);
+    const m=e.pow===null?e.m:e.pow;ctx.fillStyle='#fff';ctx.fillRect(bx+bw*m-2,by-4,4,22);ctx.font=FONT(600,11);ctx.textAlign='center';ctx.fillText(e.pow===null?'ふみきりの強さ':'',w/2,by+30);
+    if(e.pow!==null){const k=e.air/e.airT;const R=s*.32*Math.max(.15,1.6-k*1.45);ctx.strokeStyle=e.land!==null?'rgba(255,255,255,.4)':'#ffd60a';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(gx,gy,R,R*.25,0,0,7);ctx.stroke();ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(gx,gy,s*.15,s*.04,0,0,7);ctx.stroke()}}
+  if(ph==='go'&&e.k==='spin'){const bh=h*.36,bx=w-26,by=h*.12;ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(bx,by,12,bh);ctx.fillStyle='rgba(52,199,89,.8)';ctx.fillRect(bx,by+bh*(1-.95/1.2),12,bh*(.45/1.2));ctx.fillStyle='#fff';ctx.fillRect(bx-4,by+bh*(1-e.v/1.2)-2,20,4);
+    ctx.textAlign='center';ctx.font=FONT(700,13);ctx.fillText('のこり '+Math.ceil(e.dur-e.el)+' 秒',w/2,h*.12)}
+  if(ph==='go'&&e.k==='step'){const ly=h*.25,lx=w*.24,sp=w*.55;ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(lx,ly,20,0,7);ctx.stroke();
+    for(const a of e.arr){const x=lx+(a.at-e.el)*sp;if(x<-30||x>w+30)continue;arrow(x,ly,15,a.d,a.r===null?'#fff':a.r===2?'#ffd60a':a.r===1?'#34c759':'rgba(255,255,255,.25)')}}
+  if(msg){ctx.globalAlpha=Math.min(1,msg.l*2);ctx.fillStyle='#ffd60a';ctx.font=FONT(800,21);ctx.textAlign='center';ctx.fillText(msg.t,w/2,h*.44);ctx.globalAlpha=1}}
+function hud(){setT('sScore',score);setT('sEl',Math.min(PROG.length,ei+(state==='play'?1:0))+' / '+PROG.length);setT('sBest',Kit.best(ID));$('chipL').style.display='none';$('chipR').style.display=window.Net&&Net.on?'':'none';$('hint').style.opacity=0;if(NET()&&state==='play')Net.score(score)}
+function frame(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play')update(dt);draw();requestAnimationFrame(frame)}
+function menu(){Kit.sheet({title:'Skate',text:'ジャンプ・スピン・ステップの 7 つの要素で、フリー演技をすべります。',body:Kit.list([['ジャンプ','強さが緑のところでタップ。輪が足もとに重なったらもう一度タップで着氷'],['スピン','タップを続けて、回転を緑の速さに保つ'],['ステップ','矢印が丸に来たら、その向きになぞる'],['点','回転数・着氷・正確さ'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'演技をはじめる',on:start}})}
+function pause(){if(state!=='play')return;state='paused';Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.soundRow(),primary:{label:'再開',on:()=>{state='play';last=performance.now()}},secondary:{label:'最初から',on:start}})}
+$('pause').addEventListener('click',pause);Kit.onHide(pause);
+if(window.Net)Net.init({game:ID,title:'Skate',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+last=performance.now();requestAnimationFrame(frame);hud();menu();
+let sc=0;window.__skate={start,end(){if(state==='play')over()},auto(){if(state!=='play'||ph!=='go')return;const e=el;
+  if(e.k==='jump'){if(e.pow===null){if(e.m>e.z0+.03&&e.m<e.z1-.03)act()}else if(e.land===null&&Math.abs(e.air-e.airT)<.02)act()}
+  if(e.k==='spin'){if(e.v<.7)act()}
+  if(e.k==='step'){const a=e.arr.find(a=>a.r===null&&Math.abs(a.at-e.el)<.04);if(a)act(a.d)}},get s(){return{state,score,ei,falls}}};
+
+}
+</script>
+</body>
+</html>
