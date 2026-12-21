@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Lap</title>
+<meta name="description" content="上から見たカーレース。指をずらした向きへハンドルを切り、ブーストで抜き去る。2〜4 人で別々の端末から同時に競走でき、ひとりならコンピューターと。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board{background:#3d8b3d}
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.ctl.big{height:72px;font-size:18px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">バトルレース</div><h1>Lap</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Lap の盤面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+/* 上から見たレース。コースは中心線の点の列。順位は（周回, 中心線の何番目まで来たか）で決める */
+const AH=1.32,TW=.15,CR=.022,NP=360;
+const CL=[];for(let k=0;k<NP;k++){const t=k/NP*Math.PI*2;
+  const x=.5+.34*Math.cos(t)+.07*Math.cos(3*t+.6),y=AH/2+.5*Math.sin(t)+.06*Math.sin(2*t);CL.push([x,y])}
+const near=(x,y,hint)=>{let best=-1,bd=9;const rng=hint==null?NP:40;for(let k=-rng;k<=rng;k++){const i=(((hint==null?0:hint)+k)%NP+NP)%NP;const d=(CL[i][0]-x)**2+(CL[i][1]-y)**2;if(d<bd){bd=d;best=i}}return[best,Math.sqrt(bd)]};
+const dirAt=i=>{const a=CL[(i+1)%NP],b=CL[(i+NP-1)%NP];return Math.atan2(a[1]-b[1],a[0]-b[0])};
+function prog(p){return p.lap*NP+p.idx}
+Versus.run({id:'lap',title:'Lap',min:2,max:4,aw:1,ah:AH,cpuDef:3,cpuFill:true,ui:{stick:true,action:'ブースト'},
+  lead:'上から見たカーレース。指をずらした向きへハンドルを切って走る。コースを外れると遅くなる。',
+  help:[['走る','盤を押したまま指をずらすと、その向きへ曲がりながら加速'],['ブースト','メーターがたまったらボタンで一気に加速'],['コース外','芝生の上は遅い。ぶつかって押し出すこともできる'],['勝ち','決められた周回を先に回った人の勝ち']],
+  netOptions:[{k:'laps',label:'周回',ch:[['3','3 周'],['5','5 周'],['8','8 周']],d:'5'}],
+  init(n,o){const S={p:[],laps:+o.laps||5,tt:0,fin:[],done:0,msg:'',msgT:0,endT:0};
+    const a=dirAt(0);for(let i=0;i<n;i++){const back=4+Math.floor(i/2)*9,side=(i%2?1:-1)*.035;const c=CL[(NP-back)%NP];
+      S.p.push({x:c[0]-Math.sin(a)*side,y:c[1]+Math.cos(a)*side,a,v:0,idx:(NP-back)%NP,lap:-1,bo:.5,bt:0,lc:0,done:0,half:0})}
+    S.p.forEach(p=>{p.lap=0;p.idx=p.idx-NP;});return S},
+  step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;if(S.done)return;S.tt+=dt;
+    S.p.forEach((p,i)=>{const v=ins[i]||{};
+      const m=Math.hypot(+v.x||0,+v.y||0);
+      const press=(v.c|0)!==p.lc;p.lc=v.c|0;
+      if(press&&p.bo>=1&&!p.done){p.bo=0;p.bt=1.2;fx('boost')}
+      p.bo=Math.min(1,p.bo+dt*.13);if(p.bt>0)p.bt-=dt;
+      if(m>.25&&!p.done){const want=Math.atan2(+v.y||0,+v.x||0);let d=want-p.a;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;const tr=3.4*dt;p.a+=Math.max(-tr,Math.min(tr,d))}
+      const [ix,dist]=near(p.x,p.y,((p.idx%NP)+NP)%NP);const off=dist>TW/2;
+      let vmax=off?.2:.5;if(p.bt>0)vmax=off?.3:.78;if(p.done)vmax=.12;
+      const thr=p.done?.3:Math.min(1,m*1.3);const tgt=vmax*thr;p.v+=(tgt-p.v)*Math.min(1,dt*(tgt>p.v?1.6:2.6));
+      p.x+=Math.cos(p.a)*p.v*dt;p.y+=Math.sin(p.a)*p.v*dt;p.x=Math.max(.02,Math.min(.98,p.x));p.y=Math.max(.02,Math.min(AH-.02,p.y));
+      /* 進み：中心線の番号が一周を越えたら周回を足す */
+      const cur=((p.idx%NP)+NP)%NP;let dI=ix-cur;if(dI>NP/2)dI-=NP;if(dI<-NP/2)dI+=NP;if(Math.abs(dI)<60)p.idx+=dI;
+      const lap=Math.floor(p.idx/NP);if(lap>p.lap){p.lap=lap;if(lap>=S.laps&&!p.done){p.done=1;p.ft=S.tt;S.fin.push(i);S.msg='{p} がゴール';S.msgP=i;S.msgT=1.6;fx('fin');if(S.fin.length===1)S.endT=S.tt+20}
+        else if(lap>0&&!p.done)fx('lap')}});
+    /* 車どうし */
+    const n=S.p.length;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const a=S.p[i],b=S.p[j];const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+      if(d>0&&d<CR*2){const o=(CR*2-d)/2;a.x-=dx/d*o;a.y-=dy/d*o;b.x+=dx/d*o;b.y+=dy/d*o;a.v*=.92;b.v*=.92;if(!S.bump||S.tt-S.bump>.25){S.bump=S.tt;fx('bump')}}}
+    if(S.fin.length>=n||(S.endT&&S.tt>S.endT)||S.tt>420)S.done=1},
+  cpu(S,i,lv,rnd){const p=S.p[i];const ahead=[9,12,15][lv];const cur=((p.idx%NP)+NP)%NP;const t=CL[(cur+ahead)%NP];
+    const wob=Math.sin(S.tt*.9+i*2)*[.04,.025,.012][lv];const a=dirAt((cur+ahead)%NP);
+    const tx=t[0]-Math.sin(a)*wob,ty=t[1]+Math.cos(a)*wob;const dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy)||1;
+    const sp=[.78,.9,1][lv];let c=p.lc;
+    if(p.bo>=1){let turn=Math.abs(dirAt((cur+30)%NP)-dirAt(cur));if(turn>Math.PI)turn=2*Math.PI-turn;if(turn<.35&&rnd()<.05)c=p.lc+1}
+    return{x:dx/d*sp,y:dy/d*sp,a:0,c,px:0,py:0,p:0}},
+  draw(ctx,S,me){ctx.fillStyle='#3d8b3d';ctx.fillRect(-1,-1,3,3);ctx.fillStyle='#4a9a47';ctx.fillRect(0,0,1,AH);
+    const path=()=>{ctx.beginPath();CL.forEach((c,k)=>k?ctx.lineTo(c[0],c[1]):ctx.moveTo(c[0],c[1]));ctx.closePath()};
+    ctx.lineJoin='round';path();ctx.strokeStyle='#e8e2d0';ctx.lineWidth=TW+.02;ctx.stroke();
+    path();ctx.strokeStyle='#4b4f58';ctx.lineWidth=TW;ctx.stroke();
+    path();ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=.003;ctx.setLineDash([.02,.02]);ctx.stroke();ctx.setLineDash([]);
+    /* スタートライン */const c0=CL[0],a0=dirAt(0);ctx.save();ctx.translate(c0[0],c0[1]);ctx.rotate(a0);for(let k=0;k<8;k++)for(let r=0;r<2;r++){ctx.fillStyle=(k+r)%2?'#fff':'#1c1c1e';ctx.fillRect(r*.01-.01,-TW/2+k*TW/8,.01,TW/8)}ctx.restore();
+    S.p.forEach((p,i)=>{ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.a);
+      if(p.bt>0){ctx.fillStyle='rgba(255,159,10,.7)';ctx.beginPath();ctx.moveTo(-CR*1.2,-.008);ctx.lineTo(-CR*2.6,0);ctx.lineTo(-CR*1.2,.008);ctx.fill()}
+      ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(-CR*1.15+.004,-CR*.7+.005,CR*2.3,CR*1.4);
+      ctx.fillStyle=Versus.COLORS[i];ctx.beginPath();ctx.roundRect(-CR*1.15,-CR*.7,CR*2.3,CR*1.4,CR*.4);ctx.fill();
+      ctx.fillStyle='rgba(20,20,30,.75)';ctx.fillRect(CR*.05,-CR*.45,CR*.5,CR*.9);
+      if(i===me){ctx.strokeStyle='#fff';ctx.lineWidth=.004;ctx.beginPath();ctx.roundRect(-CR*1.15,-CR*.7,CR*2.3,CR*1.4,CR*.4);ctx.stroke()}
+      ctx.restore()})},
+  overlay(ctx,S,me,w,h){const p=S.p[me];if(!p)return;const pos=1+S.p.filter((q,j)=>j!==me&&(q.done&&p.done?q.ft<p.ft:q.done&&!p.done||(!q.done&&!p.done&&prog(q)>prog(p)))).length;
+    ctx.textAlign='left';ctx.font='800 22px -apple-system,system-ui';ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.4)';ctx.lineWidth=4;
+    const t=pos+' 位　'+Math.min(S.laps,Math.max(1,p.lap+1))+' / '+S.laps+' 周';ctx.strokeText(t,12,28);ctx.fillText(t,12,28);
+    ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(12,38,90,8);ctx.fillStyle=p.bo>=1?'#ff9f0a':'rgba(255,255,255,.7)';ctx.fillRect(12,38,90*p.bo,8)},
+  score(S,i){const p=S.p[i];if(p.done)return (S.fin.indexOf(i)+1)+' 着';return Math.min(S.laps,Math.max(1,p.lap+1))+'/'+S.laps+' 周'},
+  result(S){if(!S.done)return null;const rest=S.p.map((_,i)=>i).filter(i=>!S.p[i].done).sort((a,b)=>prog(S.p[b])-prog(S.p[a]));
+    const r=S.fin.concat(rest);const w=S.p[r[0]];return{rank:r,text:w.done?'トップのタイム '+w.ft.toFixed(1)+' 秒':''}},
+  sfx:{boost:()=>Kit.tone(180,.25,'sawtooth',.05),bump:()=>Kit.tone(140,.05,'square',.05),lap:()=>Kit.tone(880,.06,'triangle',.05),fin:()=>Kit.chord([659,880],.1,'triangle',.06),go:()=>Kit.tone(880,.08)}
+});
+
+}
+</script>
+</body>
+</html>

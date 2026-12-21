@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Bow</title>
+<meta name="description" content="横から見た弓の撃ち合い。指を引いて離すと矢が飛び、風と重力を読んで相手に当てる。2〜4 人で別々の端末からリアルタイムに対戦でき、ひとりならコンピューターと。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board{background:#7cc4f5}
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.ctl.big{height:72px;font-size:18px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">弓の撃ち合い</div><h1>Bow</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Bow の盤面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+/* 弓の撃ち合い（横から見る）。押したまま後ろへ引いて離すと矢が飛ぶ。風と重力を読んで当てる */
+const AW=1.2,GR=.95,BOD=.045,HP=3,K=1.35;
+function ground(S,x){let y=.82;for(const h of S.hills)y-=h[0]*Math.exp(-(((x-h[1])/h[2])**2));return y}
+function seatX(i,n){return n===2?[.12,1.08][i]:n===3?[.1,.6,1.1][i]:[.08,.43,.77,1.12][i]}
+function fire(S,i,ax,ay,pw,fx){const p=S.p[i];const sp=.45+pw*1.2;S.ar.push({x:p.x,y:p.y-.05*K,vx:ax*sp,vy:ay*sp,o:i,t:0,st:0});p.cd=.9;fx('shoot')}
+Versus.run({id:'bow',title:'Bow',min:2,max:4,aw:AW,ah:1,cpuDef:1,cpuFill:true,ui:{point:true},
+  lead:'弓の撃ち合い。自分の弓から指を引いて離すと、反対の向きへ矢が飛ぶ。風を読んで、相手に 3 本当てたら勝ち。',
+  help:[['ねらう','盤のどこかを押して、指を引いた向きの反対へ飛ぶ。長く引くほど強い'],['うつ','指を離すと発射。うってから 1 秒たつと次が引ける'],['風','上の矢印。強いほど矢が流される'],['勝ち','体力は 3。最後まで残った人の勝ち']],
+  init(n,o,rnd){const S={p:[],ar:[],hills:[],wind:0,wt:0,tt:0,done:0,order:[],msg:'',msgT:0};
+    for(let k=0;k<5;k++)S.hills.push([.04+rnd()*.14,.15+k*.22+(rnd()-.5)*.08,.06+rnd()*.07]);
+    for(let i=0;i<n;i++){const x=seatX(i,n);S.p.push({x,y:0,hp:HP,out:0,cd:.6,aim:null,pp:0,ax:0,ay:-1,pw:0,hit:0})}
+    S.p.forEach(p=>{p.y=ground(S,p.x)});S.wind=(rnd()-.5)*.5;return S},
+  step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;if(S.done)return;S.tt+=dt;S.wt-=dt;
+    if(S.wt<=0){S.wt=7;S.wind=Math.max(-.35,Math.min(.35,S.wind+(Math.random()-.5)*.3))}
+    S.p.forEach((p,i)=>{if(p.hit>0)p.hit-=dt;if(p.cd>0)p.cd-=dt;if(p.out){p.aim=null;return}const v=ins[i]||{};
+      if(v.p){let dx=p.x-(+v.px||0),dy=(p.y-.05*K)-(+v.py||0);const d=Math.hypot(dx,dy);
+        if(d>.02){p.ax=dx/d;p.ay=dy/d;p.pw=Math.min(1,d/.32)}p.aim=1}
+      else if(p.aim){p.aim=null;if(p.cd<=0&&p.pw>.12)fire(S,i,p.ax,p.ay,p.pw,fx);p.pw=0}});
+    for(const a of S.ar){if(a.st){a.t+=dt;continue}const h=dt/2;for(let k=0;k<2&&!a.st;k++){a.vy+=GR*h;a.vx+=S.wind*h;a.x+=a.vx*h;a.y+=a.vy*h;a.t+=h;
+      if(a.y>=ground(S,a.x)||a.x<-.1||a.x>AW+.1||a.y>1.1){a.st=1;a.t=0;fx('thud');break}
+      for(let j=0;j<S.p.length;j++){const p=S.p[j];if(p.out||(j===a.o&&a.t<.25))continue;
+        if(Math.abs(a.x-p.x)<BOD*.8&&a.y>p.y-BOD*2.6&&a.y<p.y+.005){p.hp--;p.hit=.4;a.st=2;a.t=0;fx('hit');S.msgP=j;S.msgT=1;
+          if(p.hp<=0){p.out=1;S.order.push(j);S.msg='{p} がたおれた';fx('ko')}else S.msg='{p} に命中';break}}}}
+    S.ar=S.ar.filter(a=>!a.st||a.t<(a.st===2?.4:2.5));
+    const al=S.p.filter(p=>!p.out).length;if(al<=1||S.tt>150)S.done=1},
+  cpu(S,i,lv,rnd){const p=S.p[i];if(p.out)return{p:0};
+    if(!p.plan||p.plan.until<S.tt){/* ねらう相手と、当たる強さ・角度を試し撃ちで探す */
+      const foes=S.p.map((q,j)=>j).filter(j=>j!==i&&!S.p[j].out);if(!foes.length)return{p:0};const tg=S.p[foes[Math.floor(rnd()*foes.length)]];
+      let best=null,bd=9;for(let t=0;t<60;t++){const ang=-Math.PI/2+(tg.x>p.x?1:-1)*(.15+rnd()*1.25);const pw=.35+rnd()*.65;
+        let x=p.x,y=p.y-.05*K,vx=Math.cos(ang)*(.45+pw*1.2),vy=Math.sin(ang)*(.45+pw*1.2);for(let k=0;k<400;k++){vy+=GR/60;vx+=S.wind/60;x+=vx/60;y+=vy/60;if(y>=ground(S,x)||x<-.1||x>AW+.1)break;
+          const d=Math.hypot(x-tg.x,y-(tg.y-.04));if(d<bd){bd=d;best={ang,pw}}}}
+      const e=[.42,.24,.11][lv];p.plan={ang:best.ang+(rnd()-.5)*e,pw:Math.max(.15,Math.min(1,best.pw+(rnd()-.5)*e)),at:S.tt+[2.3,1.7,1.1][lv]+rnd()*.9,until:S.tt+4}}
+    const pl=p.plan;if(S.tt<pl.at-.5||p.cd>0)return{p:0};
+    const dx=-Math.cos(pl.ang)*pl.pw*.32,dy=-Math.sin(pl.ang)*pl.pw*.32;
+    if(S.tt>=pl.at){p.plan=null;return{p:0}}
+    return{p:1,px:p.x+dx,py:p.y-.05*K+dy}},
+  draw(ctx,S,me){const g=ctx.createLinearGradient(0,0,0,1);g.addColorStop(0,'#7cc4f5');g.addColorStop(1,'#d8efff');ctx.fillStyle=g;ctx.fillRect(-1,-1,AW+2,3);
+    ctx.fillStyle='#5a9a48';ctx.beginPath();ctx.moveTo(-1,1.5);for(let x=-.2;x<=AW+.2;x+=.01)ctx.lineTo(x,ground(S,x));ctx.lineTo(AW+1,1.5);ctx.fill();
+    ctx.fillStyle='#4a8a3a';ctx.beginPath();ctx.moveTo(-1,1.5);for(let x=-.2;x<=AW+.2;x+=.01)ctx.lineTo(x,ground(S,x)+.03);ctx.lineTo(AW+1,1.5);ctx.fill();
+    for(const a of S.ar){const ang=a.st?(a.ang||0):Math.atan2(a.vy,a.vx);if(!a.st)a.ang=ang;ctx.save();ctx.translate(a.x,a.y);ctx.rotate(ang);ctx.globalAlpha=a.st===1?Math.min(1,2.5-a.t):1;
+      ctx.strokeStyle='#5b3a1e';ctx.lineWidth=.005;ctx.beginPath();ctx.moveTo(-.05,0);ctx.lineTo(0,0);ctx.stroke();ctx.fillStyle='#8e8e93';ctx.beginPath();ctx.moveTo(.012,0);ctx.lineTo(-.003,-.006);ctx.lineTo(-.003,.006);ctx.fill();
+      ctx.fillStyle=Versus.COLORS[a.o%4];ctx.fillRect(-.052,-.005,.012,.01);ctx.restore();ctx.globalAlpha=1}
+    S.p.forEach((p,i)=>{if(p.out){ctx.fillStyle='rgba(60,60,67,.6)';ctx.fillRect(p.x-.03,p.y-.012,.06,.012);return}
+      const col=Versus.COLORS[i],x=p.x,y=p.y;ctx.save();ctx.translate(x,y);ctx.scale(K,K);ctx.translate(-x,-y);ctx.strokeStyle=p.hit>0?'#fff':col;ctx.lineWidth=.009;ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(x,y-.05);ctx.lineTo(x,y-.022);ctx.moveTo(x,y-.022);ctx.lineTo(x-.012,y);ctx.moveTo(x,y-.022);ctx.lineTo(x+.012,y);ctx.stroke();
+      ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y-.064,.013,0,7);ctx.fill();
+      const ax=p.aim?p.ax:(S.p.length&&x<AW/2?.7:-.7),ay=p.aim?p.ay:-.7,l=Math.hypot(ax,ay)||1;const ux=ax/l,uy=ay/l;const bx=x+ux*.02,by=y-.045+uy*.02;
+      ctx.strokeStyle='#7a4a22';ctx.lineWidth=.005;ctx.beginPath();ctx.arc(bx,by,.03,Math.atan2(uy,ux)-1.2,Math.atan2(uy,ux)+1.2);ctx.stroke();
+      if(p.aim){const pull=.008+p.pw*.03;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=.002;ctx.beginPath();const a1=Math.atan2(uy,ux);
+        ctx.moveTo(bx+Math.cos(a1-1.2)*.03,by+Math.sin(a1-1.2)*.03);ctx.lineTo(bx-ux*pull,by-uy*pull);ctx.lineTo(bx+Math.cos(a1+1.2)*.03,by+Math.sin(a1+1.2)*.03);ctx.stroke()}
+      ctx.restore();for(let k=0;k<HP;k++){ctx.fillStyle=k<p.hp?'#ff375f':'rgba(0,0,0,.2)';ctx.beginPath();ctx.arc(x-.03+k*.03,y-.13,.011,0,7);ctx.fill()}
+      if(i===me&&p.aim&&p.cd<=0){let px=x,py=y-.05*K,vx=p.ax*(.45+p.pw*1.2),vy=p.ay*(.45+p.pw*1.2);ctx.fillStyle='rgba(255,255,255,.85)';
+        for(let k=0;k<26;k++){for(let s=0;s<2;s++){vy+=GR/60;vx+=S.wind/60;px+=vx/60;py+=vy/60}if(k>2&&k%2===0){ctx.beginPath();ctx.arc(px,py,.004,0,7);ctx.fill()}}}
+      if(i===me){ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x,y-.152);ctx.lineTo(x-.012,y-.17);ctx.lineTo(x+.012,y-.17);ctx.fill()}})},
+  overlay(ctx,S,me,w,h){const p=S.p[me];ctx.textAlign='center';ctx.font='700 13px -apple-system,system-ui';ctx.fillStyle='#1c1c1e';
+    const wd=S.wind;ctx.fillText('風 '+(Math.abs(wd)<.03?'なし':(wd>0?'→ ':'← ')+Math.round(Math.abs(wd)*10)),w/2,22);
+    if(p&&!p.out&&p.cd>0){ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(w/2-30,30,60,5);ctx.fillStyle='#0a84ff';ctx.fillRect(w/2-30,30,60*(1-p.cd/.9),5)}},
+  score(S,i){const p=S.p[i];return p.out?'たおれた':'♥ '+p.hp},
+  result(S){if(!S.done)return null;const al=S.p.map((_,i)=>i).filter(i=>!S.p[i].out).sort((a,b)=>S.p[b].hp-S.p[a].hp);return{rank:al.concat(S.order.slice().reverse()),text:''}},
+  sfx:{shoot:()=>Kit.tone(330,.08,'triangle',.05),thud:()=>Kit.tone(120,.04,'square',.03),hit:()=>{Kit.tone(200,.15,'sawtooth',.06);Kit.buzz(20)},ko:()=>Kit.chord([392,262],.15,'sine',.06),go:()=>Kit.tone(880,.08)}
+});
+
+}
+</script>
+</body>
+</html>

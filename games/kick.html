@@ -37,6 +37,8 @@ LAYOUT: 戻る → 大見出し → 成績行（あなた/CPU/連勝）→ 盤�
   </div>
 </div>
 <script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/link.js"></script>
 <script>
 {
 const ID='kick';
@@ -45,11 +47,30 @@ let C=Kit.colors();Kit.onTheme(c=>{C=c});
 const view=Kit.canvas($('cv'));const ctx=view.ctx;
 let state='menu',phase,shots,me,cpu,round,ball=null,keeper,kicker,tPhase,swipe=null,result='',resT=0,dive=null,cpuAim=null,streak=0,sudden=false;
 const KS='arcade-kick-streak';
+/* ---------- みんなで：2 人で交互に蹴り合う PK 戦。ホストが先に蹴る。
+   キッカーの端末がコースを送り、キーパーの端末で助走→シュートを再生して、跳んだ位置で判定し結果を送る ---------- */
+let NW=false,nPend={},nKick=null,nCur=-1;
+const nK=()=>shots.me.length+shots.cpu.length;
+const oppName=()=>String(Link.names[1-Link.me]||'相手');
+function nStart(i){Kit.hideSheet();NW=true;shots={me:[],cpu:[]};me=0;cpu=0;round=1;sudden=false;nPend={};nKick=null;nCur=-1;state='play';
+  setPhase(Link.me===0?'shoot':'keep');hud()}
+function nMsg(m){if(!NW||!m)return;
+  if(m.k==='kk'){nPend[+m.n]=[Math.max(-1.3,Math.min(1.3,+m.tx||0)),Math.max(0,Math.min(1.5,+m.ty||0))];return}
+  if(m.k==='kr'&&phase==='shoot'&&+m.n===nK()&&!result){const goal=!!m.goal;
+    if(Array.isArray(m.dive)){keeper.tx=+m.dive[0]||0;keeper.ty=+m.dive[1]||0;keeper.t=0}
+    if(ball){ball.t=Math.max(ball.t,ball.T)}
+    shots.me.push(goal);if(goal)me++;const t=String(m.t||'');result=t==='セーブ！'?'止められた':t;resT=1.4;
+    if(goal)Kit.chord([523,659,784],.14,'sine',.07);else Kit.tone(196,.25,'sine',.06);hud()}}
+function nOver(){state='over';const win=me>cpu;hud();Kit.chord(win?[523,659,784,1046]:[330,262],.16,'sine',.07);
+  Kit.sheet({title:win?'勝ち':'負け',text:'あなた '+me+' − '+cpu+' '+oppName()+(sudden?'（サドンデス）':''),
+    body:Kit.list([['決めた本数',shots.me.filter(Boolean).length+' / '+shots.me.length,win],['止めた本数',shots.cpu.filter(v=>!v).length+' / '+shots.cpu.length]]),
+    primary:Link.host?{label:'もう一度',on:()=>Link.rematch()}:{label:'閉じる',on:()=>{}},secondary:{label:'部屋',on:()=>Link.open()}})}
 function geo(){const w=view.w,h=view.h;const gw=w*.8,gh=gw/3;return{w,h,gx:(w-gw)/2,gy:58,gw,gh,bx:w/2,by:h-70}}
 function G2S(x,y){const g=geo();return[g.gx+(x+1)/2*g.gw,g.gy+g.gh-y*g.gh]}
 function start(){Kit.hideSheet();streak=+Kit.store.get(KS,0)||0;shots={me:[],cpu:[]};me=0;cpu=0;round=1;sudden=false;state='play';setPhase('shoot');hud()}
 function setPhase(p){phase=p;tPhase=0;ball=null;dive=null;swipe=null;result='';keeper={x:0,y:0,tx:0,ty:0,t:0};kicker={lean:0,run:0};
-  if(p==='keep'){cpuAim=[(Math.random()*2-1)*.95,Math.random()<.35?.15+Math.random()*.2:Math.random()*.85];if(Math.random()<.3)cpuAim[0]=(Math.random()<.5?-1:1)*(.7+Math.random()*.25);
+  if(p==='keep'&&NW){cpuAim=null;kicker.lean=0;nCur=-1}
+  else if(p==='keep'){cpuAim=[(Math.random()*2-1)*.95,Math.random()<.35?.15+Math.random()*.2:Math.random()*.85];if(Math.random()<.3)cpuAim[0]=(Math.random()<.5?-1:1)*(.7+Math.random()*.25);
     kicker.lean=(Math.random()<.68?Math.sign(cpuAim[0]):-Math.sign(cpuAim[0]))*(Math.abs(cpuAim[0])>.25?1:0)}}
 function decided(){const rm=sudden?0:5-shots.me.length,rc=sudden?0:5-shots.cpu.length;
   if(!sudden){if(me>cpu+rc||cpu>me+rm)return true;if(rm===0&&rc===0){if(me!==cpu)return true;sudden=true}return false}
@@ -57,7 +78,8 @@ function decided(){const rm=sudden?0:5-shots.me.length,rc=sudden?0:5-shots.cpu.l
 function next(){if(decided()){over();return}
   if(phase==='shoot')setPhase('keep');else{round++;setPhase('shoot')}hud()}
 function kick(tx,ty,who){const g=geo();const [sx,sy]=[g.bx,g.by];ball={sx,sy,tx,ty,t:0,T:who==='me'?.5:.55,who};
-  if(who==='me'){const lvl=Math.min(5,1+Math.floor(streak/2));const read=Math.random()<.22+lvl*.06;let side=read?Math.sign(Math.round(tx*1.6)):[-1,0,1][Math.floor(Math.random()*3)];
+  if(NW&&who==='me'){Link.send({k:'kk',tx:Math.round(tx*1e3)/1e3,ty:Math.round(ty*1e3)/1e3,n:nK()});ball=null;nKick={tx,ty,t:0}}
+  else if(who==='me'){const lvl=Math.min(5,1+Math.floor(streak/2));const read=Math.random()<.22+lvl*.06;let side=read?Math.sign(Math.round(tx*1.6)):[-1,0,1][Math.floor(Math.random()*3)];
     keeper.tx=side*.62;keeper.ty=side?.25+Math.random()*.25:.15;keeper.t=.12}
   Kit.tone(160,.08,'square',.07);Kit.buzz(14)}
 function judge(){const [x,y]=[ball.tx,ball.ty];const who=ball.who;let goal=false,txt='';
@@ -65,15 +87,18 @@ function judge(){const [x,y]=[ball.tx,ball.ty];const who=ball.who;let goal=false
   if(post){txt='ポスト！'}else if(Math.abs(x)>1||y>1){txt=y>1?'バーの上':'枠の外'}
   else{const k=who==='me'?keeper:{x:dive?dive[0]:0,y:dive?dive[1]:0};const reach=(who==='me'?.42:.46)-(y>.72?.12:0);const dx=x-k.x,dy=(y-k.y)*1.3;
     if(Math.hypot(dx,dy)<reach)txt=who==='me'?'止められた':'セーブ！';else{goal=true;txt='ゴール！'}}
+  if(NW&&who!=='me')Link.send({k:'kr',goal:goal?1:0,dive:dive?[Math.round(dive[0]*100)/100,Math.round(dive[1]*100)/100]:[0,0],t:txt,n:nK()});
   if(who==='me'){shots.me.push(goal);if(goal)me++}else{shots.cpu.push(goal);if(goal)cpu++}
   result=txt;resT=1.25;const good=(who==='me')===goal;
   if(good){Kit.chord(who==='me'?[523,659,784]:[587,740,880],.14,'sine',.07);Kit.buzz([10,40,10])}else Kit.tone(196,.25,'sine',.06);hud()}
 function step(dt){tPhase+=dt;
-  if(phase==='keep'&&!ball){kicker.run=Math.min(1,tPhase/1.1);if(tPhase>=1.1)kick(cpuAim[0],cpuAim[1],'cpu')}
+  if(NW&&phase==='shoot'&&nKick&&!ball){nKick.t+=dt;if(nKick.t>=1.1){const g=geo();ball={sx:g.bx,sy:g.by,tx:nKick.tx,ty:nKick.ty,t:0,T:.55,who:'me'};nKick=null}}
+  if(NW&&phase==='keep'&&!ball&&!result&&cpuAim===null){kicker.run=0;tPhase=0;const a=nPend[nK()];if(a){cpuAim=a;delete nPend[nK()]}}
+  else if(phase==='keep'&&!ball){kicker.run=Math.min(1,tPhase/1.1);if(tPhase>=1.1)kick(cpuAim[0],cpuAim[1],'cpu')}
   if(ball){ball.t+=dt;if(keeper.t>0){keeper.t-=dt}else{keeper.x+=(keeper.tx-keeper.x)*Math.min(1,dt*9);keeper.y+=(keeper.ty-keeper.y)*Math.min(1,dt*9)}
-    if(ball.t>=ball.T&&!result)judge();
+    if(ball.t>=ball.T&&!result&&!(NW&&ball.who==='me'))judge();
     if(result){resT-=dt;if(resT<=0)next()}}}
-function over(){state='over';const win=me>cpu;streak=win?streak+1:0;Kit.store.set(KS,streak);const isNew=win&&Kit.best(ID,streak);hud();
+function over(){if(NW)return nOver();state='over';const win=me>cpu;streak=win?streak+1:0;Kit.store.set(KS,streak);const isNew=win&&Kit.best(ID,streak);hud();
   Kit.chord(win?[523,659,784,1046]:[330,262],.16,'sine',.07);
   Kit.sheet({title:win?'勝ちました':'負けました',text:'あなた '+me+' − '+cpu+' CPU'+(sudden?'（サドンデス）':''),
     body:Kit.list([['連勝',streak+' 連勝',isNew],['いちばんの連勝',Kit.best(ID)+' 連勝'],['決めた本数',shots.me.filter(Boolean).length+' / '+shots.me.length],['止めた本数',shots.cpu.filter(v=>!v).length+' / '+shots.cpu.length]]),
@@ -110,20 +135,21 @@ function draw(){const g=geo(),w=g.w,h=g.h;if(!w||!h)return;ctx.clearRect(0,0,w,h
   if(result){ctx.fillStyle='rgba(0,0,0,.4)';ctx.beginPath();ctx.roundRect(w/2-80,h/2-24,160,48,14);ctx.fill();ctx.fillStyle='#fff';ctx.font='700 22px -apple-system,system-ui,sans-serif';ctx.textAlign='center';ctx.fillText(result,w/2,h/2)}}
 
 const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
-function hud(){setT('sMe',String(me||0));setT('sCpu',String(cpu||0));setT('sStreak',String(streak||0));setT('chipL',sudden?'サドンデス':(round||1)+' 本目');
-  setT('chipR',phase==='keep'?(ball?'':'蹴った瞬間にタップして跳ぶ'):'あなたが蹴る');$('hint').style.opacity=state==='play'&&phase==='shoot'&&round===1&&!ball?1:0}
+function hud(){setT('sMe',String(me||0));setT('sCpu',String(cpu||0));setT('sStreak',NW?'対戦':String(streak||0));setT('chipL',sudden?'サドンデス':(NW?Math.floor(nK()/2)+1:(round||1))+' 本目');
+  setT('chipR',phase==='keep'?(ball?'':NW&&cpuAim===null?oppName()+' が蹴ります':'蹴った瞬間にタップして跳ぶ'):NW&&(nKick||ball)&&!result?'キーパーの反応を待っています':'あなたが蹴る');$('hint').style.opacity=state==='play'&&phase==='shoot'&&round===1&&!ball?1:0}
 let prev='play';
-function menu(){if(state==='play'){prev=state;state='paused'}Kit.sheet({title:'Kick',text:'CPU と 5 本ずつ交互に蹴り合う PK 戦です。同点ならサドンデス。勝つほど相手のキーパーがよく読むようになります。',
-  body:Kit.list([['蹴る','ボールから上へはらう。向きでコース'],['高さ','はらう速さで決まる。速すぎるとバーの上'],['守る','相手が蹴った瞬間にゴールの中をタップ'],['ヒント','キッカーの体の傾き。ただし当てにしすぎない'],['いちばんの連勝',Kit.best(ID)+' 連勝']])+Kit.soundRow(),
+function menu(){if(NW){Link.open();return}if(state==='play'){prev=state;state='paused'}Kit.sheet({title:'Kick',text:'CPU と 5 本ずつ交互に蹴り合う PK 戦です。同点ならサドンデス。勝つほど相手のキーパーがよく読むようになります。',
+  body:Kit.list([['蹴る','ボールから上へはらう。向きでコース'],['高さ','はらう速さで決まる。速すぎるとバーの上'],['守る','相手が蹴った瞬間にゴールの中をタップ'],['ヒント','キッカーの体の傾き。ただし当てにしすぎない'],['みんなで','右上から 2 人で、キッカーとキーパーを交代しながら対戦'],['いちばんの連勝',Kit.best(ID)+' 連勝']])+Kit.soundRow(),
   primary:{label:'はじめる',on:start}})}
-function pause(){if(state!=='play')return;prev=state;state='paused';swipe=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['あなた',me+''],['CPU',cpu+'']])+Kit.soundRow(),
+function pause(){if(NW){Link.open();return}if(state!=='play')return;prev=state;state='paused';swipe=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['あなた',me+''],['CPU',cpu+'']])+Kit.soundRow(),
   primary:{label:'再開',on:()=>{state=prev}},secondary:{label:'最初から',on:start}})}
-$('pause').addEventListener('click',pause);Kit.onHide(pause);
+$('pause').addEventListener('click',pause);Kit.onHide(()=>{if(!NW)pause()});
 const board=$('board');const pos=e=>{const r=board.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
 function toGoal(x,y){const g=geo();return[(x-g.gx)/g.gw*2-1,(g.gy+g.gh-y)/g.gh]}
 board.addEventListener('pointerdown',e=>{e.preventDefault();if(state!=='play')return;const [x,y]=pos(e);
-  if(phase==='shoot'&&!ball){const g=geo();if(y>g.gy+g.gh+20){swipe={x,y,t:performance.now(),cur:null};board.setPointerCapture&&board.setPointerCapture(e.pointerId)}}
+  if(phase==='shoot'&&!ball&&!(NW&&(nKick||result))){const g=geo();if(y>g.gy+g.gh+20){swipe={x,y,t:performance.now(),cur:null};board.setPointerCapture&&board.setPointerCapture(e.pointerId)}}
   else if(phase==='keep'&&!dive&&!result){const [gx,gy]=toGoal(x,y);const ok=ball&&ball.t<ball.T*.85;dive=[Math.max(-1,Math.min(1,gx)),Math.max(0,Math.min(1,gy))];
+    if(!ball&&NW){dive=null;return}
     if(!ball){dive=[dive[0],dive[1]];keeper.tx=dive[0];keeper.ty=dive[1];keeper.t=0;/* 早すぎ：先に動くと読まれる */cpuAim=[-Math.sign(dive[0]||1)*(.55+Math.random()*.35),cpuAim[1]]}
     else if(ok){keeper.tx=dive[0];keeper.ty=dive[1];keeper.t=0}else{dive=null}Kit.tone(440,.04,'triangle',.04)}});
 board.addEventListener('pointermove',e=>{if(swipe)swipe.cur=pos(e)});
@@ -135,8 +161,9 @@ addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key==='p'||e.key==
 let last=performance.now();
 function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state==='play')step(dt);draw();hud();requestAnimationFrame(frame)}
 shots={me:[],cpu:[]};me=0;cpu=0;round=1;phase='shoot';keeper={x:0,y:0,tx:0,ty:0,t:0};kicker={lean:0,run:0};
+Link.init({game:ID,title:'Kick',onStart:nStart,onMsg:nMsg,onLobby(){if(NW&&state==='play')state='paused'},onLeave(){NW=false;state='menu';menu()}});
 requestAnimationFrame(frame);menu();
-window.__kick={start,end(){if(state!=='over'){me=cpu+1;over()}},
+window.__kick={start,get NW(){return NW},get phase(){return phase},get ball(){return ball},get result(){return result},get sc(){return [me,cpu,shots.me.length,shots.cpu.length]},kick(x,y){kick(x,y,'me')},dive(x,y){if(phase==='keep'&&ball&&!dive&&!result){dive=[x,y];keeper.tx=x;keeper.ty=y;keeper.t=0}},end(){if(state!=='over'){me=cpu+1;over()}},
   auto(i){if(state!=='play')return;if(phase==='shoot'&&!ball)kick((Math.random()*2-1)*.95,Math.random()*.9,'me');
     else if(phase==='keep'&&ball&&!dive&&ball.t>.1){const gx=(Math.random()*2-1),gy=Math.random();dive=[gx,gy];keeper.tx=gx;keeper.ty=gy;keeper.t=0}},
   get s(){return{state,phase,me,cpu,round,sudden,shots:shots.me.length+'/'+shots.cpu.length}}};

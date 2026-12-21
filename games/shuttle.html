@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Shuttle</title>
+<meta name="description" content="横から見たバドミントン。動いて羽根の下に入り、クリア・ドロップ・スマッシュを打ち分ける。2 人で別々の端末からリアルタイムに打ち合え、ひとりならコンピューターと。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board{background:#1f2a44}
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.ctl.big{height:72px;font-size:18px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">バドミントン</div><h1>Shuttle</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Shuttle の盤面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+/* バドミントン（横から見る）。席 0 が左、席 1 が右。操作の左右は「ネットへ向かうほうが +」で、席 1 の画面は左右を反転して描く */
+const AW=1.4,FL=.9,NX=.7,NT=FL-.3,PH=.2,REACH=.15,DRAG=2.2,G=1.25;
+const face=i=>i===0?1:-1;
+function stepSh(b,h){const sp=Math.hypot(b.vx,b.vy);b.vx-=DRAG*sp*b.vx*h*.5;b.vy-=DRAG*sp*b.vy*h*.5;b.vy+=G*h;b.x+=b.vx*h;b.y+=b.vy*h}
+/* 狙った地点に落ちる横の速さを二分法で探す */
+function solve(b,vy,tx){const land=vx=>{const t={x:b.x,y:b.y,vx,vy};for(let k=0;k<900;k++){stepSh(t,1/120);if(t.y>=FL)return t.x}return t.x};
+  const dir=tx>b.x?1:-1;let lo=0,hi=4;for(let k=0;k<22;k++){const m=(lo+hi)/2;if((land(dir*m)-tx)*dir<0)lo=m;else hi=m}return dir*(lo+hi)/2}
+/* ネットの上を越えるまで、少しずつ上向きにする */
+function clearNet(b,vy,tx){for(let k=0;k<14;k++){const vx=solve(b,vy,tx);const t={x:b.x,y:b.y,vx,vy};let ok=true;
+    for(let j=0;j<900;j++){const px=t.x;stepSh(t,1/120);if((px-NX)*(t.x-NX)<=0){ok=t.y<NT-.025;break}if(t.y>=FL)break}
+    if(ok)return[vx,vy];vy-=.12}return[solve(b,vy,tx),vy]}
+function serveAt(S,s){const p=S.p[s];S.b={x:p.x+face(s)*.05,y:FL-PH-.02,vx:0,vy:0};S.st='serve';S.srv=s;S.last=-1;S.wait=0}
+function hit(S,i,v,fx,rnd,serve){const p=S.p[i],b=S.b,f=face(i);const y=+v.y||0,xx=+v.x||0;let kind,vy,tx;
+  const opp=k=>NX+f*k;/* 相手コートの奥までの距離 k */
+  if(serve){kind='サーブ';vy=-1.35;tx=opp(.5+xx*.08)}
+  else if(y>.4&&b.y<FL-.33){kind='スマッシュ';vy=.35;tx=opp(.38+xx*.12)}
+  else if(y>.4){kind='ドロップ';vy=-.55;tx=opp(.16+Math.max(0,xx)*.06)}
+  else if(y<-.4){kind='クリア';vy=-1.55;tx=opp(.58+xx*.06)}
+  else{kind='ドライブ';vy=-.85;tx=opp(.42+xx*.12)}
+  const err=serve?.02:.045;tx+=(rnd()-.5)*err*2;const cv=clearNet(b,vy,tx);b.vx=cv[0];b.vy=cv[1];S.last=i;S.st='play';S.rally++;p.sw=.22;S.kind=kind;S.kindT=.8;fx(kind==='スマッシュ'?'smash':'hit')}
+function point(S,w,fx,why){S.sc[w]++;S.msg=why+'・{p} の得点';S.msgP=w;S.msgT=1.2;fx('pt');S.st='dead';S.dead=1.1;S.next=w;
+  if(S.sc[w]>=S.to&&S.sc[w]-S.sc[1-w]>=2||S.sc[w]>=S.to+4)S.done=1}
+Versus.run({id:'shuttle',title:'Shuttle',min:2,max:2,aw:AW,ah:1,cpuDef:1,ui:{stick:true,action:'打つ'},
+  lead:'バドミントン。ネットへ近づいたり下がったりして、羽根が届く所で「打つ」。指の上下で打ち方が変わる。',
+  help:[['動く','盤を押したまま左右へずらす（ネットのほうへずらすと前へ）'],['打つ','羽根が頭の上に来たらボタン'],['打ち方','指を上へずらしながら＝クリア（高く奥へ）、下へ＝スマッシュ（高い羽根）／ドロップ（低い羽根）、そのまま＝ドライブ'],['点','相手のコートに落ちたら得点。先に決めた点数を取った方の勝ち（2 点差まで）']],
+  netOptions:[{k:'to',label:'先取',ch:[['7','7 点'],['11','11 点']],d:'7'}],
+  init(n,o,rnd){const S={p:[],sc:[0,0],to:+o.to||7,tt:0,done:0,msg:'',msgT:0,rally:0,kind:'',kindT:0};
+    for(let i=0;i<2;i++)S.p.push({x:i?AW-.28:.28,vx:0,lc:0,sw:0,cd:0});serveAt(S,0);return S},
+  step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;if(S.kindT>0)S.kindT-=dt;if(S.done)return;S.tt+=dt;
+    S.p.forEach((p,i)=>{const v=ins[i]||{};const f=face(i);if(p.sw>0)p.sw-=dt;if(p.cd>0)p.cd-=dt;
+      const want=(+v.x||0)*f*.72;p.vx+=(want-p.vx)*Math.min(1,dt*10);p.x+=p.vx*dt;
+      const lo=i===0?.04:NX+.05,hi=i===0?NX-.05:AW-.04;p.x=Math.max(lo,Math.min(hi,p.x));
+      const press=(v.c|0)!==p.lc;p.lc=v.c|0;
+      if(press&&p.cd<=0){p.cd=.3;p.sw=.22;fx('swing');const b=S.b;
+        if(S.st==='serve'&&S.srv===i)hit(S,i,v,fx,Math.random,true);
+        else if(S.st==='play'&&S.last!==i){const rx=p.x+f*.03,ry=FL-PH-.03;if(Math.hypot(b.x-rx,(b.y-ry)*.85)<REACH)hit(S,i,v,fx,Math.random,false)}}});
+    if(S.st==='serve'){const p=S.p[S.srv];S.b.x=p.x+face(S.srv)*.05;S.b.y=FL-PH-.02;S.wait+=dt;return}
+    if(S.st==='dead'){S.dead-=dt;if(S.dead<=0&&!S.done)serveAt(S,S.next);return}
+    const b=S.b,px=b.x;for(let k=0;k<2;k++)stepSh(b,dt/2);
+    /* ネット */
+    if((px-NX)*(b.x-NX)<=0&&b.y>NT){b.x=NX-(b.vx>0?.012:-.012);b.vx=0;S.netHit=1;fx('net')}
+    if(b.y>=FL){b.y=FL;const side=b.x<NX?0:1;const out=b.x<0||b.x>AW;
+      if(out){const w=S.last<0?1-S.srv:1-S.last;point(S,w,fx,'アウト')}else point(S,1-side,fx,S.netHit?'ネット':S.kind==='スマッシュ'?'スマッシュ':'イン');S.netHit=0}},
+  cpu(S,i,lv,rnd){const p=S.p[i],f=face(i),b=S.b;let x=0,y=0,c=p.lc;
+    if(S.st==='serve'){if(S.srv===i&&S.wait>.9+rnd()*.6)c=p.lc+1;return{x:(.3-Math.abs(p.x-NX))*f*-2,y:0,c}}
+    let tgt=i===0?.3:AW-.3;
+    if(S.st==='play'&&S.last!==i){/* 落ちる所を予測して、その少し後ろへ */const t={x:b.x,y:b.y,vx:b.vx,vy:b.vy};let ok=null;
+      for(let k=0;k<400;k++){stepSh(t,1/60);if(t.y>FL-PH-.08&&t.vy>0){ok=t.x;break}}if(ok!==null)tgt=ok-f*.03+Math.sin(S.tt*3+i)*[.05,.025,.01][lv]}
+    const d=(tgt-p.x)*f;x=Math.max(-1,Math.min(1,d*9))*[.75,.9,1][lv];
+    if(S.st==='play'&&S.last!==i&&S.rally!==p.rr){p.rr=S.rally;p.miss=rnd()<[.16,.09,.04][lv]+(S.kind==='スマッシュ'?[.35,.25,.15][lv]:0)+(S.kind==='ドロップ'?.08:0)}
+    if(S.st==='play'&&S.last!==i&&!p.miss){const rx=p.x+f*.03,ry=FL-PH-.03;if(Math.hypot(b.x-rx,(b.y-ry)*.85)<REACH*[.6,.75,.85][lv]&&p.cd<=0){c=p.lc+1;
+      const r=rnd();y=b.y<FL-.33&&r<[.2,.4,.55][lv]?1:r<.45?-1:r<.7?1:0}}
+    return{x,y,a:0,c,px:0,py:0,p:0}},
+  draw(ctx,S,me){if(me===1){ctx.translate(AW,0);ctx.scale(-1,1)}
+    const g=ctx.createLinearGradient(0,0,0,1);g.addColorStop(0,'#1f2a44');g.addColorStop(1,'#3b4a6b');ctx.fillStyle=g;ctx.fillRect(-1,-1,AW+2,3);
+    ctx.fillStyle='#2f8a5b';ctx.fillRect(-1,FL,AW+2,1);ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(0,FL,AW,.006);ctx.fillRect(0,FL,.006,.03);ctx.fillRect(AW-.006,FL,.006,.03);
+    ctx.fillStyle='#d1d1d6';ctx.fillRect(NX-.004,NT,.008,FL-NT);ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(NX-.003,NT,.006,.12);ctx.fillStyle='#fff';ctx.fillRect(NX-.006,NT-.006,.012,.01);
+    S.p.forEach((p,i)=>{const f=face(i),x=p.x,col=Versus.COLORS[i];ctx.strokeStyle=col;ctx.lineWidth=.012;ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(x,FL-.12);ctx.lineTo(x-.02,FL);ctx.moveTo(x,FL-.12);ctx.lineTo(x+.02,FL);ctx.moveTo(x,FL-.12);ctx.lineTo(x,FL-.2);ctx.stroke();
+      ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,FL-.225,.022,0,7);ctx.fill();
+      const sw=p.sw>0?p.sw/.22:0;const ang=-Math.PI/2+f*(.3+1.6*(1-sw)*(p.sw>0?1:0))*(p.sw>0?1:.4);
+      const hx=x+f*.012,hy=FL-.18;const ex=hx+Math.cos(ang)*.07*f*(f>0?1:1),ey=hy+Math.sin(ang)*.07;ctx.strokeStyle='#d1d1d6';ctx.lineWidth=.004;ctx.beginPath();ctx.moveTo(hx,hy);ctx.lineTo(ex,ey);ctx.stroke();
+      ctx.strokeStyle='#fff';ctx.lineWidth=.004;ctx.beginPath();ctx.ellipse(ex+Math.cos(ang)*.025,ey+Math.sin(ang)*.025,.025,.018,ang,0,7);ctx.stroke();
+      if(i===me){ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x,FL-.27);ctx.lineTo(x-.012,FL-.29);ctx.lineTo(x+.012,FL-.29);ctx.fill()}});
+    const b=S.b;const a=Math.atan2(b.vy||1,b.vx||0);ctx.save();ctx.translate(b.x,b.y);ctx.rotate(S.st==='serve'?Math.PI/2:a);
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(-.03,-.014);ctx.lineTo(0,-.006);ctx.lineTo(0,.006);ctx.lineTo(-.03,.014);ctx.fill();ctx.fillStyle='#ff9f0a';ctx.beginPath();ctx.arc(.004,0,.008,0,7);ctx.fill();ctx.restore();
+    if(S.st==='play'){ctx.fillStyle='rgba(255,255,255,.15)';ctx.beginPath();ctx.ellipse(b.x,FL+.008,.02,.005,0,0,7);ctx.fill()}},
+  overlay(ctx,S,me,w,h){const mine=S.sc[me]||0,opp=S.sc[1-me]||0;ctx.textAlign='center';ctx.font='800 24px -apple-system,system-ui';ctx.fillStyle='#fff';ctx.fillText(mine+' − '+opp,w/2,30);
+    ctx.font='600 13px -apple-system,system-ui';ctx.fillStyle='rgba(255,255,255,.8)';
+    if(S.st==='serve'&&S.srv===me)ctx.fillText('「打つ」でサーブ',w/2,50);else if(S.kindT>0)ctx.fillText(S.kind,w/2,50)},
+  score(S,i){return String(S.sc[i])},
+  result(S){if(!S.done)return null;const w=S.sc[0]>S.sc[1]?0:1;return{rank:[w,1-w],text:S.sc[0]+' − '+S.sc[1]}},
+  sfx:{swing:()=>Kit.tone(900,.02,'triangle',.02),hit:()=>Kit.tone(1300,.04,'triangle',.06),smash:()=>{Kit.tone(1500,.05,'square',.07);Kit.buzz(15)},net:()=>Kit.tone(200,.08,'sine',.05),pt:()=>Kit.chord([659,784],.09,'triangle',.05),go:()=>Kit.tone(880,.08)}
+});
+
+}
+</script>
+</body>
+</html>

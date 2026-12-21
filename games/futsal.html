@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Futsal</title>
+<meta name="description" content="上から見たミニサッカー。ドリブルとシュートで相手のゴールを狙う。2 人で 1 対 1、4 人なら 2 対 2 で、別々の端末からリアルタイムに対戦できる。ひとりならコンピューターと。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board{background:#145c2e}
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.ctl.big{height:72px;font-size:18px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">ミニサッカー</div><h1>Futsal</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Futsal の盤面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+/* ミニサッカー。チーム 0（席 0・2）は上のゴールを狙い、チーム 1（席 1・3）は下のゴールを狙う */
+const AW=.64,PR=.034,BR=.019,GW=.24,KR=PR+BR+.03;
+const team=i=>i%2;
+function homeOf(i,n){const t=team(i),two=n>2;const k=Math.floor(i/2);const x=two?(k?AW*.7:AW*.3):AW/2;return{x,y:t===0?.8:.2}}
+function kickoff(S,to){S.b={x:AW/2,y:.5+(to===0?.06:-.06),vx:0,vy:0};S.p.forEach((p,i)=>{const h=homeOf(i,S.p.length);p.x=h.x;p.y=h.y+(team(i)===0?.04:-.04);p.vx=0;p.vy=0});S.pause=1}
+Versus.run({id:'futsal',title:'Futsal',min:2,max:4,aw:AW,ah:1,cpuDef:1,cpuFill:true,ui:{stick:true,action:'シュート'},
+  lead:'ミニサッカー。指でドリブルして、ボールの近くで「シュート」。上のゴールに決めよう。',
+  help:[['動く','盤のどこかを押したまま指をずらすと、その向きに走る'],['ドリブル','ボールに当たると前へ転がる'],['シュート','ボールの近くでボタン。走っている向き（止まっていれば相手のゴール）へ強くける'],['勝ち','先に決めた方の勝ち。3 分たったら次の 1 点で決着'],['人数','2 人なら 1 対 1、4 人なら 2 対 2（青と緑、赤とオレンジが味方）']],
+  netOptions:[{k:'to',label:'先取',ch:[['3','3 点'],['5','5 点']],d:'3'}],
+  rot(me){return team(me)===1?Math.PI:0},
+  init(n,o){const S={p:[],sc:[0,0],to:+o.to||3,tt:0,done:0,msg:'',msgT:0,last:-1};for(let i=0;i<n;i++)S.p.push({x:0,y:0,vx:0,vy:0,lc:0,cd:0,kk:0});kickoff(S,1);return S},
+  step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;if(S.done)return;S.tt+=dt;
+    const n=S.p.length;
+    S.p.forEach((p,i)=>{const v=ins[i]||{};if(p.cd>0)p.cd-=dt;if(p.kk>0)p.kk-=dt;
+      const sp=.46;p.vx+=((+v.x||0)*sp-p.vx)*Math.min(1,dt*9);p.vy+=((+v.y||0)*sp-p.vy)*Math.min(1,dt*9);
+      if(S.pause>0){p.vx=0;p.vy=0}
+      p.x=Math.max(PR,Math.min(AW-PR,p.x+p.vx*dt));p.y=Math.max(PR,Math.min(1-PR,p.y+p.vy*dt));
+      const press=(v.c|0)!==p.lc;p.lc=v.c|0;
+      if(press&&p.cd<=0&&S.pause<=0){p.kk=.18;p.cd=.3;const b=S.b,dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy);
+        if(d<KR){let ax=+v.x||0,ay=+v.y||0;const m=Math.hypot(ax,ay);if(m<.3){ax=AW/2-b.x;ay=(team(i)===0?-.02:1.02)-b.y}const l=Math.hypot(ax,ay)||1;
+          const spd=1.25;b.vx=ax/l*spd+p.vx*.3;b.vy=ay/l*spd+p.vy*.3;S.last=i;fx('kick')}}});
+    /* 選手どうし */
+    for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const a=S.p[i],c=S.p[j];const dx=c.x-a.x,dy=c.y-a.y,d=Math.hypot(dx,dy);if(d>0&&d<PR*2){const o=(PR*2-d)/2;a.x-=dx/d*o;a.y-=dy/d*o;c.x+=dx/d*o;c.y+=dy/d*o}}
+    if(S.pause>0){S.pause-=dt;return}
+    if(S.tt>300){S.done=1;return}
+    const b=S.b;const st=3;
+    for(let k=0;k<st;k++){const h=dt/st;b.x+=b.vx*h;b.y+=b.vy*h;
+      for(let i=0;i<n&&!(S.free>0);i++){const p=S.p[i];const dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy);if(d<PR+BR&&d>0){const nx=dx/d,ny=dy/d;b.x=p.x+nx*(PR+BR);b.y=p.y+ny*(PR+BR);
+        const rel=(b.vx-p.vx)*nx+(b.vy-p.vy)*ny;if(rel<0){b.vx-=1.6*rel*nx;b.vy-=1.6*rel*ny}b.vx+=p.vx*.25;b.vy+=p.vy*.25;S.last=i}}
+      const wf=()=>{if(Math.hypot(b.vx,b.vy)>.25&&S.tt-(S.wl||0)>.15){S.wl=S.tt;fx('wall')}};if(b.x<BR){b.x=BR;b.vx=Math.abs(b.vx)*.8;wf()}if(b.x>AW-BR){b.x=AW-BR;b.vx=-Math.abs(b.vx)*.8;wf()}
+      const inMouth=Math.abs(b.x-AW/2)<GW/2;
+      if(b.y<BR&&!inMouth){b.y=BR;b.vy=Math.abs(b.vy)*.8;wf()}if(b.y>1-BR&&!inMouth){b.y=1-BR;b.vy=-Math.abs(b.vy)*.8;wf()}
+      if(b.y<-.02||b.y>1.02){const t=b.y<0?0:1;S.sc[t]++;S.msg='ゴール！ {p}';S.msgP=S.last>=0&&team(S.last)===t?S.last:t;S.msgT=1.4;fx('goal');
+        if(S.sc[t]>=S.to||(S.tt>180)){S.done=1;return}kickoff(S,1-t);return}}
+    /* 角や壁ぎわで止まったら、中央へ少し押し出す */
+    const nearW=b.x<.05||b.x>AW-.05||b.y<.05||b.y>.95;S.stk=nearW?(S.stk||0)+dt:0;
+    if(S.stk>1.8){S.stk=0;const dx=AW/2-b.x,dy=.5-b.y,l=Math.hypot(dx,dy)||1;b.x+=dx/l*.04;b.y+=dy/l*.04;b.vx=dx/l*.7;b.vy=dy/l*.7;S.free=.45;fx('wall')}
+    if(S.free>0)S.free-=dt;
+    const sp=Math.hypot(b.vx,b.vy),f=Math.exp(-1.15*dt);b.vx*=f;b.vy*=f;if(sp>1.9){b.vx*=1.9/sp;b.vy*=1.9/sp}},
+  cpu(S,i,lv,rnd){const p=S.p[i],b=S.b,t=team(i),gy=t===0?0:1,own=t===0?1:0;
+    /* 味方の方がボールに近ければ、自分のゴールとボールの間で待つ */
+    const mate=S.p.findIndex((q,j)=>j!==i&&team(j)===t&&Math.hypot(q.x-b.x,q.y-b.y)<Math.hypot(p.x-b.x,p.y-b.y)-.02);
+    let tx,ty;if(mate>=0){tx=AW/2+(b.x-AW/2)*.5;ty=own+(b.y-own)*.45}
+    else{const gx=AW/2-b.x,gyy=gy-b.y,gl=Math.hypot(gx,gyy)||1;tx=b.x-gx/gl*(PR+BR*.6);ty=b.y-gyy/gl*(PR+BR*.6);
+      const behind=t===0?p.y>b.y-.01:p.y<b.y+.01;if(!behind){tx=b.x+(p.x<b.x?-1:1)*.07;ty=b.y+(t===0?.07:-.07)}}
+    let dx=tx-p.x,dy=ty-p.y;const d=Math.hypot(dx,dy);const sp=[.6,.8,1][lv];let x=0,y=0;if(d>.008){x=dx/d*Math.min(1,d*14)*sp;y=dy/d*Math.min(1,d*14)*sp}
+    const db=Math.hypot(b.x-p.x,b.y-p.y);let c=p.lc;
+    const facing=t===0?b.y<p.y:b.y>p.y;const far=Math.abs(b.y-gy);
+    if(db<KR*.95&&facing&&p.cd<=0&&(far<.55||rnd()<[.01,.02,.04][lv])){c=p.lc+1;
+      /* 前に相手がいたら、よけられる向きへける */
+      const base=Math.atan2(gy-b.y,AW/2-b.x);let best=base,bs=-1;
+      for(const o of [0,.45,-.45,.85,-.85]){const a=base+o+(rnd()-.5)*.2;let cl=1;S.p.forEach((q,j)=>{if(team(j)===t)return;const qx=q.x-b.x,qy=q.y-b.y,al=qx*Math.cos(a)+qy*Math.sin(a);if(al<0||al>.5)return;const sd=Math.abs(-qx*Math.sin(a)+qy*Math.cos(a));cl=Math.min(cl,sd)});
+        const sc=cl-Math.abs(o)*.04;if(sc>bs){bs=sc;best=a}}
+      x=Math.cos(best);y=Math.sin(best)}
+    return{x,y,a:0,c,px:0,py:0,p:0}},
+  draw(ctx,S,me){ctx.fillStyle='#145c2e';ctx.fillRect(-1,-1,3,3);
+    for(let k=0;k<8;k++){ctx.fillStyle=k%2?'#1d7a3d':'#1a7038';ctx.fillRect(0,k/8,AW,1/8)}
+    ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=.005;ctx.strokeRect(0,0,AW,1);ctx.beginPath();ctx.moveTo(0,.5);ctx.lineTo(AW,.5);ctx.stroke();
+    ctx.beginPath();ctx.arc(AW/2,.5,.09,0,7);ctx.stroke();ctx.strokeRect(AW/2-.16,0,.32,.13);ctx.strokeRect(AW/2-.16,.87,.32,.13);
+    for(const [y0,c] of [[-.045,Versus.COLORS[1]],[1,Versus.COLORS[0]]]){ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(AW/2-GW/2,y0,GW,.045);ctx.strokeStyle='#fff';ctx.lineWidth=.007;ctx.strokeRect(AW/2-GW/2,y0,GW,.045)}
+    S.p.forEach((p,i)=>{ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(p.x+.006,p.y+.008,PR,PR*.8,0,0,7);ctx.fill();
+      ctx.fillStyle=Versus.COLORS[i];ctx.beginPath();ctx.arc(p.x,p.y,PR,0,7);ctx.fill();
+      ctx.strokeStyle=team(i)===0?'#fff':'#1c1c1e';ctx.lineWidth=.007;ctx.stroke();
+      if(p.kk>0){ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=.004;ctx.beginPath();ctx.arc(p.x,p.y,KR,0,7);ctx.stroke()}
+      if(i===me){ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(p.x,p.y-PR-.02);ctx.lineTo(p.x-.012,p.y-PR-.04);ctx.lineTo(p.x+.012,p.y-PR-.04);ctx.fill()}});
+    const b=S.b;ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.arc(b.x+.004,b.y+.005,BR,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(b.x,b.y,BR,0,7);ctx.fill();
+    ctx.fillStyle='#1c1c1e';ctx.beginPath();ctx.arc(b.x,b.y,BR*.38,0,7);ctx.fill()},
+  overlay(ctx,S,me,w,h){const t=team(me),mine=S.sc[t],opp=S.sc[1-t];ctx.textAlign='center';ctx.font='800 22px -apple-system,system-ui';ctx.fillStyle='rgba(255,255,255,.9)';
+    ctx.fillText(mine+' − '+opp,w/2,28);ctx.font='600 12px -apple-system,system-ui';const left=Math.max(0,180-S.tt);ctx.fillText(left>0?Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0'):'次の 1 点で決着',w/2,46)},
+  score(S,i){return String(S.sc[team(i)])},
+  result(S){if(!S.done)return null;const w=S.sc[0]>S.sc[1]?0:S.sc[1]>S.sc[0]?1:-1;const seats=S.p.map((_,i)=>i);
+    const rank=w<0?seats:seats.filter(i=>team(i)===w).concat(seats.filter(i=>team(i)!==w));return{rank,text:(w<0?'引き分け ':'')+S.sc[0]+' − '+S.sc[1]}},
+  sfx:{kick:()=>Kit.tone(220,.05,'square',.06),wall:()=>Kit.tone(520,.02,'triangle',.03),goal:()=>{Kit.chord([523,659,784],.12,'triangle',.07);Kit.buzz(30)},go:()=>Kit.tone(880,.08)}
+});
+
+}
+</script>
+</body>
+</html>
