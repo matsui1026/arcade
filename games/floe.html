@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Floe</title>
+<meta name="description" content="踏んだ氷が落ちていく。最後まで残った人が勝つ 3D 対戦。2〜4 人で同時に遊べる。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">氷くずし</div><h1>Floe</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Floe の画面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+const hud=(c,t,x,y,hot)=>{if(document.querySelector('.vsA2'))y+=56;c.save();c.font='800 15px -apple-system,"Hiragino Sans",system-ui';c.textAlign='center';const w=c.measureText(t).width+26;c.fillStyle=hot?'rgba(255,59,48,.9)':'rgba(14,16,30,.62)';c.beginPath();c.roundRect(x-w/2,y-14,w,28,14);c.fill();c.fillStyle='#fff';c.fillText(t,x,y+5.5);c.restore()};
+const say=(S,t,p,s=1.1)=>{S.msg=t;S.msgP=p==null?null:p;S.msgT=s};
+const cl=(v,a,b)=>v<a?a:v>b?b:v;
+const stick=v=>{let x=+v.x||0,y=+v.y||0;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}return[x,y,Math.min(1,m)]};
+/* 使い回す 3D の部品置き場 */
+const poolOf=mk=>{const L=[];let n=0;return{L,begin(){n=0},get(){if(n>=L.length)L.push(mk());const m=L[n++];m.visible=true;return m},end(){for(let i=n;i<L.length;i++)L[i].visible=false}}};
+/* 六角の氷 91 枚。t[k]: 0 じょうぶ、1.. 踏まれてからの時間（1/60 秒）、900 でなくなったまま */
+const RAD=5,HS=.0525,PR=.036,CRK=46,GONE=66,BACK=330;const HX=[];for(let r=-RAD;r<=RAD;r++)for(let q=-RAD;q<=RAD;q++)if(Math.abs(q+r)<=RAD)HX.push([.5+HS*Math.sqrt(3)*(q+r/2),.55+HS*1.5*r]);
+const KEY={};{let i=0;for(let r=-RAD;r<=RAD;r++)for(let q=-RAD;q<=RAD;q++)if(Math.abs(q+r)<=RAD)KEY[(q+9)*32+r+9]=i++}
+const at=(x,y)=>{const rf=(y-.55)/(HS*1.5),qf=(x-.5)/(HS*Math.sqrt(3))-rf/2;let q=Math.round(qf),r=Math.round(rf);const s=Math.round(-qf-rf),a=Math.abs(q-qf),b=Math.abs(r-rf),c=Math.abs(s+qf+rf);if(a>b&&a>c)q=-r-s;else if(b>c)r=-q-s;const k=KEY[(q+9)*32+r+9];return k==null?-1:k};const ok=v=>v<CRK;
+function place(S){S.t=HX.map(()=>0);S.rt=0;const n=S.p.length;S.p.forEach((p,i)=>{const a=Math.PI/2+i*2*Math.PI/n;const k=at(.5+Math.cos(a)*.3,.55+Math.sin(a)*.3);p.x=HX[k][0];p.y=HX[k][1];p.vx=p.vy=0;p.j=0;p.cd=0;p.out=0;p.f=0;p.fx=0;p.fy=0})}
+const JT=.5;
+Versus.run({id:'floe',title:'Floe',min:2,max:4,aw:1,ah:1.1,cpuDef:3,cpuFill:true,ui:{stick:true,action:'ジャンプ'},
+ lead:'踏んだ氷は割れて落ちる。立ち止まらずに走り、最後まで氷の上に残る。',
+ help:[['動く','盤面をなぞった向きへ走る。氷なので少しすべる'],['ジャンプ','ボタンで飛び、割れた所をこえる。着地で相手を突き飛ばす'],['氷','割れた氷は少しすると戻る。25 秒を過ぎると、もう戻らない'],['勝ち','最後まで残ると 1 点。先に 3 点']],
+ netOptions:[{k:'to',label:'先取',ch:[['2','2 点'],['3','3 点'],['5','5 点']],d:'3'}],
+ init(n,o){const S={p:[],to:+o.to||3,pause:0,msg:'',msgT:0,done:-1};for(let i=0;i<n;i++)S.p.push({x:.5,y:.5,pts:0});place(S);return S},
+ step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;S.p.forEach(p=>{if(p.out)p.f=Math.min(1.5,p.f+dt)});if(S.pause>0){S.pause-=dt;if(S.pause<=0)place(S);return}if(S.done>=0)return;S.rt+=dt;const late=S.rt>25;
+  for(let k=0;k<S.t.length;k++)if(S.t[k]>0&&S.t[k]<900){S.t[k]++;if(S.t[k]===CRK)fx('crack');if(S.t[k]>=GONE&&late)S.t[k]=900;else if(S.t[k]>=BACK)S.t[k]=0}
+  S.p.forEach((p,i)=>{const v=ins[i]||{};if(p.lc==null)p.lc=v.c||0;const press=(v.c||0)>p.lc;p.lc=v.c||0;if(p.out)return;const [x,y,m]=stick(v);if(m>.2){p.fx=x/m;p.fy=y/m}if(p.cd>0)p.cd-=dt;const air=p.j>0;
+   if(press&&!air&&p.cd<=0){p.j=JT;p.cd=1.15;const s=Math.max(.44,Math.hypot(p.vx,p.vy));if(m>.2){p.vx=p.fx*s;p.vy=p.fy*s}fx('jump')}
+   const k=Math.min(1,dt*(air?2.2:6.5));p.vx+=(x*.4-p.vx)*k;p.vy+=(y*.4-p.vy)*k;p.x+=p.vx*dt;p.y+=p.vy*dt;
+   if(p.j>0){p.j-=dt;if(p.j<=0){p.j=0;fx('land');S.lx=p.x;S.ly=p.y;S.p.forEach((q,j)=>{if(j===i||q.out||q.j>0)return;const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1e-3;if(d<.16){q.vx+=dx/d*.75;q.vy+=dy/d*.75;fx('bump')}})}}});
+  for(let i=0;i<S.p.length;i++)for(let j=i+1;j<S.p.length;j++){const a=S.p[i],b=S.p[j];if(a.out||b.out||a.j>0||b.j>0)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1e-3;if(d<PR*2){const o=(PR*2-d)/2,nx=dx/d,ny=dy/d;a.x-=nx*o;a.y-=ny*o;b.x+=nx*o;b.y+=ny*o;const r=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(r<0){a.vx+=nx*r*.9;a.vy+=ny*r*.9;b.vx-=nx*r*.9;b.vy-=ny*r*.9}}}
+  S.p.forEach(p=>{if(p.out||p.j>0)return;const k=at(p.x,p.y);if(k<0||S.t[k]>=GONE-6){p.out=1;p.f=0;S.lx=p.x;S.ly=p.y;fx('fall');return}if(S.t[k]===0)S.t[k]=1});
+  const al=S.p.map((p,i)=>p.out?-1:i).filter(i=>i>=0);if(al.length<=1){if(al.length){S.p[al[0]].pts++;say(S,'{p} の勝ち',al[0],1.7)}else say(S,'引き分け',null,1.7);if(al.length&&S.p[al[0]].pts>=S.to){S.done=al[0];fx('win')}else{S.pause=1.9;fx('point')}}},
+ cpu(S,i,lv,rnd){const p=S.p[i];p.cc=p.cc||0;if(p.out||S.pause>0)return{x:0,y:0,c:p.cc};let b=null,bs=-99;const a0=Math.atan2(p.vy,p.vx);const val=(x,y)=>{const k=at(x,y);return k<0?-1:S.t[k]===0?1:S.t[k]<20?.4:-1};
+  for(let n=0;n<16;n++){const a=n/16*6.283,c=Math.cos(a),s=Math.sin(a);let v=0,al=1;for(const [d,w] of [[.06,3],[.11,2.4],[.17,1.8],[.24,1.2],[.32,.8]]){const q=val(p.x+c*d,p.y+s*d);if(q<0&&d<.12)al=0;v+=q*w*(al?1:.35);for(const e of [-.6,.6])v+=val(p.x+Math.cos(a+e)*d,p.y+Math.sin(a+e)*d)*w*.3}v+=Math.cos(a-a0)*.9-Math.hypot(p.x+c*.2-.5,p.y+s*.2-.55)*2.2+rnd()*[2.4,1,.2][lv];if(v>bs){bs=v;b=[c,s,al]}}
+  if(p.cd<=0&&!(p.j>0)){const near=val(p.x+b[0]*.07,p.y+b[1]*.07),far=val(p.x+b[0]*.2,p.y+b[1]*.2);if(near<0&&far>0&&rnd()<[.1,.3,.6][lv])p.cc++;else for(const q of S.p)if(q!==p&&!q.out&&Math.hypot(q.x-p.x,q.y-p.y)<.2&&far>0&&rnd()<[0,.01,.03][lv])p.cc++}return{x:b[0],y:b[1],c:p.cc}},
+ stage:{sky:['#0c2a5e','#3f8fd8','#cfeeff'],pad:[.02,.02,0,.03],tall:.1,tilt:.98,fog:'#a9d8f5'},
+ scene(K,V){const T=K.T;K.ground('#0f5fa8',-2.4);const sea=new T.Mesh(new T.PlaneGeometry(70,70,40,40),K.std('#1d78c9',.55,.05,{flatShading:true}));sea.rotation.x=-Math.PI/2;sea.position.set(5,-2.2,5);K.add(sea);const sp=sea.geometry.attributes.position,b0=sp.array.slice();
+  const sh=new T.Shape();for(let i=0;i<6;i++){const a=Math.PI/6+i*Math.PI/3,r=HS*10*.93;sh[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}const g=new T.ExtrudeGeometry(sh,{depth:.42,bevelEnabled:true,bevelSize:.035,bevelThickness:.05,bevelSegments:2});g.rotateX(Math.PI/2);g.translate(0,-.05,0);
+  const im=new T.InstancedMesh(g,K.std('#fff',.18,.05),HX.length);im.castShadow=im.receiveShadow=true;im.frustumCulled=false;K.add(im);const M=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),v=new T.Vector3(),s1=new T.Vector3(1,1,1),c=new T.Color();const base=HX.map((_,i)=>new T.Color(['#d6f1ff','#c1e8ff','#e8f8ff'][i%3]));const cr=new T.Color('#4a86d8'),ho=new T.Color('#ff9a7a');
+  for(const [x,z,s] of [[-3.4,-2.6,1.7],[13,-3.4,2.2],[-4.4,6.5,1.2],[14.4,8,1.3],[4,-6.5,1.6]]){const m=K.mesh(new T.ConeGeometry(s,s*2.1,5),K.std('#eef9ff',.35,0,{flatShading:true}));m.position.set(x,-2.2+s*.9,z);m.rotation.y=x;K.add(m)}
+  const team=K.team(V.COLORS,.37,(w,p,i,sp,dt)=>{const j=p.j>0?Math.sin((1-p.j/JT)*Math.PI)*.13:0;w.g.visible=!(p.out&&p.f>1.1);return{h:p.out?-(p.f||0)*(p.f||0)*.5:j,arms:p.j>0||p.out?1:0,noRing:p.out,roll:p.out?p.f*3:0}});let tt=0;
+  return(S,me,dt,names,local)=>{tt+=dt;for(let i=0;i<sp.count;i++)sp.array[i*3+2]=Math.sin(b0[i*3]*.5+tt)*.16+Math.cos(b0[i*3+1]*.6+tt*1.2)*.14;sp.needsUpdate=true;
+   S.t.forEach((t,i)=>{let y=0,k=1,sx=0;if(t>=900)k=0;else if(t>=CRK){const f=(t-CRK)/60;y=-f*f*9;if(y<-2.6)k=0;if(t>BACK-24){k=(t-BACK+24)/24;y=0}}else if(t>4)sx=Math.sin(t*1.9+i)*.02;M.compose(v.set(HX[i][0]*10+sx,y,HX[i][1]*10),q.setFromEuler(e.set(t>=CRK&&t<BACK-24?(t-CRK)*.01:0,0,t>=CRK&&t<BACK-24?(t-CRK)*.013*(i%2?1:-1):0)),s1.setScalar(Math.max(.0001,k)));im.setMatrixAt(i,M);c.copy(base[i]);if(t>0&&t<BACK-24)c.lerp(S.rt>25?ho:cr,Math.min(.75,t/CRK*.75));im.setColorAt(i,c)});im.instanceMatrix.needsUpdate=true;im.instanceColor.needsUpdate=true;team(S,me,dt,local)}},
+ on3d:{land(S,K){K.wave(S.lx||0,S.ly||0,'#fff',1.5);K.sparks(S.lx||0,S.ly||0,.01,'#dff4ff',8,3)},bump(S,K){K.shake(.3);Kit.thump(.6)},fall(S,K){K.sparks(S.lx||0,S.ly||0,-.05,['#fff','#9fd8ff'],26,7);K.shake(.25)}},
+ overlay(x,S,me,w){hud(x,S.rt>25?'もう氷は戻らない':'氷が戻るまで あと '+Math.ceil(25-S.rt)+' 秒',w/2,22,S.rt>25)},
+ draw(x,S){x.fillStyle='#1d5fa0';x.fillRect(-1,-1,3,3);S.t.forEach((t,i)=>{if(t>=CRK&&t<BACK)return;if(t>=900)return;x.fillStyle=t>0?'#8fb8e8':'#dff4ff';x.beginPath();x.arc(HX[i][0],HX[i][1],HS*.86,0,7);x.fill()});S.p.forEach((p,i)=>{if(p.out)return;x.fillStyle=Versus.COLORS[i];x.beginPath();x.arc(p.x,p.y,PR*(p.j>0?1.35:1),0,7);x.fill()})},
+ score(S,i){return S.p[i].pts+' 点'},result(S){if(S.done<0)return null;return{rank:S.p.map((_,i)=>i).sort((a,b)=>S.p[b].pts-S.p[a].pts),text:S.to+' 点を先に取りました。'}},
+ sfx:{crack:()=>Kit.tone(1900+Math.random()*500,.03,'triangle',.02),jump:()=>Kit.tone(420,.1,'sine',.06),land:()=>Kit.thump(.3),bump:()=>Kit.buzz(15),fall:()=>Kit.tone(200,.4,'sine',.07),point:()=>Kit.chord([523,659],.1,'triangle',.06),win:()=>Kit.chord([523,659,784,1047],.14,'triangle',.07),go:()=>Kit.tone(880,.1)}});
+}
+</script>
+</body>
+</html>

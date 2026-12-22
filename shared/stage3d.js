@@ -30,9 +30,9 @@ function make(host,o){
   const hemi=new T.HemisphereLight(o.hemi||'#eaf4ff',o.hemiG||'#8a7a66',o.hemiI==null?.7:o.hemiI);S.add(hemi);
   const sun=new T.DirectionalLight(o.sun||'#fff3dd',o.sunI==null?2.35:o.sunI);const cx=AW/2*U,cz=side?0:AH/2*U,cy=side?AH*.3*U:0;
   sun.position.set(cx-5,cy+14,cz+(side?9:5));sun.target.position.set(cx,cy,cz);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.radius=4;sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;
-  const sp=Math.max(AW,AH)*U*.78;Object.assign(sun.shadow.camera,{left:-sp,right:sp,top:sp,bottom:-sp,near:1,far:44});S.add(sun,sun.target);
+  const sp=o.shadow||Math.max(AW,AH)*U*.78;const sunOff=sun.position.clone().sub(sun.target.position);Object.assign(sun.shadow.camera,{left:-sp,right:sp,top:sp,bottom:-sp,near:1,far:o.shadow?70:44});S.add(sun,sun.target);
 
-  const cam=new T.PerspectiveCamera(32,1,.5,200);
+  const cam=new T.PerspectiveCamera(o.fov||32,1,o.near||.5,o.far||200);
   const std=(color,r=.55,m=0,x)=>new T.MeshStandardMaterial(Object.assign({color,roughness:r,metalness:m},x));
   const mesh=(g,m,cast=true,recv=true)=>{const q=new T.Mesh(g,m);q.castShadow=cast;q.receiveShadow=recv;return q};
   const K={T,scene:S,cam,sun,hemi,cv,U,std,mesh,renderer:R,AW,AH};
@@ -93,7 +93,7 @@ function make(host,o){
   const PN=260,pm=new T.InstancedMesh(new T.BoxGeometry(.2,.2,.2),new T.MeshBasicMaterial({}),PN);pm.frustumCulled=false;pm.instanceColor=new T.InstancedBufferAttribute(new Float32Array(PN*3).fill(1),3);S.add(pm);const PS=[];let pi=0;const M4=new T.Matrix4(),Q4=new T.Quaternion(),V1=new T.Vector3(),V2=new T.Vector3(),E1=new T.Euler();
   for(let i=0;i<PN;i++){PS.push({t:1,l:1});pm.setMatrixAt(i,M4.makeScale(0,0,0))}
   K.sparks=(x,y,h,color,n=12,sp=5,g=14)=>{const c=new T.Color();const v=K.put(new T.Object3D(),x,y,h).position;for(let i=0;i<n;i++){const p=PS[pi];p.i=pi;pi=(pi+1)%PN;const a=Math.random()*6.283,e=Math.random()*1.3,s=sp*(.4+Math.random()*.8);Object.assign(p,{x:v.x,y:v.y,z:v.z,vx:Math.cos(a)*Math.cos(e)*s,vy:Math.sin(e)*s+sp*.3,vz:Math.sin(a)*Math.cos(e)*s,t:0,l:.35+Math.random()*.4,g,r:Math.random()*6,s:.5+Math.random()*.9});c.set(Array.isArray(color)?color[i%color.length]:color);pm.setColorAt(p.i,c)}pm.instanceColor.needsUpdate=true};
-  function stepSparks(dt){for(let i=0;i<PN;i++){const p=PS[i];if(p.t>=p.l)continue;p.t+=dt;if(p.t>=p.l){pm.setMatrixAt(i,M4.makeScale(0,0,0));continue}p.vy-=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;if(p.y<.08){p.y=.08;p.vy*=-.4}const s=p.s*(1-p.t/p.l);E1.set(p.r+p.t*8,p.r+p.t*6,0);M4.compose(V1.set(p.x,p.y,p.z),Q4.setFromEuler(E1),V2.set(s,s,s));pm.setMatrixAt(i,M4)}pm.instanceMatrix.needsUpdate=true}
+  function stepSparks(dt){for(let i=0;i<PN;i++){const p=PS[i];if(p.t>=p.l)continue;p.t+=dt;if(p.t>=p.l){pm.setMatrixAt(i,M4.makeScale(0,0,0));continue}p.vy-=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;if(p.y<.08&&!o.noFloor){p.y=.08;p.vy*=-.4}const s=p.s*(1-p.t/p.l);E1.set(p.r+p.t*8,p.r+p.t*6,0);M4.compose(V1.set(p.x,p.y,p.z),Q4.setFromEuler(E1),V2.set(s,s,s));pm.setMatrixAt(i,M4)}pm.instanceMatrix.needsUpdate=true}
   /* 衝撃の輪 */
   const waves=[];K.wave=(x,y,color='#fff',r=2)=>{const m=new T.Mesh(new T.RingGeometry(.82,1,40),new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,side:T.DoubleSide}));if(!side)m.rotation.x=-Math.PI/2;K.put(m,x,y,.008);S.add(m);waves.push({m,t:0,r})};
   /* 景色 */
@@ -109,7 +109,8 @@ function make(host,o){
   function corners(){const c=[];const x0=-pad[0],x1=AW+pad[1];
     if(side){for(const x of [x0,x1])for(const y of [o.y0==null?0:o.y0,o.y1==null?AH:o.y1])c.push(new T.Vector3(x*U,(AH-y)*U,0))}
     else for(const x of [x0,x1])for(const y of [-pad[3],AH+pad[2]])for(const h of [0,o.tall||0])c.push(new T.Vector3(x*U,h*U,y*U));return c}
-  function fit(){if(!W||!H)return;cam.aspect=W/H;cam.updateProjectionMatrix();
+  let roll=0;
+  function fit(){if(!W||!H)return;cam.aspect=W/H;cam.updateProjectionMatrix();if(o.free){K.w=W;K.h=H;K.onfit&&K.onfit(W,H);return}
     const el=flat?1.553:(o.tilt||.98);const d=new T.Vector3();
     if(side)d.set(0,Math.sin(o.tilt==null?.16:o.tilt),Math.cos(o.tilt==null?.16:o.tilt)*(rot?-1:1));
     else{d.set(0,Math.sin(el),Math.cos(el));d.applyAxisAngle(new T.Vector3(0,1,0),rot)}
@@ -124,6 +125,12 @@ function make(host,o){
       let a=9,b=-9;for(const q of cs){v.copy(q).project(cam);a=Math.min(a,v.y);b=Math.max(b,v.y)}const mid=(a+b)/2-(o.shiftY||0);const dy=mid*hi*Math.tan(cam.fov*Math.PI/360);const up=new T.Vector3(0,1,0).applyQuaternion(cam.quaternion);c.addScaledVector(up,dy)}
     cam.position.copy(c).addScaledVector(d,hi);look.copy(c);cam.lookAt(c);base.copy(cam.position)}
   K.view=(r,f)=>{if(r===rot&&f===flat)return;rot=r;flat=f;fit()};
+  /* free:true のときはゲームがカメラを決める（座標は 3D の実寸）。太陽の影は sunAt の周りだけ計算する */
+  K.setCam=(px,py,pz,lx,ly,lz,r=0)=>{base.set(px,py,pz);look.set(lx,ly,lz);roll=r;cam.position.copy(base);cam.lookAt(look);if(roll)cam.rotateZ(roll);cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert()};
+  K.sunAt=(x,y,z)=>{sun.target.position.set(x,y,z);sun.position.copy(sun.target.position).add(sunOff);sun.target.updateMatrixWorld()};
+  K.xyz=(x,y,z)=>{v.set(x,y,z).project(cam);return[(v.x+1)/2*W,(1-v.y)/2*H,v.z<1]};
+  K.burst=(x,y,z,...a)=>side?K.sparks(x/U,AH-y/U,z/U,...a):K.sparks(x/U,z/U,y/U,...a);
+  K.pickY=(px,py,y)=>{nd.set(px/W*2-1,1-py/H*2);ray.setFromCamera(nd,cam);const q=ray.ray,t=(y-q.origin.y)/q.direction.y;return[q.origin.x+q.direction.x*t,q.origin.z+q.direction.z*t]};
   const ro=new ResizeObserver(()=>{const r=host.getBoundingClientRect();W=r.width;H=r.height;if(!W||!H)return;R.setPixelRatio(Math.min(devicePixelRatio||1,o.maxDpr||2));R.setSize(W,H,false);fit()});ro.observe(host);
   const ray=new T.Raycaster(),nd=new T.Vector2(),pl=side?new T.Plane(new T.Vector3(0,0,1),0):new T.Plane(new T.Vector3(0,1,0),0),hitp=new T.Vector3();
   K.pick=(px,py)=>{nd.set(px/W*2-1,1-py/H*2);cam.position.copy(base);cam.lookAt(look);cam.updateMatrixWorld();ray.setFromCamera(nd,cam);if(!ray.ray.intersectPlane(pl,hitp))return[AW/2,AH/2];return side?[hitp.x/U,AH-hitp.y/U]:[hitp.x/U,hitp.z/U]};
@@ -132,7 +139,7 @@ function make(host,o){
   /* 描画が重い端末では解像度を下げる */
   let slow=0,dpr=0;K.render=dt=>{if(!W)return;for(const f of tick)f(dt);stepSparks(dt);
     for(let i=waves.length-1;i>=0;i--){const w=waves[i];w.t+=dt*2.6;const s=w.r*(1-Math.pow(1-Math.min(1,w.t),3))+.2;w.m.scale.set(s,s,s);w.m.material.opacity=Math.max(0,.85*(1-w.t));if(w.t>=1){S.remove(w.m);w.m.geometry.dispose();w.m.material.dispose();waves.splice(i,1)}}
-    shake=Math.max(0,shake-dt*1.4);cam.position.copy(base);if(shake>0&&!K.calm){cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake}cam.lookAt(look);
+    shake=Math.max(0,shake-dt*1.4);cam.position.copy(base);if(shake>0&&!K.calm){cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake}cam.lookAt(look);if(roll)cam.rotateZ(roll);
     R.render(S,cam);
     if(dt>.026)slow++;else slow=Math.max(0,slow-1);if(slow>70&&R.getPixelRatio()>1){R.setPixelRatio(Math.max(1,R.getPixelRatio()*.75));R.setSize(W,H,false);slow=0}else if(slow>140&&R.shadowMap.enabled&&!dpr){dpr=1;sun.shadow.mapSize.set(1024,1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}slow=0}};
   try{K.calm=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}

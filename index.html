@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Arcade</title>
-<meta name="description" content="スマートフォンで遊べるミニゲーム 81 本。友だちやオンラインの相手と同時に対戦できます。">
+<meta name="description" content="スマートフォンで遊べるミニゲーム 91 本。友だちやオンラインの相手と同時に対戦できます。">
 <meta name="theme-color" content="#efeaff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d0b1c" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="shared/apple.css">
 <style>
@@ -131,6 +131,8 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
     <button class="party" id="partyBtn"><span class="orbs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="pt"><small>同時プレイ</small><b>みんなで遊ぶ</b><span>QR コードで集まる・オンラインで相手を探す・1 台で 2 人</span></span><span class="get">はじめる</span></button>
     <button class="feature" id="feature" aria-label="今日のゲームを開く"></button>
     <section id="recentSec" hidden><h2>続けて遊ぶ</h2><div class="recent" id="recent"></div></section>
+    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 10 本</h2><p class="sub2">対戦 4 本、ひとり用 6 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
+    <div class="shelf" tabindex="0" aria-label="新着の 10 本"></div></section>
     <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="3D 対戦アリーナ"></div></section>
     <section class="shelf-sec" data-shelf="mp"><div class="shelf-head"><div><h2>みんなで遊ぶ</h2><p class="sub2">同時対戦、対局、スコア勝負</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
@@ -581,9 +583,19 @@ const G=[
  {id:'shuttle',cat:'sports',d3:1,max:2,mp:2,name:'Shuttle',genre:'バドミントン',tag:'クリアで下げて、ドロップで落とす。',unit:'勝',
   art:`<rect width="100" height="100" fill="#2a3756"/><rect y="78" width="100" height="22" fill="#2f8a5b"/><path d="M0 78h100" stroke="#fff" stroke-width="2"/><rect x="49" y="50" width="2.5" height="28" fill="#d1d1d6"/><rect x="47" y="48" width="6" height="3" fill="#fff"/><path d="M22 78l-4-8M22 78l4-8" stroke="#0a84ff" stroke-width="0"/><path d="M20 76v-18M20 66l-5 10M20 66l5 10" stroke="#0a84ff" stroke-width="3.5" stroke-linecap="round"/><circle cx="20" cy="52" r="5" fill="#0a84ff"/><path d="M24 58l8-14" stroke="#d1d1d6" stroke-width="2"/><ellipse cx="34" cy="40" rx="5" ry="7" fill="none" stroke="#fff" stroke-width="2" transform="rotate(30 34 40)"/><path d="M80 76v-18M80 66l-5 10M80 66l5 10" stroke="#ff375f" stroke-width="3.5" stroke-linecap="round"/><circle cx="80" cy="52" r="5" fill="#ff375f"/><path d="M40 34q20-26 36 2" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 3"/><g transform="translate(64 20) rotate(40)"><path d="M-9-4l9 2v4l-9 2z" fill="#fff"/><circle cx="1" r="2.8" fill="#ff9f0a"/></g>`},
  {id:'pelt',cat:'action',d3:1,max:4,mp:2,name:'Pelt',genre:'ドッジボール',tag:'拾って当てる。飛んできたら、キャッチで返す。',unit:'勝',
-  art:`<rect width="100" height="100" fill="#d9a066"/><g fill="#fff" fill-opacity=".08"><rect y="10" width="100" height="8"/><rect y="34" width="100" height="8"/><rect y="58" width="100" height="8"/><rect y="82" width="100" height="8"/></g><rect x="6" y="6" width="88" height="88" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M6 50h88" stroke="#fff" stroke-width="2.5"/><circle cx="34" cy="26" r="8" fill="#ff375f" stroke="#1c1c1e" stroke-width="2"/><circle cx="64" cy="74" r="8" fill="#0a84ff" stroke="#fff" stroke-width="2"/><path d="M58 64l-14-22" stroke="#fff" stroke-opacity=".6" stroke-width="6" stroke-linecap="round"/><circle cx="44" cy="40" r="6" fill="#ff453a" stroke="#fff" stroke-width="1.5"/>`}
+  art:`<rect width="100" height="100" fill="#d9a066"/><g fill="#fff" fill-opacity=".08"><rect y="10" width="100" height="8"/><rect y="34" width="100" height="8"/><rect y="58" width="100" height="8"/><rect y="82" width="100" height="8"/></g><rect x="6" y="6" width="88" height="88" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M6 50h88" stroke="#fff" stroke-width="2.5"/><circle cx="34" cy="26" r="8" fill="#ff375f" stroke="#1c1c1e" stroke-width="2"/><circle cx="64" cy="74" r="8" fill="#0a84ff" stroke="#fff" stroke-width="2"/><path d="M58 64l-14-22" stroke="#fff" stroke-opacity=".6" stroke-width="6" stroke-linecap="round"/><circle cx="44" cy="40" r="6" fill="#ff453a" stroke="#fff" stroke-width="1.5"/>`},
+ {id:'boom',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Boom',genre:'爆弾迷路',tag:'箱をこわして力をつけ、爆風で追いつめる。',unit:'勝'},
+ {id:'floe',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Floe',genre:'氷くずし',tag:'踏んだ氷は落ちる。走って、飛んで、最後まで残る。',unit:'勝'},
+ {id:'armada',cat:'vehicle',d3:1,max:4,mp:2,isNew:1,name:'Armada',genre:'帆船の海戦',tag:'風を読んで回り込み、横腹の大砲で撃ち合う。',unit:'勝'},
+ {id:'loot',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Loot',genre:'宝の運び合い',tag:'欲ばるほど重い。運んで、ぶつけて、盗む。',unit:'勝'},
+ {id:'turbo',cat:'vehicle',img:1,isNew:1,name:'Turbo',genre:'3D レース',tag:'ドリフトでためて抜き去る。8 台で 6 つのコースへ。',unit:'星'},
+ {id:'nova',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Nova',genre:'宇宙シューティング',tag:'編隊を撃ち抜き、機体を強化して、ボスへ。',unit:'点'},
+ {id:'citadel',cat:'puzzle',img:1,isNew:1,name:'Citadel',genre:'タワーディフェンス',tag:'砲台で迷路を組み、20 の波をしのぐ。',unit:'星'},
+ {id:'gyro',cat:'action',img:1,isNew:1,name:'Gyro',genre:'玉ころがし',tag:'空の道を転がり、飛び、宝石を集める。',unit:'星'},
+ {id:'vault',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Vault',genre:'奥行きブロック崩し',tag:'奥へ打ち返す。立体になったブロック崩し。',unit:'点'},
+ {id:'terra',cat:'puzzle',img:1,mp:3,max:8,isNew:1,name:'Terra',genre:'島づくり',tag:'六角の土地をつないで、島を豊かに育てる。',unit:'点'},
 ];
-const ico=(g,k)=>g.d3?`<svg viewBox="0 0 100 100" aria-hidden="true"><image href="assets/${g.id}.jpg" x="-17" y="0" width="134" height="100" preserveAspectRatio="xMidYMid slice"/></svg>`:`<svg viewBox="0 0 100 100" aria-hidden="true">${g.art.replace(/id="(\w+)"/g,`id="$1${k}"`).replace(/url\(#(\w+)\)/g,`url(#$1${k})`)}</svg>`;
+const ico=(g,k)=>g.d3||g.img?`<svg viewBox="0 0 100 100" aria-hidden="true"><image href="assets/${g.id}.jpg" x="-17" y="0" width="134" height="100" preserveAspectRatio="xMidYMid slice"/></svg>`:`<svg viewBox="0 0 100 100" aria-hidden="true">${g.art.replace(/id="(\w+)"/g,`id="$1${k}"`).replace(/url\(#(\w+)\)/g,`url(#$1${k})`)}</svg>`;
 
 /* 日付（ローカル） */
 const d=new Date();$('date').textContent=`${d.getMonth()+1}月${d.getDate()}日 ${'日月火水木金土'[d.getDay()]}曜日`;
@@ -598,10 +610,10 @@ $('feature').dataset.id=F.id;
 let cat=Kit.store.get('arcade-home-cat','all');
 const CAT={vehicle:['乗り物','走る、飛ぶ、停める','#ff9f0a','#ff375f'],action:['アクション','反射神経で','#ff453a','#bf5af2'],puzzle:['パズル','じっくり考える','#0a84ff','#5e5ce6'],sports:['スポーツ','狙って、競う','#30d158','#0a9396'],other:['その他','対局、ダイス、箱庭','#5e5ce6','#1c1c1e']};
 const plays=()=>{try{const v=JSON.parse(Kit.store.get('arcade-plays','{}'));return v&&typeof v==='object'?v:{}}catch(e){return{}}};
-const tiles=list=>list.map(g=>`<button class="tile" data-id="${g.id}" aria-label="${g.name}をプレイ"><span class="pic">${g.d3?`<img src="assets/${g.id}.jpg" alt="" loading="lazy" width="480" height="360">`:ico(g,'s'+g.id).replace('<svg','<svg preserveAspectRatio="xMidYMid slice"')}</span><span class="meta"><span class="t"><b>${g.name}</b><span>${g.tag}</span></span><span class="get">プレイ</span></span></button>`).join('');
+const tiles=list=>list.map(g=>`<button class="tile" data-id="${g.id}" aria-label="${g.name}をプレイ"><span class="pic">${g.d3||g.img?`<img src="assets/${g.id}.jpg" alt="" loading="lazy" width="480" height="360">`:ico(g,'s'+g.id).replace('<svg','<svg preserveAspectRatio="xMidYMid slice"')}</span><span class="meta"><span class="t"><b>${g.name}</b><span>${g.tag}</span></span><span class="get">プレイ</span></span></button>`).join('');
 const rm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
 for(const sec of document.querySelectorAll('.shelf-sec')){const k=sec.dataset.shelf,sh=sec.querySelector('.shelf');
-  sh.innerHTML=tiles(k==='d3'?G.filter(g=>g.d3):k==='mp'?G.filter(g=>g.mp&&!g.d3).sort((a,b)=>({2:0,1:1,3:2}[a.mp])-({2:0,1:1,3:2}[b.mp])):G.filter(g=>g.cat===k));
+  sh.innerHTML=tiles(k==='new'?G.filter(g=>g.isNew):k==='d3'?G.filter(g=>g.d3):k==='mp'?G.filter(g=>g.mp&&!g.d3).sort((a,b)=>({2:0,1:1,3:2}[a.mp])-({2:0,1:1,3:2}[b.mp])):G.filter(g=>g.cat===k));
   const step=d=>sh.scrollBy({left:d*(sh.querySelector('.tile').offsetWidth+14),behavior:rm()});
   sh.addEventListener('click',e=>{const t=e.target.closest('.tile');if(t)launch(t.dataset.id)});
   sec.querySelectorAll('.arr').forEach(b=>b.addEventListener('click',()=>step(+b.dataset.dir)));

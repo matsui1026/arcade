@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Terra</title>
+<meta name="description" content="六角形の土地をつないで島を広げる、3D のタイルパズル。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.controls{display:flex;flex-direction:column;gap:8px}
+.crow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.crow.two{grid-template-columns:2.4fr 1fr;grid-auto-columns:auto}
+.cb{border:0;border-radius:16px;background:var(--card);color:var(--ink);font:700 14px var(--font);height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;box-shadow:0 3px 0 light-dark(#d9d9e3,#0e0e12);touch-action:manipulation}
+.cb small{font-size:12px;opacity:.7;font-variant-numeric:tabular-nums}.cb i{width:18px;height:6px;border-radius:3px;background:var(--c)}
+.cb.on{outline:3px solid var(--c);outline-offset:-3px}.cb.no{opacity:.45}.cb:active{transform:translateY(2px);box-shadow:none}.cb:disabled{opacity:.45}
+.crow.two .cb{height:46px}.cb.go{background:var(--ui);color:#fff}.cb.up{background:#22a559;color:#fff}
+.crow .cb{height:60px}.ds{text-align:center;font:600 13px var(--font);opacity:.75;min-height:18px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">島づくり</div><h1>Terra</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>得点</span></div><div class="stat"><b id="s1">0</b><span>残り</span></div><div class="stat"><b id="s2">0</b><span>願い</span></div></div>
+  <div class="board" id="board" aria-label="Terra の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+  <div class="controls" id="controls"><button class="ctl big" id="nb" data-act="b">回す<small></small></button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/world.js"></script>
+<script>
+{
+/* 六角形の土地を置いて島を育てる。どの土地も「隣に何があるか」で点が決まる */
+const {clamp,lerp,many}=World;const RAD=4,HX=1,SQ=Math.sqrt(3);const DIR=[[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]];
+const LD=[
+ {n:'森',c:'#4fae58',t:'隣の森 +3、山 +1'},
+ {n:'畑',c:'#f0c64a',t:'隣の畑 +2、川 +2'},
+ {n:'家',c:'#ffb48a',t:'隣の土地の種類 ×3'},
+ {n:'川',c:'#49b4f2',t:'隣の川 +4、山 +2。3 つ以上の川にふれると −4'},
+ {n:'山',c:'#a9acbd',t:'隣の山 +4、森 +2、家 −3'},
+ {n:'風車',c:'#f6efe2',t:'隣の畑 +5、隣の風車 −5'},
+ {n:'灯台',c:'#ff7b72',t:'隣の海 +3、川 +2'},
+ {n:'社',c:'#e2574c',t:'隣の森 +3、山 +3、家 +3'}];
+const DECK=[9,9,8,8,6,4,3,3];
+World.run({id:'terra',title:'Terra',unit:'点',net:1,lead:'50 枚の土地で、海に浮かぶ島を作る。何の隣に置くかで点が決まる。',
+ help:[['置く','下の 3 枚から選び、光るます目をタップ'],['数字','そのます目に置いたときに入る点'],['つながり','同じ土地が 4 つ、7 つとつながるたびに、大きな点'],['願い','左上の願いをかなえると 40 点。すぐに次の願いが出る'],['見回す','画面をなぞると島が回る']],
+ stage:{fov:34,far:120,sky:['#4fb3f5','#dff5ff'],fog:'#cdeeff',fogNear:36,fogFar:80,shadow:12,noFloor:1,sunI:2.6},
+ make(K,A){const T=K.T,std=K.std;const ctl=document.getElementById('controls');const key=(q,r)=>q+','+r;const P=(q,r)=>[HX*1.5*q,HX*SQ*(r+q/2)];const CELL=[];for(let q=-RAD;q<=RAD;q++)for(let r=-RAD;r<=RAD;r++)if(Math.abs(q+r)<=RAD)CELL.push([q,r]);
+  let bd,hand,deck,sel,score,left,wish,done,yaw=0,yv=0,t,over,grp=new T.Group(),mv=[],vals={},hov=null,seed;K.scene.add(grp);
+  const hexG=(r,h,b=.05)=>{const s=new T.Shape();for(let i=0;i<6;i++){const a=i*Math.PI/3;s[i?'lineTo':'moveTo'](Math.cos(a)*(r-b),Math.sin(a)*(r-b))}const g=new T.ExtrudeGeometry(s,{depth:h-b*2,bevelEnabled:true,bevelSize:b,bevelThickness:b,bevelSegments:2});g.rotateX(-Math.PI/2);g.translate(0,b,0);return g};
+  const tg=hexG(.97,.42),M={};const mat=(c,...a)=>M[c+a]||(M[c+a]=std(c,...(a.length?a:[.8])));
+  const sea=new T.Mesh(new T.PlaneGeometry(160,160,60,60),new T.MeshStandardMaterial({color:'#2f9be0',roughness:.22,metalness:.25,flatShading:true}));sea.rotation.x=-Math.PI/2;sea.position.y=-.32;sea.receiveShadow=true;K.scene.add(sea);const sp=sea.geometry.attributes.position,sb=sp.array.slice();const sand=K.mesh(hexG(8.55,.34,.12),mat('#f0dcae',.95));sand.rotation.y=Math.PI/6;sand.position.y=-.36;grp.add(sand);
+  const slots=many(K,hexG(.9,.08,.02),new T.MeshStandardMaterial({color:'#fff',transparent:true,opacity:.55,roughness:.6}),61,false);grp.add(slots.m);
+  const tree=(g,x,z,s,c='#3f9a4c')=>{const a=K.mesh(new T.CylinderGeometry(.03,.045,.16,5),mat('#7a5233'));a.position.set(x,.48,z);const b=K.mesh(new T.ConeGeometry(.17*s,.42*s,7),mat(c,.85));b.position.set(x,.52+.24*s,z);g.add(a,b)};
+  function tile(k,q,r,big){const g=new T.Group(),[x,z]=P(q,r);g.position.set(x,0,z);const o=LD[k];const m=K.mesh(tg,mat({5:'#9fd06a',6:'#e9d7a6',7:'#8fc774',2:'#a8d66f'}[k]||o.c,.85));g.add(m);let sd=(q*31+r*17+99)%97;const rn=()=>{sd=(sd*53+11)%97;return sd/97};const add=(p,x,y,z)=>{p.position.set(x,y,z);g.add(p);return p};
+   if(k===0){for(let i=0;i<8;i++){const a=i*2.4,d=.18+(i%4)*.17;tree(g,Math.cos(a)*d,Math.sin(a)*d,.9+rn()*.7,rn()<.3?'#5fb552':'#358a47')}}
+   if(k===1){for(let i=-2;i<=2;i++){const b=add(K.mesh(new T.BoxGeometry(.18,.13,1.5-Math.abs(i)*.32),mat(i%2?'#f7d774':'#e0ac2f',.9)),i*.31,.47,0)}}
+   if(k===2){const H=[[-.32,-.22,'#ff6b5a'],[.34,-.1,'#4f8cff'],[-.02,.42,'#ff9f43']];H.forEach(([a,b,c],i)=>{const h=.34+rn()*.16;add(K.mesh(new T.BoxGeometry(.36,h,.34),mat('#fff6e6')),a,.42+h/2,b);const rf=add(K.mesh(new T.ConeGeometry(.33,.26,4),mat(c,.6)),a,.42+h+.13,b);rf.rotation.y=Math.PI/4;add(K.mesh(new T.BoxGeometry(.09,.13,.02),mat('#8a5a3a')),a,.49,b+.18)});tree(g,.42,.42,.7)}
+   if(k===3){m.material=mat('#3aa6ee',.12,.2);for(let i=0;i<3;i++){const b=add(new T.Mesh(new T.TorusGeometry(.16+i*.04,.018,6,18,2.4),mat('#d9f4ff',.3)),(i-1)*.36,.43,(i%2-.5)*.5);b.rotation.x=-Math.PI/2}}
+   if(k===4){[[0,0,.72,1.15],[-.4,.28,.42,.62],[.42,.2,.38,.55]].forEach(([a,b,c,h],i)=>{const p=add(K.mesh(new T.ConeGeometry(c*.72,h,6),std('#8d92a8',.95,0,{flatShading:true})),a,.4+h/2,b);p.rotation.y=i+rn()*2;if(!i){const s=add(K.mesh(new T.ConeGeometry(c*.27,h*.36,6),mat('#fff')),a,.4+h*.83,b);s.rotation.y=p.rotation.y}})}
+   if(k===5){add(K.mesh(new T.CylinderGeometry(.17,.27,.8,10),mat('#fff6e6')),0,.82,0);add(K.mesh(new T.ConeGeometry(.24,.26,10),mat('#d8574a')),0,1.35,0);const f=new T.Group();f.position.set(0,1.14,.26);for(let i=0;i<4;i++){const w=K.mesh(new T.BoxGeometry(.13,.56,.03),mat('#fff'));w.position.set(Math.sin(i*1.571)*.33,Math.cos(i*1.571)*.33,0);w.rotation.z=-i*1.571;f.add(w)}g.add(f);g.sp=f}
+   if(k===6){for(let i=0;i<4;i++)add(K.mesh(new T.CylinderGeometry(.2-i*.025,.225-i*.025,.28,14),mat(i%2?'#ff6157':'#fff')),0,.56+i*.28,0);add(K.mesh(new T.CylinderGeometry(.13,.13,.17,12),std('#fff3a8',.2,0,{emissive:'#ffcf3f',emissiveIntensity:1})),0,1.63,0);add(K.mesh(new T.ConeGeometry(.19,.17,12),mat('#d8574a')),0,1.8,0)}
+   if(k===7){for(const s of [-1,1])add(K.mesh(new T.CylinderGeometry(.05,.06,.8,8),mat('#e2473c',.5)),s*.32,.8,.36);add(K.mesh(new T.BoxGeometry(1,.1,.12),mat('#e2473c',.5)),0,1.2,.36);add(K.mesh(new T.BoxGeometry(.78,.07,.09),mat('#e2473c',.5)),0,1.0,.36);add(K.mesh(new T.BoxGeometry(.56,.34,.4),mat('#fff6e6')),0,.6,-.28);const p=add(K.mesh(new T.ConeGeometry(.54,.3,4),mat('#3f5a7a',.6)),0,.92,-.28);p.rotation.y=Math.PI/4;tree(g,-.55,-.2,.9);tree(g,.55,-.2,.9)}
+   grp.add(g);return g}
+  const nb=(q,r)=>DIR.map(([a,b])=>[q+a,r+b]);const at=(q,r)=>{const c=bd[key(q,r)];return c?c.k:-1};const inside=(q,r)=>Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r))<=RAD;
+  function val(k,q,r){const N=nb(q,r),n=i=>N.filter(([a,b])=>at(a,b)===i).length;const sea=N.filter(([a,b])=>!inside(a,b)).length;let v=2;if(k===0)v+=n(0)*3+n(4);if(k===1)v+=n(1)*2+n(3)*2;if(k===2)v+=new Set(N.map(([a,b])=>at(a,b)).filter(i=>i>=0&&i!==2)).size*3;if(k===3)v+=n(3)>=3?-6:n(3)*4+n(4)*2;if(k===4)v+=n(4)*4+n(0)*2-n(2)*3;if(k===5)v+=n(1)*5-n(5)*5;if(k===6)v+=sea*3+n(3)*2;if(k===7)v+=(n(0)+n(4)+n(2))*3;return v}
+  function group(q,r){const k=at(q,r),S=new Set([key(q,r)]),Q=[[q,r]];while(Q.length){const [a,b]=Q.pop();for(const [c,d] of nb(a,b))if(at(c,d)===k&&!S.has(key(c,d))){S.add(key(c,d));Q.push([c,d])}}return S.size}
+  const cnt=k=>Object.values(bd).filter(c=>c.k===k).length,maxG=k=>Math.max(0,...Object.values(bd).filter(c=>c.k===k).map(c=>group(c.q,c.r)));const near=(k,j,n)=>Object.values(bd).some(c=>c.k===k&&nb(c.q,c.r).filter(([a,b])=>at(a,b)===j).length>=n);
+  const WS=[['森を 5 つつなげる',()=>maxG(0),5],['畑を 5 つつなげる',()=>maxG(1),5],['川を 5 つつなげる',()=>maxG(3),5],['山を 3 つつなげる',()=>maxG(4),3],['家を 3 つつなげる',()=>maxG(2),3],['風車の隣に畑を 3 つ',()=>near(5,1,3)?1:0,1],['社の隣に森を 2 つ',()=>near(7,0,2)?1:0,1],['灯台の隣に川',()=>near(6,3,1)?1:0,1],['家の隣に社',()=>near(2,7,1)?1:0,1],['森を 9 つ置く',()=>cnt(0),9],['畑を 8 つ置く',()=>cnt(1),8],['家を 7 つ置く',()=>cnt(2),7],['森を 8 つつなげる',()=>maxG(0),8],['畑を 7 つつなげる',()=>maxG(1),7],['山の隣に川を 2 つ',()=>near(4,3,2)?1:0,1]];
+  function newWish(){const L=WS.map((w,i)=>i).filter(i=>!wish.includes(i)&&!done.has(i)&&WS[i][1]()<WS[i][2]);if(L.length)wish.push(L[Math.floor(rnd()*L.length)])}
+  let rnd=Math.random;const draw=()=>{if(deck.length)hand.push(deck.pop())};
+  function start(){for(const c of Object.values(bd||{}))grp.remove(c.g);bd={};seed=Math.floor(Math.random()*1e9);rnd=Kit.rng(seed);deck=[];DECK.forEach((n,k)=>{for(let i=0;i<n;i++)deck.push(k)});for(let i=deck.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}hand=[];wish=[];done=new Set();sel=0;score=0;t=0;over=0;mv=[];lay(4,0,0);draw();draw();draw();newWish();newWish();calc();ui();A.hint('土地を選んで、光るます目をタップ',5)}
+  function lay(k,q,r){const g=tile(k,q,r);bd[key(q,r)]={k,q,r,g};mv.push({g,l:0})}
+  const open=()=>CELL.filter(([q,r])=>!bd[key(q,r)]&&nb(q,r).some(([a,b])=>bd[key(a,b)]));
+  function calc(){vals={};if(hand[sel]!=null)for(const [q,r] of open())vals[key(q,r)]=val(hand[sel],q,r)}
+  function place(q,r){if(over||vals[key(q,r)]==null)return;const k=hand[sel],v=vals[key(q,r)],[x,z]=P(q,r);lay(k,q,r);let add=v;score+=v;const w=pos(x,1,z);A.pop((v>=0?'+':'')+v,...w,v>9?'#ffd23f':v<0?'#ff8a8a':'#fff',v>9?26:19);Kit.thump(.35);Kit.tone(440+Math.max(0,v)*26,.1,'triangle',.07);K.burst(...pos(x,.2,z),['#fff','#f0dcae'],9,4);const n=group(q,r);if(n===4||n===7||n===10){const b={4:15,7:35,10:60}[n];score+=b;setTimeout(()=>{A.big(LD[k].n+'が '+n+' つつながった +'+b,'#9dffb4',1.4);Kit.chord([659,880,1047],.1,'triangle',.07)},260);for(const c of Object.values(bd))if(c.k===k)mv.push({g:c.g,l:.12})}
+   hand.splice(sel,1);draw();sel=Math.min(sel,Math.max(0,hand.length-1));for(const i of wish.slice())if(WS[i][1]()>=WS[i][2]){wish.splice(wish.indexOf(i),1);done.add(i);score+=40;setTimeout(()=>{A.big('願いがかなった +40','#ffe08a',1.5);Kit.chord([523,659,784,1047],.12,'triangle',.08)},n===4||n===7?1500:300);newWish()}calc();ui();
+   if(!hand.length||!open().length){over=1;const kinds=[0,1,2,3,4].map(i=>[LD[i].n,maxG(i)]).sort((a,b)=>b[1]-a[1])[0];A.over({title:score>=880?'伝説の島':score>=700?'豊かな島':score>=500?'にぎやかな島':'静かな島',score,rows:[['得点',score],['かなえた願い',done.size],['いちばん大きな'+kinds[0],kinds[1]+' つ']],wait:1900})}}
+  function ui(){ctl.innerHTML='<div class="crow">'+hand.map((k,i)=>'<button class="cb'+(i===sel?' on':'')+'" style="--c:'+LD[k].c+'" data-act="'+i+'"><i></i><b>'+LD[k].n+'</b></button>').join('')+'</div><div class="ds">'+(hand[sel]!=null?LD[hand[sel]].t:'')+'</div>';A.stat(0,score);A.stat(1,hand.length+deck.length);A.stat(2,done.size)}
+  const pos=(x,y,z)=>{const c=Math.cos(yaw),s=Math.sin(yaw);return[x*c+z*s,y,-x*s+z*c]};
+  function step(dt){t+=dt;const a=A.axis()[0];if(a)yv=a*1.4}
+  function frame(dt){const n=performance.now()/1000;yaw+=yv*dt;yv*=Math.pow(.04,dt);if(A.state==='menu')yaw+=dt*.12;grp.rotation.y=yaw;for(let i=0;i<sp.count;i++)sp.array[i*3+2]=Math.sin(sb[i*3]*.9+n*1.2)*.05+Math.cos(sb[i*3+1]*.8+n)*.05;sp.needsUpdate=true;mv=mv.filter(m=>{m.l+=dt;const k=Math.min(1,m.l/.38),e=1+Math.sin(k*Math.PI*2.2)*(1-k)*.28;m.g.position.y=m.l<.12?(1-m.l/.12)*1.5:0;m.g.scale.set(1/Math.sqrt(e),e,1/Math.sqrt(e));if(k>=1)m.g.scale.set(1,1,1);return k<1});for(const c of Object.values(bd))if(c.g.sp)c.g.sp.rotation.z=n*1.6;
+   slots.begin();const mx=Math.max(1,...Object.values(vals));if(!over)for(const s in vals){const [q,r]=s.split(',').map(Number),[x,z]=P(q,r),v=vals[s];const h=hov===s;slots.add(x,h?.16:0,z,h?1.05:1,1,h?1.05:1,0,v<=2?'#d6e4ee':v>=mx?'#ffe066':v>mx*.6?'#c9f59a':'#eaf6ff')}slots.end();
+   const as=K.w/K.h,d=Math.max(17,9.4/Math.tan(17*Math.PI/180)/as*.98);K.setCam(0,d*.76,d*.65,0,0,.55);K.sunAt(0,0,0)}
+  function hud(x,w,h){if(!over)for(const s in vals){const [q,r]=s.split(',').map(Number),[a,b]=P(q,r),p=K.xyz(...pos(a,.15,b));A.text(vals[s],p[0],p[1]+6,hov===s?22:15,vals[s]<0?'#ff9a9a':'#fff')}
+   x.textAlign='left';wish.forEach((i,j)=>{const W=WS[i],y=14+j*36;x.font='700 13px -apple-system,"Hiragino Sans",system-ui';const tx=W[0]+(W[2]>1?'　'+Math.min(W[2],W[1]())+' / '+W[2]:''),tw=x.measureText(tx).width+42;x.fillStyle='rgba(14,30,54,.6)';x.beginPath();x.roundRect(14,y,tw,30,15);x.fill();x.fillStyle='#ffd23f';x.font='800 13px system-ui';x.fillText('◆',25,y+20);x.fillStyle='#fff';x.font='700 13px -apple-system,"Hiragino Sans",system-ui';x.fillText(tx,43,y+20)})}
+  const cell=p=>{const [x,z]=K.pickY(p.x,p.y,.05),c=Math.cos(-yaw),s=Math.sin(-yaw),a=x*c+z*s,b=-x*s+z*c;let bk=null,bd2=1.05;for(const k in vals){const [q,r]=k.split(',').map(Number),[u,v]=P(q,r),d=Math.hypot(u-a,v-b);if(d<bd2){bd2=d;bk=k}}return bk};
+  return{start,step,frame,hud,score:()=>score,down(p){hov=cell(p)},move(p){if(Math.abs(p.x-p.x0)>12)p.dr=1;if(p.dr){hov=null;yaw+=p.dx*.008;yv=p.dx*.3}},up(p){if(!p.dr&&hov&&hov===cell(p))place(...hov.split(',').map(Number));hov=null},act(a,on){if(on&&hand[+a]!=null){sel=+a;calc();ui();Kit.tone(520,.04)}},key(k,on){if(on&&/[123]/.test(k)&&hand[k-1]!=null){sel=k-1;calc();ui()}},
+   dbg:{auto(){let b=null;for(let i=0;i<hand.length;i++){sel=i;calc();for(const s in vals)if(!b||vals[s]>b[2])b=[i,s,vals[s]]}if(b){sel=b[0];calc();place(...b[1].split(',').map(Number))}},get info(){return[score,hand.length+deck.length,done.size]}}}}});
+}
+</script>
+</body>
+</html>
