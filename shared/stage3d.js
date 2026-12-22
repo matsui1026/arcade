@@ -1,0 +1,141 @@
+/* Arcade の 3D 舞台（three.js を使う）。versus.js が、scene を持つゲームのときだけ読み込む。
+   ゲームの座標（幅 aw・高さ ah）をそのまま使う。上から見るゲームは (x, y) を床の (x, z) に、
+   横から見るゲームは (x, y) を (x, 高さ) に置く。1 単位 = 10。
+   Stage3D.make(host, {aw, ah, side, sky:[上,下], ground, light}) -> K
+     K.pawn(色) K.ball(色,r,{style}) K.box K.disc K.floor K.tree K.sparks K.put(obj,x,y,高さ)
+     K.view(rot, flat)  見る向き。flat=true は真上から（1 台で 2 人のとき）
+     K.pick(px,py)      画面の点 → ゲームの座標
+     K.proj(x,y,h)      ゲームの座標 → 画面の点
+     K.render(dt)
+*/
+(function(){
+'use strict';
+const U=10;
+function make(host,o){
+  const T=window.THREE;const AW=o.aw,AH=o.ah,side=!!o.side;
+  const cv=document.createElement('canvas');cv.className='gl';cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block';
+  const R=new T.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});
+  R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.toneMapping=T.LinearToneMapping;R.toneMappingExposure=(o.exposure||1.12)*.9;
+  host.insertBefore(cv,host.firstChild);
+  const S=new T.Scene();
+  /* 空：上下のグラデーション */
+  const sky=(()=>{const c=document.createElement('canvas');c.width=4;c.height=256;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);(o.sky||['#6db9f7','#dff1ff']).forEach((k,i,a)=>g.addColorStop(i/(a.length-1),k));x.fillStyle=g;x.fillRect(0,0,4,256);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t})();
+  S.background=sky;/* 空は光の設定に影響されない */
+  if(o.fog)S.fog=new T.Fog(o.fog,o.fogNear||26,o.fogFar||60);
+  /* 映り込み */
+  try{const pm=new T.PMREMGenerator(R),es=new T.Scene();es.background=new T.Color('#56657c');
+    const pl=(c,i,x,y,z,w,h)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(i),side:T.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);es.add(m)};
+    pl('#ffffff',3.2,0,9,2,9,5);pl('#cfe6ff',1.6,-9,4,0,5,8);pl('#ffe2c4',1.4,9,3,3,5,7);pl('#3b4456',1,0,-8,0,30,30);
+    S.environment=pm.fromScene(es,.04).texture;pm.dispose()}catch(e){}
+  const hemi=new T.HemisphereLight(o.hemi||'#eaf4ff',o.hemiG||'#8a7a66',o.hemiI==null?.7:o.hemiI);S.add(hemi);
+  const sun=new T.DirectionalLight(o.sun||'#fff3dd',o.sunI==null?2.35:o.sunI);const cx=AW/2*U,cz=side?0:AH/2*U,cy=side?AH*.3*U:0;
+  sun.position.set(cx-5,cy+14,cz+(side?9:5));sun.target.position.set(cx,cy,cz);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.radius=4;sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;
+  const sp=Math.max(AW,AH)*U*.78;Object.assign(sun.shadow.camera,{left:-sp,right:sp,top:sp,bottom:-sp,near:1,far:44});S.add(sun,sun.target);
+
+  const cam=new T.PerspectiveCamera(32,1,.5,200);
+  const std=(color,r=.55,m=0,x)=>new T.MeshStandardMaterial(Object.assign({color,roughness:r,metalness:m},x));
+  const mesh=(g,m,cast=true,recv=true)=>{const q=new T.Mesh(g,m);q.castShadow=cast;q.receiveShadow=recv;return q};
+  const K={T,scene:S,cam,sun,hemi,cv,U,std,mesh,renderer:R,AW,AH};
+  K.add=(...a)=>{S.add(...a);return a[0]};
+  /* 位置を決める：上から見るゲーム (x,y,高さ)、横から見るゲーム (x,y,奥行き) */
+  K.put=(q,x,y,h=0)=>{if(side)q.position.set(x*U,(AH-y)*U,h*U);else q.position.set(x*U,h*U,y*U);return q};
+  K.gy=y=>(AH-y)*U;
+  K.tex=(w,h,paint,rep)=>{const c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;if(rep){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rep[0],rep[1])}return t};
+  /* 角の丸い板 */
+  K.slab=(w,h,d,r,mat,bev=.06)=>{const s=new T.Shape(),x=-w/2,y=-h/2;r=Math.min(r,w/2,h/2);s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
+    const g=new T.ExtrudeGeometry(s,{depth:d,bevelEnabled:bev>0,bevelSize:bev,bevelThickness:bev,bevelSegments:3,curveSegments:8});g.rotateX(-Math.PI/2);return mesh(g,mat)};
+  /* 床：絵を描いた板。w,h はゲーム単位 */
+  K.floor=(paint,x=o.fx||0)=>{const px=1024/Math.max(AW,AH);const t=K.tex(Math.round(AW*px),Math.round(AH*px),(c,w,h)=>{c.scale(w/AW,h/AH);paint(c)});const m=mesh(new T.PlaneGeometry(AW*U,AH*U),std('#fff',.72,0,{map:t}),false,true);m.rotation.x=-Math.PI/2;m.position.set(AW/2*U,.012,AH/2*U);S.add(m);return m};
+  K.ground=(color,y=-.02,paint,rep)=>{const m=mesh(new T.CircleGeometry(90,48),std(color,.95,0,paint?{map:K.tex(256,256,paint,rep||[40,40])}:{}),false,true);m.rotation.x=-Math.PI/2;m.position.set(AW/2*U,y,side?0:AH/2*U);S.add(m);return m};
+  /* 外わく（上から見る盤） */
+  K.frame=(mat,h=.5,t=.35,pad=0)=>{const g=new T.Group(),w=AW*U+pad*2,d=AH*U+pad*2;for(const [x,z,a,b] of [[0,-d/2-t/2,w+t*2,t],[0,d/2+t/2,w+t*2,t],[-w/2-t/2,0,t,d],[w/2+t/2,0,t,d]]){const m=K.slab(a,b,h,.1,mat,.05);m.position.set(x,0,z);g.add(m)}g.position.set(AW/2*U,0,AH/2*U);S.add(g);return g};
+  /* 人形：丸い体・目・足。dir は進む向き */
+  K.pawn=(color,s=1,opt={})=>{const g=new T.Group(),b=new T.Group();g.add(b);const mat=std(color,.42,.02);
+    const body=mesh(new T.SphereGeometry(1,28,22),mat);body.scale.set(.92,1.08,.86);body.position.y=1.12;b.add(body);
+    const belly=mesh(new T.SphereGeometry(.72,20,16),std(new T.Color(color).lerp(new T.Color('#fff'),.62),.6),false);belly.scale.set(.9,.95,.5);belly.position.set(0,.98,.47);b.add(belly);
+    const eyes=[];for(const x of [-.33,.33]){const e=mesh(new T.SphereGeometry(.24,16,12),std('#fff',.25),false);e.scale.set(.9,1.15,.55);e.position.set(x,1.5,.62);const p=mesh(new T.SphereGeometry(.135,12,10),std('#15151c',.15),false);p.scale.set(.95,1.15,.6);p.position.set(x*.94,1.5,.76);const hl=mesh(new T.SphereGeometry(.045,8,6),new T.MeshBasicMaterial({color:'#fff'}),false,false);hl.position.set(x*.94+.05,1.58,.85);b.add(e,p,hl);eyes.push(e,p,hl)}
+    const ck=std('#ff8aa5',.7,0,{transparent:true,opacity:.75});for(const x of [-.56,.56]){const c=mesh(new T.SphereGeometry(.13,10,8),ck,false,false);c.scale.set(1,.6,.4);c.position.set(x,1.22,.6);b.add(c)}
+    const feet=[],arms=[];const dk=std(new T.Color(color).multiplyScalar(.62),.5);for(const x of [-.38,.38]){const f=mesh(new T.SphereGeometry(.3,14,10),dk);f.scale.set(.85,.6,1.2);f.position.set(x,.16,.08);g.add(f);feet.push(f);
+      const a=mesh(new T.SphereGeometry(.24,12,10),mat);a.position.set(x*2.45,1.05,.2);b.add(a);arms.push(a)}
+    if(opt.band){const h=mesh(new T.TorusGeometry(.84,.1,8,28),std(opt.band,.6));h.rotation.x=Math.PI/2;h.position.y=1.78;h.scale.set(.86,.8,1);b.add(h)}
+    g.scale.setScalar(s);S.add(g);
+    let ph=0,sq=0,hop=0,yaw=opt.yaw||0;const me={g,body:b,mat,arms,feet,eyes,
+      /* v 速さ(0..1)、dir 向き(ラジアン・+z が 0) */
+      pose(dt,v,dir,extra={}){ph+=dt*(6+v*16);if(dir!=null){let d=dir-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));yaw+=d*Math.min(1,dt*14)}g.rotation.y=yaw;
+        const w=Math.min(1,v*1.6);sq+=(0-sq)*Math.min(1,dt*9);hop=Math.max(0,hop-dt*3);const bob=Math.abs(Math.sin(ph))*.2*w+Math.sin(ph*.35)*.02,h=hop>0?Math.sin(hop*Math.PI)*1.1:0;
+        b.position.y=bob+h;const st=1+Math.sin(ph*2)*.045*w+sq;b.scale.set(1-sq*.5,st,1-sq*.5);b.rotation.x=.24*w+(extra.lean||0);b.rotation.z=Math.sin(ph)*.09*w+(extra.roll||0);
+        feet[0].position.z=.08+Math.sin(ph)*.42*w;feet[1].position.z=.08-Math.sin(ph)*.42*w;feet[0].position.y=.16+Math.max(0,Math.cos(ph))*.24*w+h;feet[1].position.y=.16+Math.max(0,-Math.cos(ph))*.24*w+h;
+        const up=extra.arms||0;arms[0].position.set(-.94,1.05+up*.7,.2+Math.sin(ph)*-.3*w+up*.3);arms[1].position.set(.94,1.05+up*.7,.2+Math.sin(ph)*.3*w+up*.3)},
+      squash(k=.3){sq=-k},jump(){hop=1},get yaw(){return yaw},
+      ghost(on){g.traverse(q=>{if(q.isMesh){if(!q.userData.m)q.userData.m=q.material;if(on){if(!q.userData.gm){q.userData.gm=q.material.clone();q.userData.gm.transparent=true;q.userData.gm.opacity=.28}q.material=q.userData.gm;q.castShadow=false}else{q.material=q.userData.m;q.castShadow=true}}})}};
+    return me};
+  /* 頭の上の文字（versus.js が重ねて描く） */
+  K.labels=[];K.label=(x,y,h,text,color,size)=>K.labels.push({x,y,h,text,color,size});
+  /* 参加者の人形をまとめて動かす。each(人形, p, i, 速さ, dt) が追加のしぐさを返す */
+  K.team=(colors,scale,each,opt={})=>{const L=[];let me0=null;return(S,me,dt,local)=>{
+    if(!me0)me0=K.ring(scale*1.5,'#ffffff');
+    while(L.length<S.p.length){const i=L.length,w=K.pawn(colors[i%4],scale,{band:opt.band?opt.band(i):null,yaw:side?(i%2?-1:1)*1.15:(i%2?0:Math.PI)});L.push({w,x:null,y:null,v:0,gone:0})}
+    L.forEach((q,i)=>{const p=S.p[i];q.w.g.visible=!!p;if(!p)return;const px=opt.pos?opt.pos(p,i,S):[p.x,p.y];const [x,y]=px;
+      if(q.x==null){q.x=x;q.y=y}const dx=x-q.x,dy=y-q.y,d=Math.hypot(dx,dy);q.x=x;q.y=y;const jump=d>.2;const sp=jump||dt<=0?0:d/dt/.5;q.v+=(Math.min(1.4,sp)-q.v)*Math.min(1,dt*14);
+      const ex=each?each(q.w,p,i,q.v,dt,S,q)||{}:{};let dir=ex.dir;if(dir==null&&!side&&q.v>.12&&d>1e-5&&!jump)dir=Math.atan2(dx,dy);
+      if(!ex.hold)K.put(q.w.g,x,y,ex.h||0);q.w.pose(dt,ex.v==null?q.v:ex.v,dir==null?null:dir,ex);
+      if(i===me&&!local&&!ex.noRing){me0.visible=true;if(side)me0.visible=false;else K.put(me0,x,y,.004)}});
+    if(local||!S.p[me])me0.visible=false}};
+  /* 自分の足もとの輪 */
+  K.ring=(r,color='#fff')=>{const m=new T.Mesh(new T.RingGeometry(r*.86,r,40),new T.MeshBasicMaterial({color,transparent:true,opacity:.95,depthWrite:false,side:T.DoubleSide}));m.rotation.x=-Math.PI/2;m.renderOrder=2;S.add(m);return m};
+  /* 転がる玉 */
+  K.ball=(r,mat,paint)=>{const m=mesh(new T.SphereGeometry(r,32,24),mat||std('#fff',.35,0,paint?{map:K.tex(256,128,paint)}:{}));S.add(m);let px=null,pz=null;const q=new T.Quaternion(),ax=new T.Vector3();
+    m.roll=(x,y,h)=>{K.put(m,x,y,h);if(px!=null){const dx=m.position.x-px,dz=m.position.z-pz,d=Math.hypot(dx,dz);if(d>1e-4&&d<4){ax.set(dz/d,0,-dx/d);q.setFromAxisAngle(ax,d/r);m.quaternion.premultiply(q)}}px=m.position.x;pz=m.position.z};return m};
+  /* 尾を引く */
+  K.trail=(n,r,color)=>{const im=new T.InstancedMesh(new T.SphereGeometry(r,12,8),new T.MeshBasicMaterial({color,transparent:true,opacity:.3,depthWrite:false}),n);im.frustumCulled=false;S.add(im);const pts=[],M=new T.Matrix4();
+    return{push(v,on=true){pts.unshift(on?v.clone():null);if(pts.length>n)pts.pop();for(let i=0;i<n;i++){const p=pts[i],k=p?1-(i+1)/(n+1):0;M.makeScale(k,k,k);if(p)M.setPosition(p.x,p.y,p.z);im.setMatrixAt(i,M)}im.instanceMatrix.needsUpdate=true},clear(){pts.length=0},m:im}};
+  /* 粒 */
+  const PN=260,pm=new T.InstancedMesh(new T.BoxGeometry(.2,.2,.2),new T.MeshBasicMaterial({}),PN);pm.frustumCulled=false;pm.instanceColor=new T.InstancedBufferAttribute(new Float32Array(PN*3).fill(1),3);S.add(pm);const PS=[];let pi=0;const M4=new T.Matrix4(),Q4=new T.Quaternion(),V1=new T.Vector3(),V2=new T.Vector3(),E1=new T.Euler();
+  for(let i=0;i<PN;i++){PS.push({t:1,l:1});pm.setMatrixAt(i,M4.makeScale(0,0,0))}
+  K.sparks=(x,y,h,color,n=12,sp=5,g=14)=>{const c=new T.Color();const v=K.put(new T.Object3D(),x,y,h).position;for(let i=0;i<n;i++){const p=PS[pi];p.i=pi;pi=(pi+1)%PN;const a=Math.random()*6.283,e=Math.random()*1.3,s=sp*(.4+Math.random()*.8);Object.assign(p,{x:v.x,y:v.y,z:v.z,vx:Math.cos(a)*Math.cos(e)*s,vy:Math.sin(e)*s+sp*.3,vz:Math.sin(a)*Math.cos(e)*s,t:0,l:.35+Math.random()*.4,g,r:Math.random()*6,s:.5+Math.random()*.9});c.set(Array.isArray(color)?color[i%color.length]:color);pm.setColorAt(p.i,c)}pm.instanceColor.needsUpdate=true};
+  function stepSparks(dt){for(let i=0;i<PN;i++){const p=PS[i];if(p.t>=p.l)continue;p.t+=dt;if(p.t>=p.l){pm.setMatrixAt(i,M4.makeScale(0,0,0));continue}p.vy-=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;if(p.y<.08){p.y=.08;p.vy*=-.4}const s=p.s*(1-p.t/p.l);E1.set(p.r+p.t*8,p.r+p.t*6,0);M4.compose(V1.set(p.x,p.y,p.z),Q4.setFromEuler(E1),V2.set(s,s,s));pm.setMatrixAt(i,M4)}pm.instanceMatrix.needsUpdate=true}
+  /* 衝撃の輪 */
+  const waves=[];K.wave=(x,y,color='#fff',r=2)=>{const m=new T.Mesh(new T.RingGeometry(.82,1,40),new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,side:T.DoubleSide}));if(!side)m.rotation.x=-Math.PI/2;K.put(m,x,y,.008);S.add(m);waves.push({m,t:0,r})};
+  /* 景色 */
+  K.tree=(x,z,s=1,c='#3f9b4b')=>{const g=new T.Group();const t=mesh(new T.CylinderGeometry(.14,.2,1,8),std('#7d5533',.9));t.position.y=.5;g.add(t);for(const [dx,y,dz,r] of [[0,1.6,0,.85],[.42,1.25,.2,.6],[-.4,1.3,-.15,.62]]){const l=mesh(new T.IcosahedronGeometry(r,1),std(c,.9,0,{flatShading:true}));l.position.set(dx,y,dz);g.add(l)}g.scale.setScalar(s);g.position.set(x,0,z);S.add(g);return g};
+  /* 観客：丸い頭の列。rows=[[x0,z0,x1,z1,高さ],...] */
+  K.crowd=(rows,n=22)=>{const cols=['#ff6b6b','#ffd166','#4dabf7','#69db7c','#da77f2','#ffa94d','#f1f3f5'];const im=new T.InstancedMesh(new T.SphereGeometry(.36,10,8),std('#fff',.7),rows.length*n);im.castShadow=true;const c=new T.Color();const B=[];rows.forEach((r,k)=>{for(let i=0;i<n;i++){const f=(i+.5)/n;const p=[r[0]+(r[2]-r[0])*f+(Math.random()-.5)*.2,r[4]+.3,r[1]+(r[3]-r[1])*f,Math.random()*6];B.push(p);const j=k*n+i;M4.makeTranslation(p[0],p[1],p[2]);im.setMatrixAt(j,M4);im.setColorAt(j,c.set(cols[(i*7+k*3+Math.floor(Math.random()*3))%7]))}});S.add(im);let ex=0,tt=0;
+    tick.push(dt=>{tt+=dt;ex=Math.max(0,ex-dt);B.forEach((p,j)=>{const a=ex>0?.5:.05;M4.makeTranslation(p[0],p[1]+Math.abs(Math.sin(tt*(ex>0?9:2)+p[3]))*a,p[2]);im.setMatrixAt(j,M4)});im.instanceMatrix.needsUpdate=true});return{cheer(t=1.6){ex=t}}};
+  const tick=K.ticks=[];
+
+  /* カメラ：盤の四すみ（と高さ）が画面に入るいちばん近い位置を探す */
+  let W=0,H=0,rot=0,flat=false,shake=0;const base=new T.Vector3(),look=new T.Vector3(),v=new T.Vector3();
+  const pad=o.pad||[0,0,0,0];/* 左右・手前・奥の余白（ゲーム単位） */
+  function corners(){const c=[];const x0=-pad[0],x1=AW+pad[1];
+    if(side){for(const x of [x0,x1])for(const y of [o.y0==null?0:o.y0,o.y1==null?AH:o.y1])c.push(new T.Vector3(x*U,(AH-y)*U,0))}
+    else for(const x of [x0,x1])for(const y of [-pad[3],AH+pad[2]])for(const h of [0,o.tall||0])c.push(new T.Vector3(x*U,h*U,y*U));return c}
+  function fit(){if(!W||!H)return;cam.aspect=W/H;cam.updateProjectionMatrix();
+    const el=flat?1.553:(o.tilt||.98);const d=new T.Vector3();
+    if(side)d.set(0,Math.sin(o.tilt==null?.16:o.tilt),Math.cos(o.tilt==null?.16:o.tilt)*(rot?-1:1));
+    else{d.set(0,Math.sin(el),Math.cos(el));d.applyAxisAngle(new T.Vector3(0,1,0),rot)}
+    if(flat&&!side)cam.up.set(0,0,-1);else cam.up.set(0,1,0);
+    const cs=corners(),c=new T.Vector3();cs.forEach(q=>c.add(q));c.divideScalar(cs.length);
+    let lo=2,hi=120;const m=o.margin||.95;
+    for(let it=0;it<3;it++){lo=2;hi=140;
+      for(let k=0;k<22;k++){const r=(lo+hi)/2;cam.position.copy(c).addScaledVector(d,r);cam.lookAt(c);cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+        let ok=true;for(const q of cs){v.copy(q).project(cam);if(Math.abs(v.x)>m||Math.abs(v.y)>(o.marginY||.93)||v.z>1){ok=false;break}}ok?hi=r:lo=r}
+      cam.position.copy(c).addScaledVector(d,hi);cam.lookAt(c);cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+      /* 上下の中央に寄せる */
+      let a=9,b=-9;for(const q of cs){v.copy(q).project(cam);a=Math.min(a,v.y);b=Math.max(b,v.y)}const mid=(a+b)/2-(o.shiftY||0);const dy=mid*hi*Math.tan(cam.fov*Math.PI/360);const up=new T.Vector3(0,1,0).applyQuaternion(cam.quaternion);c.addScaledVector(up,dy)}
+    cam.position.copy(c).addScaledVector(d,hi);look.copy(c);cam.lookAt(c);base.copy(cam.position)}
+  K.view=(r,f)=>{if(r===rot&&f===flat)return;rot=r;flat=f;fit()};
+  const ro=new ResizeObserver(()=>{const r=host.getBoundingClientRect();W=r.width;H=r.height;if(!W||!H)return;R.setPixelRatio(Math.min(devicePixelRatio||1,o.maxDpr||2));R.setSize(W,H,false);fit()});ro.observe(host);
+  const ray=new T.Raycaster(),nd=new T.Vector2(),pl=side?new T.Plane(new T.Vector3(0,0,1),0):new T.Plane(new T.Vector3(0,1,0),0),hitp=new T.Vector3();
+  K.pick=(px,py)=>{nd.set(px/W*2-1,1-py/H*2);cam.position.copy(base);cam.lookAt(look);cam.updateMatrixWorld();ray.setFromCamera(nd,cam);if(!ray.ray.intersectPlane(pl,hitp))return[AW/2,AH/2];return side?[hitp.x/U,AH-hitp.y/U]:[hitp.x/U,hitp.z/U]};
+  const tmp=new T.Object3D();K.proj=(x,y,h=0)=>{K.put(tmp,x,y,h);v.copy(tmp.position).project(cam);return[(v.x+1)/2*W,(1-v.y)/2*H]};
+  K.shake=(a=.25)=>{shake=Math.max(shake,a)};
+  /* 描画が重い端末では解像度を下げる */
+  let slow=0,dpr=0;K.render=dt=>{if(!W)return;for(const f of tick)f(dt);stepSparks(dt);
+    for(let i=waves.length-1;i>=0;i--){const w=waves[i];w.t+=dt*2.6;const s=w.r*(1-Math.pow(1-Math.min(1,w.t),3))+.2;w.m.scale.set(s,s,s);w.m.material.opacity=Math.max(0,.85*(1-w.t));if(w.t>=1){S.remove(w.m);w.m.geometry.dispose();w.m.material.dispose();waves.splice(i,1)}}
+    shake=Math.max(0,shake-dt*1.4);cam.position.copy(base);if(shake>0&&!K.calm){cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake}cam.lookAt(look);
+    R.render(S,cam);
+    if(dt>.026)slow++;else slow=Math.max(0,slow-1);if(slow>70&&R.getPixelRatio()>1){R.setPixelRatio(Math.max(1,R.getPixelRatio()*.75));R.setSize(W,H,false);slow=0}else if(slow>140&&R.shadowMap.enabled&&!dpr){dpr=1;sun.shadow.mapSize.set(1024,1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}slow=0}};
+  try{K.calm=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
+  return K}
+window.Stage3D={make,supported(){try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}}};
+})();

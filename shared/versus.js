@@ -18,10 +18,15 @@
      result(S) -> null | {rank:[席...], text}
      rot?(me, n) -> ラジアン           自分が手前に来るように回す
      sfx:{名前:()=>Kit.tone(...)}
+     scene?(K, V) -> update(S, me, dt)   3D で描く（stage3d.js の K）。あれば draw の代わりに使う。無い・使えない端末では draw
+     stage?:{sky,tilt,pad,...}           Stage3D.make への設定（side:true なら横から見る）
+     on3d?:{名前:(S,K,me)=>{}}           効果音と同じ合図で出す粒や揺れ
+     predict?(S,me,input,dt)             みんなでのとき、自分の分だけ先に動かして見せる
    })
+   ひとり／1 台で 2 人（盤の手前と奥、横から見るゲームは左右に分かれて同時に操作）／みんなで（別々の端末）
 */
 (function(){
-const COLORS=['#0a84ff','#ff375f','#30d158','#ff9f0a'];
+const COLORS=['#1f8bff','#ff3b5f','#2fcf5b','#ffa51f'];
 const r3=v=>Math.round(v*1000)/1000;
 function pack(o){if(typeof o==='number')return Number.isInteger(o)?o:r3(o);if(Array.isArray(o))return o.map(pack);if(o&&typeof o==='object'){const r={};for(const k in o)r[k]=pack(o[k]);return r}return o}
 function lerp(a,b,k){
@@ -36,44 +41,54 @@ V.run=function(G){
   const ID=G.id,AW=G.aw||1,AH=G.ah||1,MIN=G.min||2,MAX=G.max||4;
   let C=Kit.colors();Kit.onTheme(c=>{C=c});
   const board=$('board'),cv=$('cv');const view=Kit.canvas(cv);const ctx=view.ctx;
+  const V={COLORS,AW,AH};
+  let K=null,upd=null;
+  if(G.scene&&window.THREE&&window.Stage3D&&Stage3D.supported()){try{K=Stage3D.make(board,Object.assign({aw:AW,ah:AH},G.stage||{}));upd=G.scene(K,V);cv.style.zIndex=1}catch(e){console.warn('3D を使えないので平面で描きます',e);K=null;const gl=board.querySelector('.gl');gl&&gl.remove()}}
+  const SIDE=!!(G.stage&&G.stage.side);
+  let local=false,play2=Kit.store.get('arcade-'+ID+'-way','cpu')==='local';
   let S=null,phase='menu',online=false,info=null,me=0,names=[],rnd=Math.random;
   let cpuN=Math.max(1,Math.min(MAX-1,+Kit.store.get('arcade-'+ID+'-cpu',G.cpuDef||1)||1)),lv=+Kit.store.get('arcade-'+ID+'-lv',1)||0;
   let cpuSeats=[];                 /* みんなで：CPU の席 */
   let buf=[];                      /* みんなで（ホスト以外）：届いた状態 */
   let shownEnd=-1,fxSeen=0,fxSeq=0,acc=0,last=performance.now(),paused=false;
-  const myIn={x:0,y:0,a:0,c:0,px:AW/2,py:AH/2,p:0};
+  const newIn=()=>({x:0,y:0,a:0,c:0,px:AW/2,py:AH/2,p:0});
+  const myIn=newIn(),in2=newIn();
   let wins=+Kit.store.get('arcade-'+ID+'-wins',0)||0;
 
   /* ---------- 座標 ---------- */
-  function geom(){const w=view.w,h=view.h;const rot=G.rot?G.rot(online?Math.max(0,me):0,S?S.p.length:2):0;
+  function geom(){const w=view.w,h=view.h;const rot=rotNow();
     const sw=Math.abs(Math.cos(rot))>.5?AW:AH,sh=Math.abs(Math.cos(rot))>.5?AH:AW;
     const s=Math.min(w/sw,h/sh)*.94;return{s,ox:w/2,oy:h/2,rot}}
-  function toWorld(px,py){const g=geom();const dx=(px-g.ox)/g.s,dy=(py-g.oy)/g.s;const c=Math.cos(-g.rot),sn=Math.sin(-g.rot);
+  function rotNow(){return G.rot?G.rot(online?Math.max(0,me):0,S?S.p.length:2):0}
+  function toWorld(px,py){if(K)return K.pick(px,py);const g=geom();const dx=(px-g.ox)/g.s,dy=(py-g.oy)/g.s;const c=Math.cos(-g.rot),sn=Math.sin(-g.rot);
     return[AW/2+dx*c-dy*sn,AH/2+dx*sn+dy*c]}
   function vecToWorld(x,y){const g=geom();const c=Math.cos(-g.rot),sn=Math.sin(-g.rot);return[x*c-y*sn,x*sn+y*c]}
 
   /* ---------- 入力 ---------- */
-  let stick=null,keys={};
+  let keys={};const touches=new Map();
   function boardXY(e){const r=board.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
-  board.addEventListener('pointerdown',e=>{if(Kit.sheetOpen&&Kit.sheetOpen())return;e.preventDefault();try{board.setPointerCapture(e.pointerId)}catch(x){}
-    const [x,y]=boardXY(e);stick={id:e.pointerId,x0:x,y0:y,x,y};
-    if(G.ui.point){const [wx,wy]=toWorld(x,y);myIn.px=wx;myIn.py=wy;myIn.p=1}
-    if(G.ui.tap){myIn.c++;myIn.a=1;tapFx()}
+  /* 1 台で 2 人のとき、どちらの指か */
+  function whose(x,y){if(!local)return 0;return SIDE?(x>view.w/2?1:0):(y<view.h/2?1:0)}
+  function aim(t){const I=t.w?in2:myIn;
+    if(G.ui.point){const [wx,wy]=toWorld(t.x,t.y);I.px=wx;I.py=wy}
+    if(G.ui.stick){const Q=Math.max(34,Math.min(view.w,view.h)*(local?.1:.12));let dx=(t.x-t.x0)/Q,dy=(t.y-t.y0)/Q;const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}
+      if(m>1.6){t.x0=t.x-dx*Q;t.y0=t.y-dy*Q}
+      t.dx=dx;t.dy=dy;t.R=Q;let [wx,wy]=vecToWorld(dx,dy);if(t.w&&G.flip2)wx=-wx;I.x=wx;I.y=wy}}
+  board.addEventListener('pointerdown',e=>{if(Kit.sheetOpen&&Kit.sheetOpen())return;if(e.target.closest('button'))return;e.preventDefault();try{board.setPointerCapture(e.pointerId)}catch(x){}
+    const [x,y]=boardXY(e),w=whose(x,y);if(!G.ui.tap)for(const [k,t] of touches)if(t.w===w)touches.delete(k);
+    const t={w,x0:x,y0:y,x,y,dx:0,dy:0,R:40};touches.set(e.pointerId,t);const I=w?in2:myIn;
+    if(G.ui.point){aim(t);I.p=1}
+    if(G.ui.tap){I.c++;I.a=1;tapFx()}
     sendIn()});
-  board.addEventListener('pointermove',e=>{if(!stick||stick.id!==e.pointerId)return;const [x,y]=boardXY(e);stick.x=x;stick.y=y;
-    if(G.ui.point){const [wx,wy]=toWorld(x,y);myIn.px=wx;myIn.py=wy}
-    if(G.ui.stick){const R=Math.max(36,Math.min(view.w,view.h)*.12);let dx=(x-stick.x0)/R,dy=(y-stick.y0)/R;const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}
-      if(m>1.6){stick.x0=x-dx*R;stick.y0=y-dy*R}
-      const [wx,wy]=vecToWorld(dx,dy);myIn.x=wx;myIn.y=wy}
-    sendIn()});
-  const up=e=>{if(!stick||stick.id!==e.pointerId)return;stick=null;myIn.p=0;if(G.ui.stick){myIn.x=0;myIn.y=0}if(G.ui.tap)myIn.a=0;sendIn()};
+  board.addEventListener('pointermove',e=>{const t=touches.get(e.pointerId);if(!t)return;[t.x,t.y]=boardXY(e);aim(t);sendIn()});
+  const up=e=>{const t=touches.get(e.pointerId);if(!t)return;touches.delete(e.pointerId);const I=t.w?in2:myIn;I.p=0;if(G.ui.stick){I.x=0;I.y=0}if(G.ui.tap)I.a=0;sendIn()};
   board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
   const KM={ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0],ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1]};
   function keyStick(){let x=0,y=0;for(const k in keys)if(keys[k]&&KM[k]){x+=KM[k][0];y+=KM[k][1]}const m=Math.hypot(x,y)||1;
     const [wx,wy]=vecToWorld(x/m,y/m);if(G.ui.stick){myIn.x=x||y?wx:0;myIn.y=x||y?wy:0}
     if(G.ui.point&&(x||y)){myIn.p=1}sendIn()}
   addEventListener('keydown',e=>{if(Kit.sheetOpen&&Kit.sheetOpen())return;if(KM[e.key]){if(!keys[e.key]){keys[e.key]=1;keyStick()}e.preventDefault()}
-    if(e.key===' '||e.key==='Enter'){if(!e.repeat){myIn.a=1;myIn.c++;if(G.ui.tap)tapFx();sendIn()}e.preventDefault()}
+    if(e.key===' '||e.key==='Enter'){if(e.target.closest&&e.target.closest('button'))return;if(!e.repeat){myIn.a=1;myIn.c++;if(G.ui.tap)tapFx();sendIn()}e.preventDefault()}
     if(e.key==='Escape'||e.key==='p')pause()});
   addEventListener('keyup',e=>{if(KM[e.key]){keys[e.key]=0;keyStick()}if(e.key===' '||e.key==='Enter'){myIn.a=0;sendIn()}});
   /* キーボードの「点」操作：矢印で点を動かす */
@@ -81,24 +96,27 @@ V.run=function(G){
     const [wx,wy]=vecToWorld(x,y);myIn.px=Math.max(0,Math.min(AW,myIn.px+wx*dt*.8));myIn.py=Math.max(0,Math.min(AH,myIn.py+wy*dt*.8));sendIn()}
   function tapFx(){Kit.tone(520+Math.random()*120,.03,'triangle',.04)}
   /* 操作ボタン */
-  const ctlBox=$('controls');
-  if(ctlBox){let h='';
-    if(G.ui.action)h+='<button class="ctl big" id="vsA">'+Kit.esc(G.ui.action)+'</button>';
-    if(G.ui.tap)h+='<button class="ctl big" id="vsA">'+Kit.esc(G.ui.tap)+'</button>';
-    ctlBox.innerHTML=h;const b=$('vsA');
-    if(b){b.addEventListener('pointerdown',e=>{e.preventDefault();myIn.a=1;myIn.c++;if(G.ui.tap)tapFx();sendIn()});
-      const off=()=>{myIn.a=0;sendIn()};b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('contextmenu',e=>e.preventDefault())}}
+  const ctlBox=$('controls');const LAB=G.ui.action||G.ui.tap;
+  function bindBtn(b,I){b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();I.a=1;I.c++;if(G.ui.tap)tapFx();sendIn()});
+    const off=()=>{I.a=0;sendIn()};b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('contextmenu',e=>e.preventDefault())}
+  function controls(){if(!ctlBox)return;ctlBox.innerHTML='';const o=board.querySelector('.vsA2');o&&o.remove();if(!LAB)return;
+    const mk=(I,c,cls)=>{const b=document.createElement('button');b.className='ctl big '+(cls||'');b.textContent=LAB;if(c!=null){b.style.setProperty('--acc',COLORS[c])}bindBtn(b,I);return b};
+    const a=mk(myIn,local?0:null);a.id='vsA';ctlBox.appendChild(a);
+    if(local){const b2=mk(in2,1,SIDE?'':'vsA2');if(SIDE)ctlBox.appendChild(b2);else board.appendChild(b2)}}
+  controls();
   function inOut(){return{x:r3(myIn.x),y:r3(myIn.y),a:myIn.a,c:myIn.c,px:r3(myIn.px),py:r3(myIn.py),p:myIn.p}}
   function sendIn(){if(online&&info&&!info.host&&me>=0)Net.input(inOut())}
   const NONE={x:0,y:0,a:0,c:0,px:AW/2,py:AH/2,p:0};
 
   /* ---------- 試合 ---------- */
-  function fx(name){if(!S)return;fxSeq++;S.fx=(S.fx||[]).concat([[fxSeq,name]]).slice(-6);play(name)}
+  function fx(name){if(!S)return;fxSeq++;S.fx=(S.fx||[]).concat([[fxSeq,name]]).slice(-6);play(name);shownS=S;burst3(name)}
   function play(name){try{G.sfx&&G.sfx[name]&&G.sfx[name]()}catch(e){}}
+  function burst3(name){if(!K)return;const f=G.on3d&&G.on3d[name];if(f)try{f(shownS||S,K,online?Math.max(0,me):0)}catch(e){console.error(e)}}
+  let shownS=null,S0=null;/* S0：メニューの後ろに見せる盤 */
   function newMatch(n,opts){rnd=Math.random;const s=G.init(n,opts||{},rnd);s.ph='count';s.cd=2.2;s.mid=(S&&S.mid||0)+1;s.fx=[];s.n=n;return s}
-  function soloNames(n){const out=['あなた'];for(let i=1;i<n;i++)out.push('CPU'+(n>2?' '+i:''));return out}
-  function start(){Kit.hideSheet();online=false;info=null;me=0;const n=Math.max(MIN,Math.min(MAX,1+cpuN));names=soloNames(n);cpuSeats=[];
-    for(let i=1;i<n;i++)cpuSeats.push(i);myIn.c=0;S=newMatch(n,{lv});phase='run';paused=false;shownEnd=-1;stats();Kit.tone(660,.06)}
+  function soloNames(n){if(local)return['プレイヤー 1','プレイヤー 2'];const out=['あなた'];for(let i=1;i<n;i++)out.push('CPU'+(n>2?' '+i:''));return out}
+  function start(){Kit.hideSheet();online=false;info=null;me=0;local=play2;const n=local?2:Math.max(MIN,Math.min(MAX,1+cpuN));names=soloNames(n);cpuSeats=[];
+    if(!local)for(let i=1;i<n;i++)cpuSeats.push(i);Object.assign(myIn,newIn());Object.assign(in2,newIn());touches.clear();controls();S=newMatch(n,{lv});phase='run';paused=false;shownEnd=-1;stats();Kit.tone(660,.06)}
   function hostTick(dt){
     if(S.ph==='count'){S.cd-=dt;if(S.cd<=0){S.ph='play';fx('go')}return}
     if(S.ph!=='play')return;
@@ -106,7 +124,7 @@ V.run=function(G){
     for(let i=0;i<S.p.length;i++){
       if(cpuSeats.indexOf(i)>=0){ins.push(G.cpu(S,i,online?1:lv,rnd));continue}
       if(online){const v=net&&net[i];ins.push(i===me?inOut():(v&&typeof v==='object'?Object.assign({},NONE,v):NONE))}
-      else ins.push(i===0?inOut():NONE)}
+      else ins.push(i===0?inOut():local&&i===1?Object.assign({},in2):NONE)}
     G.step(S,ins,dt,fx);
     const res=G.result(S);if(res){S.ph='end';S.res=res}}
   function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;
@@ -115,29 +133,39 @@ V.run=function(G){
     if(sim){acc+=dt;let k=0;while(acc>=1/60&&k<5){hostTick(1/60);acc-=1/60;k++}if(k===5)acc=0;
       if(online)Net.state(pack(S))}
     let D=S;
-    if(online&&info&&!info.host){D=guestView(now)}
-    draw(D);
+    if(online&&info&&!info.host){D=guestView(now);if(D&&G.predict&&D.ph==='play'&&me>=0)try{G.predict(D,me,inOut(),dt)}catch(e){}}
+    if(D)shownS=D;draw(D,dt);
     if(D){fxPlay(D);if(D.ph==='end'&&D.res&&shownEnd!==D.mid){shownEnd=D.mid;setTimeout(()=>showEnd(D),500)}}
     stats(D);
     requestAnimationFrame(frame)}
-  function guestView(now){if(!buf.length)return null;const t=now-110;
+  function guestView(now){if(!buf.length)return null;const t=now-85;
     let i=buf.length-1;while(i>0&&buf[i-1].t>t)i--;
     if(i===0||buf[i].t<=t)return buf[buf.length-1].s;
     const a=buf[i-1],b=buf[i];if(a.s.mid!==b.s.mid)return b.s;const k=Math.max(0,Math.min(1,(t-a.t)/((b.t-a.t)||1)));return lerp(a.s,b.s,k)}
-  function fxPlay(D){if(!online||!info||info.host||!D.fx)return;for(const [id,name] of D.fx){if(id>fxSeen){fxSeen=id;play(name)}}}
+  function fxPlay(D){if(!online||!info||info.host||!D.fx)return;for(const [id,name] of D.fx){if(id>fxSeen){fxSeen=id;play(name);burst3(name)}}}
 
   /* ---------- 描画 ---------- */
-  function draw(D){const w=view.w,h=view.h;if(!w||!h)return;ctx.setTransform(view.dpr||1,0,0,view.dpr||1,0,0);
+  function draw(D,dt){const w=view.w,h=view.h;if(!w||!h)return;ctx.setTransform(view.dpr||1,0,0,view.dpr||1,0,0);
     ctx.clearRect(0,0,w,h);
-    if(!D){ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='600 17px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(online?'ホストの開始を待っています…':'',w/2,h/2);return}
-    const g=geom();ctx.save();ctx.translate(g.ox,g.oy);ctx.rotate(g.rot);ctx.scale(g.s,g.s);ctx.translate(-AW/2,-AH/2);
+    if(!D){ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='600 17px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText(online?'ホストの開始を待っています…':'',w/2,h/2);if(K&&!online){S0=S0||newMatch(Math.max(MIN,2),{});K.view(0,false);try{upd(S0,0,dt||.016,[],false);K.render(dt||.016)}catch(e){console.error(e)}}return}
+    const seat=online?Math.max(0,me):0;
+    if(K){K.view(SIDE?(online&&me===1&&G.flip2?1:0):rotNow(),local);try{upd(D,seat,dt||.016,names,local);K.render(dt||.016)}catch(e){console.error(e);K=null;const gl=board.querySelector('.gl');gl&&gl.remove()}}
+    if(!K){const g=geom();ctx.save();ctx.translate(g.ox,g.oy);ctx.rotate(g.rot);ctx.scale(g.s,g.s);ctx.translate(-AW/2,-AH/2);
     try{G.draw(ctx,D,online?me:0,C,names)}catch(e){console.error(e)}
-    ctx.restore();
+    ctx.restore()}
+    if(K){for(const l of K.labels){const q=K.proj(l.x,l.y,l.h||0);pill(l.text,q[0],q[1],l.color,l.size)}K.labels.length=0}
+    sticks();
     try{G.overlay&&G.overlay(ctx,D,online?me:0,w,h,names)}catch(e){console.error(e)}
     ctx.textAlign='center';
-    if(D.ph==='count'){const n=Math.ceil(D.cd);ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.45)';ctx.lineWidth=6;ctx.font='800 64px -apple-system,system-ui';ctx.strokeText(String(Math.max(1,n)),w/2,h/2+22);ctx.fillText(String(Math.max(1,n)),w/2,h/2+22)}
-    if(D.msg&&D.msgT>0){const t=String(D.msg).replace('{p}',D.msgP!=null?nameOf(D.msgP):'');ctx.globalAlpha=Math.min(1,D.msgT*2);ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.45)';ctx.lineWidth=5;ctx.font='700 28px -apple-system,system-ui';ctx.strokeText(t,w/2,h*.3);ctx.fillText(t,w/2,h*.3);ctx.globalAlpha=1}}
-  function nameOf(i){return (online?i===me:i===0)?'あなた':(names[i]||('P'+(i+1)))}
+    if(D.ph==='count'){const n=Math.max(1,Math.ceil(D.cd)),f=D.cd%1,k=1+.7*Math.pow(f,4),face2=local&&!SIDE;
+      if(face2){big(String(n),w/2,h*.72,84,'#ffd24a',0,k);big(String(n),w/2,h*.28,84,'#ffd24a',Math.PI,k)}else big(String(n),w/2,h*.46,96,'#ffd24a',0,k)}
+    if(D.msg&&D.msgT>0){const t=String(D.msg).replace('{p}',D.msgP!=null?nameOf(D.msgP):'');const sz=Math.min(34,w/Math.max(6,t.length)*1.25),k=1+Math.max(0,D.msgT-.95)*2;ctx.globalAlpha=Math.min(1,D.msgT*2);const col=D.msgP!=null?COLORS[D.msgP%4]:'#ffe08a';
+      if(local&&!SIDE){big(t,w/2,h*.7,sz,col,0,k);big(t,w/2,h*.3,sz,col,Math.PI,k)}else big(t,w/2,h*.26,sz,col,0,k);ctx.globalAlpha=1}}
+  function pill(t,x,y,c,sz=12){ctx.save();ctx.font='800 '+sz+'px -apple-system,"Hiragino Sans",system-ui';ctx.textAlign='center';const w=ctx.measureText(t).width+sz*1.1,h=sz*1.6;ctx.fillStyle=c||'rgba(16,18,30,.72)';ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,h/2);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(t,x,y+sz*.36);ctx.restore()}
+  /* 指の下に出るスティック */
+  function sticks(){if(!G.ui.stick||S&&S.ph==='end')return;for(const t of touches.values()){const c=local?COLORS[t.w]:'#ffffff';ctx.save();ctx.globalAlpha=.28;ctx.fillStyle=c;ctx.beginPath();ctx.arc(t.x0,t.y0,t.R*1.25,0,7);ctx.fill();ctx.globalAlpha=.6;ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.globalAlpha=.92;const g=ctx.createRadialGradient(t.x0+t.dx*t.R-6,t.y0+t.dy*t.R-8,2,t.x0+t.dx*t.R,t.y0+t.dy*t.R,t.R*.6);g.addColorStop(0,'#fff');g.addColorStop(1,local?c:'#c9d3e2');ctx.fillStyle=g;ctx.beginPath();ctx.arc(t.x0+t.dx*t.R,t.y0+t.dy*t.R,t.R*.55,0,7);ctx.fill();ctx.restore()}}
+  function big(t,x,y,sz,col,rot,k=1){ctx.save();ctx.translate(x,y);ctx.rotate(rot||0);ctx.scale(k,k);ctx.textAlign='center';ctx.lineJoin='round';ctx.font='900 '+sz+'px -apple-system,"Hiragino Sans",system-ui';ctx.strokeStyle='rgba(12,14,28,.72)';ctx.lineWidth=sz*.2;ctx.strokeText(t,0,sz*.36+2);const g=ctx.createLinearGradient(0,-sz*.4,0,sz*.4);g.addColorStop(0,'#fff');g.addColorStop(1,col||'#ffe08a');ctx.fillStyle=g;ctx.fillText(t,0,sz*.36);ctx.restore()}
+  function nameOf(i){return (!local&&(online?i===me:i===0))?'あなた':(names[i]||('P'+(i+1)))}
   let statK='';
   function stats(D){D=D||S;const el=$('stats');if(!el)return;let h='';
     const n=D?D.p.length:2;
@@ -147,21 +175,23 @@ V.run=function(G){
 
   /* ---------- 終わり ---------- */
   function showEnd(D){const res=D.res;const myS=online?me:0;const first=res.rank[0];
-    const win=first===myS;
-    if(!online&&win){wins++;Kit.store.set('arcade-'+ID+'-wins',wins);Kit.best(ID,wins)}
+    const win=first===myS;if(online&&info&&info.host&&Net.win)Net.win(first);
+    if(!online&&!local&&win){wins++;Kit.store.set('arcade-'+ID+'-wins',wins);Kit.best(ID,wins)}
     Kit.chord(win?[523,659,784,1046]:[392,330,262],.14,'sine',.07);
     const rows=res.rank.map((s,i)=>[(i+1)+' 位',((online&&s===me)||(!online&&s===0)?'あなた':(names[s]||'P'+(s+1)))+'（'+G.score(D,s)+'）',s===myS]);
+    if(local){Kit.sheet({title:names[first]+' の勝ち',text:res.text||'',body:Kit.list(rows.map((r,i)=>[r[0],names[res.rank[i]]+'（'+G.score(D,res.rank[i])+'）',i===0])),primary:{label:'もう一度',on:start},secondary:{label:'設定',on:menu}});return}
     const title=win?'勝ち':(res.rank.indexOf(myS)<0?'試合終了':'負け');
     if(online)Kit.sheet({title,text:res.text||'',body:Kit.list(rows),
       primary:info&&info.host?{label:'もう一度',on:()=>Net.rematch()}:{label:'閉じる',on:()=>{}},
-      secondary:{label:'部屋',on:()=>Net.open()}});
+      secondary:Net.party&&info&&info.host?{label:'ほかのゲームにする',on:()=>Net.change()}:{label:'部屋',on:()=>Net.open()}});
     else Kit.sheet({title,text:res.text||'',body:Kit.list(rows.concat([['コンピューターに勝った回数',wins+' 回']])),primary:{label:'もう一度',on:start},secondary:{label:'設定',on:menu}})}
 
   /* ---------- メニュー ---------- */
   function menu(){if(online){Net.open();return}if(S&&S.ph==='play')paused=true;
-    let body=Kit.list(G.help||[]);
+    let body=MAX>=2?'<div class="cap">あそびかた</div>'+Kit.seg(ID+'-way',[['cpu','コンピューターと'],['local','1 台で 2 人']],play2?'local':'cpu',v=>{play2=v==='local';Kit.store.set('arcade-'+ID+'-way',v)}):'';
     if(MAX>2)body+='<div class="cap">相手の数</div>'+Kit.seg(ID+'-cpu',Array.from({length:MAX-1},(_,i)=>[String(i+1),(i+1)+' 人']),String(cpuN),v=>{cpuN=+v;Kit.store.set('arcade-'+ID+'-cpu',v)});
     body+='<div class="cap">コンピューターの強さ</div>'+Kit.seg(ID+'-lv',[['0','やさしい'],['1','ふつう'],['2','つよい']],String(lv),v=>{lv=+v;Kit.store.set('arcade-'+ID+'-lv',v)});
+    body+='<div class="cap">遊び方</div>'+Kit.list(G.help||[])+(play2||true?'<p style="margin:-6px 4px 14px;font-size:13px">「1 台で 2 人」は'+(SIDE?'画面の左半分がプレイヤー 1、右半分がプレイヤー 2。':'端末をはさんで向かい合い、手前がプレイヤー 1、奥がプレイヤー 2。')+'</p>':'');
     body+=Kit.list([['勝った回数',wins+' 回'],['みんなで','右上の「みんなで」から、別々の端末で '+MIN+(MAX>MIN?'〜'+MAX:'')+' 人']])+Kit.soundRow();
     Kit.sheet({title:G.title,text:G.lead||'',body,primary:{label:'はじめる',on:start},secondary:S&&S.ph==='play'?{label:'続ける',on:()=>{paused=false}}:null})}
   function pause(){if(online||!S||S.ph!=='play')return;menu()}
@@ -173,7 +203,7 @@ V.run=function(G){
   const netOpts=(G.netOptions||[]).slice();
   if(G.cpuFill&&MAX>2)netOpts.push({k:'cpu',label:'空いた席',ch:[['0','人だけ'],['1','CPU で埋める']],d:'0'});
   Net.init({game:ID,title:G.title,min:G.cpuFill?Math.max(2,MIN):MIN,max:MAX,mode:'live',options:netOpts,
-    onStart(i){online=true;info=i;me=i.me;names=seatNames(i);Kit.hideSheet();buf=[];fxSeen=0;shownEnd=-1;phase='run';paused=false;myIn.c=0;
+    onStart(i){online=true;local=false;controls();info=i;me=i.me;names=seatNames(i);Kit.hideSheet();buf=[];fxSeen=0;shownEnd=-1;phase='run';paused=false;myIn.c=0;
       let n=i.n;cpuSeats=[];if(G.cpuFill&&i.o&&i.o.cpu==='1'){while(n<MAX){cpuSeats.push(n);names.push('CPU');n++}}
       if(i.host){S=newMatch(n,i.o||{});S.cpus=cpuSeats.slice()}else{S=null}},
     onState(st,i){info=i;me=i.me;if(!st||typeof st!=='object'||!Array.isArray(st.p))return;

@@ -27,9 +27,12 @@
 </div>
 <script src="../shared/kit.js"></script>
 <script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
 <script src="../shared/versus.js"></script>
 <script>
 {
+const hud=(c,t,x,y,hot)=>{c.save();c.font='800 15px -apple-system,"Hiragino Sans",system-ui';c.textAlign='center';const w=c.measureText(t).width+26;c.fillStyle=hot?'rgba(255,59,48,.9)':'rgba(14,16,30,.62)';c.beginPath();c.roundRect(x-w/2,y-14,w,28,14);c.fill();c.fillStyle='#fff';c.fillText(t,x,y+5.5);c.restore()};
 /* 弓の撃ち合い（横から見る）。押したまま後ろへ引いて離すと矢が飛ぶ。風と重力を読んで当てる */
 const AW=1.2,GR=.95,BOD=.045,HP=3,K=1.35;
 function ground(S,x){let y=.82;for(const h of S.hills)y-=h[0]*Math.exp(-(((x-h[1])/h[2])**2));return y}
@@ -66,6 +69,26 @@ Versus.run({id:'bow',title:'Bow',min:2,max:4,aw:AW,ah:1,cpuDef:1,cpuFill:true,ui
     const dx=-Math.cos(pl.ang)*pl.pw*.32,dy=-Math.sin(pl.ang)*pl.pw*.32;
     if(S.tt>=pl.at){p.plan=null;return{p:0}}
     return{p:1,px:p.x+dx,py:p.y-.05*K+dy}},
+  stage:{side:true,sky:['#3e7fd8','#a9dcff','#ffe9c9'],pad:[.02,.02,0,0],y0:.12,y1:1.02,tilt:.14,shiftY:-.12},
+  scene(K,V){const T=K.T;let land=null,key='';
+    /* 遠くの山と雲 */[['#8fb6dd',-14,3.2,2.2],['#7ba7cf',-10,2.2,1.7]].forEach(([c,z,h,r],q)=>{for(let i=0;i<7;i++){const m=K.mesh(new T.ConeGeometry(r*2.2,h*2.1,7),K.std(c,1,0,{flatShading:true}),false,false);m.position.set(-6+i*4.2+q*1.8,.4+((i*37)%5)*.2,z);K.add(m)}});
+    const cl=[];for(let i=0;i<6;i++){const g=new T.Group();for(const [x,y,r] of [[0,0,.7],[.7,-.1,.5],[-.7,-.12,.48],[.25,.3,.5]]){const m=K.mesh(new T.SphereGeometry(r,14,10),K.std('#fff',1),false,false);m.position.set(x,y,0);g.add(m)}g.position.set(i*4-4,8.5+(i%3)*1.7,-6-(i%2)*3);K.add(g);cl.push(g)}
+    const grass=K.std('#69b84f',.95),dirt=K.std('#8a5f3a',1);
+    const build=S=>{if(land)K.scene.remove(land);land=new T.Group();const mk=(off,d,z,m)=>{const s=new T.Shape();s.moveTo(-9,-9);for(let x=-.9;x<=AW+.9;x+=.015)s.lineTo(x*10,(1-ground(S,x)-off)*10);s.lineTo((AW+.9)*10,-9);const g=new T.ExtrudeGeometry(s,{depth:d,bevelEnabled:false});const q=K.mesh(g,m);q.position.z=z;land.add(q)};mk(0,3.4,-2.4,grass);mk(.028,.06,1,dirt);
+      for(let i=0;i<9;i++){const x=(i*.137+.04)%1.2;if(S.p.some(p=>Math.abs(p.x-x)<.07))continue;const t=K.tree(x*10,-1.7,.5+(i%3)*.16,i%2?'#3f9b4b':'#58b04c');t.position.y=(1-ground(S,x))*10-.05;K.scene.remove(t);land.add(t)}K.add(land)};
+    const arrows=[],mkA=()=>{const g=new T.Group();const s=K.mesh(new T.CylinderGeometry(.035,.035,.62,8),K.std('#8a5a2f',.7));s.rotation.z=Math.PI/2;s.position.x=-.3;g.add(s);const h=K.mesh(new T.ConeGeometry(.085,.2,10),K.std('#d9dde6',.25,.8));h.rotation.z=-Math.PI/2;h.position.x=.08;g.add(h);const f=K.mesh(new T.BoxGeometry(.18,.2,.02),K.std('#fff',.6));f.position.x=-.56;g.add(f);g.userData.f=f;K.add(g);return g};
+    const bows=[],mkB=()=>{const g=new T.Group();const b=K.mesh(new T.TorusGeometry(.42,.04,8,20,2.3),K.std('#7a4322',.5));b.rotation.z=-1.15;g.add(b);const l=[];for(let i=0;i<2;i++){const m=new T.Mesh(new T.CylinderGeometry(.012,.012,1,5),new T.MeshBasicMaterial({color:'#fff'}));g.add(m);l.push(m)}const a=mkA();K.scene.remove(a);g.add(a);K.add(g);return{g,l,a}};
+    const dots=new T.InstancedMesh(new T.SphereGeometry(.05,8,6),new T.MeshBasicMaterial({color:'#fff',transparent:true,opacity:.9}),14);dots.frustumCulled=false;K.add(dots);const M=new T.Matrix4();
+    const pose=K.team(V.COLORS,.56,(w,p,i,v,dt,S,q)=>{const al=!p.out;if(!al){q.o=(q.o||0)+dt}else q.o=0;return{v:0,dir:(p.aim?p.ax:(p.x<AW/2?1:-1))>0?1.15:-1.15,roll:p.out?Math.min(1.5,q.o*5):p.hit>0?Math.sin(p.hit*40)*.3:0,arms:.35}});let ck=[];
+    return(S,me,dt,names,local)=>{const k=S.hills.join('|')+S.p.length;if(k!==key){key=k;build(S)}cl.forEach((g,i)=>{g.position.x+=((S.wind||0)*2+.05)*dt;if(g.position.x>20)g.position.x=-8;if(g.position.x<-8)g.position.x=20});
+      pose(S,me,dt,local);S.p.forEach((p,i)=>{if(!bows[i])bows.push(mkB());const b=bows[i];b.g.visible=!p.out;if(p.out)return;const ax=p.aim?p.ax:(p.x<AW/2?.7:-.7),ay=p.aim?p.ay:-.7,an=Math.atan2(-ay,ax);K.put(b.g,p.x,p.y-.055,.05);b.g.position.x+=Math.cos(an)*.32;b.g.position.y+=Math.sin(an)*.32;b.g.rotation.z=an;
+          const pull=-.02-(p.aim?p.pw*.42:0),R=.42,e=1.15;[1,-1].forEach((s,j)=>{const x0=R*Math.cos(e),y0=s*R*Math.sin(e),m=b.l[j],dx=pull-x0,dy=-y0,L=Math.hypot(dx,dy);m.scale.y=L;m.position.set((x0+pull)/2,y0/2,0);m.rotation.z=Math.atan2(dy,dx)-Math.PI/2});b.a.visible=p.cd<=0&&!!p.aim;b.a.position.x=pull+.62;
+          K.label(p.x,p.y-.13,0,'♥'.repeat(Math.max(0,p.hp)),V.COLORS[i],11)});
+      while(arrows.length<S.ar.length)arrows.push(mkA());arrows.forEach((g,i)=>{const a=S.ar[i];g.visible=!!a;if(!a)return;if(!a.st)a.ang=Math.atan2(a.vy,a.vx);K.put(g,a.x,a.y,.02);g.rotation.z=-(a.ang||0);g.userData.f.material.color.set(V.COLORS[a.o%4])});
+      /* 自分の矢の道すじ */let n=0;const seats=local?[0,1]:[me];for(const q of seats){const p=S.p[q];if(!p||!p.aim||p.cd>0||p.out)continue;let px=p.x,py=p.y-.05*1.35,vx=p.ax*(.45+p.pw*1.2),vy=p.ay*(.45+p.pw*1.2);for(let k=0;k<(local?14:28);k++){for(let s=0;s<2;s++){vy+=GR/60;vx+=S.wind/60;px+=vx/60;py+=vy/60}if(k>1&&k%2===0&&n<14){const s=1-k/36;M.makeScale(s,s,s);M.setPosition(px*10,(1-py)*10,.3);dots.setMatrixAt(n++,M)}}}
+      for(;n<14;n++)dots.setMatrixAt(n,M.makeScale(0,0,0));dots.instanceMatrix.needsUpdate=true}},
+  on3d:{hit(S,K){const p=S.p[S.msgP];if(p){K.sparks(p.x,p.y-.05,.05,['#fff','#ff5147','#ffd60a'],26,6)}K.shake(.4);Kit.thump(.9)},thud(S,K){const a=S.ar.find(a=>a.st===1&&a.t<.05);if(a)K.sparks(a.x,a.y,.03,['#8a5f3a','#69b84f'],8,3)}},
+  overlay(ctx,S,me,w,h){const wd=S.wind;hud(ctx,'風 '+(Math.abs(wd)<.03?'なし':(wd>0?'→'.repeat(Math.ceil(Math.abs(wd)*8)):'←'.repeat(Math.ceil(Math.abs(wd)*8))))+'　強さ '+Math.round(Math.abs(wd)*10),w/2,22)},
   draw(ctx,S,me){const g=ctx.createLinearGradient(0,0,0,1);g.addColorStop(0,'#7cc4f5');g.addColorStop(1,'#d8efff');ctx.fillStyle=g;ctx.fillRect(-1,-1,AW+2,3);
     ctx.fillStyle='#5a9a48';ctx.beginPath();ctx.moveTo(-1,1.5);for(let x=-.2;x<=AW+.2;x+=.01)ctx.lineTo(x,ground(S,x));ctx.lineTo(AW+1,1.5);ctx.fill();
     ctx.fillStyle='#4a8a3a';ctx.beginPath();ctx.moveTo(-1,1.5);for(let x=-.2;x<=AW+.2;x+=.01)ctx.lineTo(x,ground(S,x)+.03);ctx.lineTo(AW+1,1.5);ctx.fill();
@@ -84,9 +107,6 @@ Versus.run({id:'bow',title:'Bow',min:2,max:4,aw:AW,ah:1,cpuDef:1,cpuFill:true,ui
       if(i===me&&p.aim&&p.cd<=0){let px=x,py=y-.05*K,vx=p.ax*(.45+p.pw*1.2),vy=p.ay*(.45+p.pw*1.2);ctx.fillStyle='rgba(255,255,255,.85)';
         for(let k=0;k<26;k++){for(let s=0;s<2;s++){vy+=GR/60;vx+=S.wind/60;px+=vx/60;py+=vy/60}if(k>2&&k%2===0){ctx.beginPath();ctx.arc(px,py,.004,0,7);ctx.fill()}}}
       if(i===me){ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x,y-.152);ctx.lineTo(x-.012,y-.17);ctx.lineTo(x+.012,y-.17);ctx.fill()}})},
-  overlay(ctx,S,me,w,h){const p=S.p[me];ctx.textAlign='center';ctx.font='700 13px -apple-system,system-ui';ctx.fillStyle='#1c1c1e';
-    const wd=S.wind;ctx.fillText('風 '+(Math.abs(wd)<.03?'なし':(wd>0?'→ ':'← ')+Math.round(Math.abs(wd)*10)),w/2,22);
-    if(p&&!p.out&&p.cd>0){ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(w/2-30,30,60,5);ctx.fillStyle='#0a84ff';ctx.fillRect(w/2-30,30,60*(1-p.cd/.9),5)}},
   score(S,i){const p=S.p[i];return p.out?'たおれた':'♥ '+p.hp},
   result(S){if(!S.done)return null;const al=S.p.map((_,i)=>i).filter(i=>!S.p[i].out).sort((a,b)=>S.p[b].hp-S.p[a].hp);return{rank:al.concat(S.order.slice().reverse()),text:''}},
   sfx:{shoot:()=>Kit.tone(330,.08,'triangle',.05),thud:()=>Kit.tone(120,.04,'square',.03),hit:()=>{Kit.tone(200,.15,'sawtooth',.06);Kit.buzz(20)},ko:()=>Kit.chord([392,262],.15,'sine',.06),go:()=>Kit.tone(880,.08)}

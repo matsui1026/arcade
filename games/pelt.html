@@ -27,9 +27,12 @@
 </div>
 <script src="../shared/kit.js"></script>
 <script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
 <script src="../shared/versus.js"></script>
 <script>
 {
+const hud=(c,t,x,y,hot)=>{c.save();c.font='800 15px -apple-system,"Hiragino Sans",system-ui';c.textAlign='center';const w=c.measureText(t).width+26;c.fillStyle=hot?'rgba(255,59,48,.9)':'rgba(14,16,30,.62)';c.beginPath();c.roundRect(x-w/2,y-14,w,28,14);c.fill();c.fillStyle='#fff';c.fillText(t,x,y+5.5);c.restore()};
 /* ドッジボール（上から見る）。チーム 0（席 0・2）が下、チーム 1（席 1・3）が上の陣地 */
 const AW=.7,PR=.032,BR=.02,LIVES=3;
 const team=i=>i%2;
@@ -78,6 +81,16 @@ Versus.run({id:'pelt',title:'Pelt',min:2,max:4,aw:AW,ah:1,cpuDef:1,cpuFill:true,
     if(best){const dx=best.x-p.x,dy=best.y-p.y,d=Math.hypot(dx,dy)||1;x=dx/d;y=dy/d}
     else{const hy=t===0?.8:.2;x=(AW/2+Math.sin(S.tt+i)*.15-p.x)*6;y=(hy-p.y)*6}
     const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}const s=[.7,.85,1][lv];return{x:x*s,y:y*s,a:0,c,px:0,py:0,p:0}},
+  stage:{sky:['#f0b27a','#ffe9cf'],pad:[.04,.04,.03,.06],tall:.05,tilt:.94,exposure:1.05},
+  scene(K,V){const T=K.T;K.ground('#c98a52',-.05);
+    K.floor(x=>{for(let k=0;k<14;k++){for(let j=0;j<5;j++){x.fillStyle=['#e2a968','#dca05e','#e6b074','#d99a58'][(k*3+j*5)%4];x.fillRect(k*AW/14,j*.2+(k%2)*.1-.1,AW/14+.001,.2)}}x.fillStyle='rgba(255,59,95,.16)';x.fillRect(0,0,AW,.5);x.fillStyle='rgba(31,139,255,.17)';x.fillRect(0,.5,AW,.5);x.strokeStyle='#fff';x.lineWidth=.009;x.strokeRect(.005,.005,AW-.01,.99);x.beginPath();x.moveTo(0,.5);x.lineTo(AW,.5);x.stroke();x.beginPath();x.arc(AW/2,.5,.08,0,7);x.stroke()});
+    const w1=K.std('#f7e3c4',.8),w2=K.std('#3a6ea8',.6);const wall=(x,z,w,d)=>{const m=K.mesh(new T.BoxGeometry(w,1.5,d),w1);m.position.set(x,.75,z);K.add(m);const n=K.mesh(new T.BoxGeometry(w+.02,.7,d+.02),w2);n.position.set(x,.35,z);K.add(n)};wall(3.5,-.75,9,.2);
+    const bench=K.mesh(new T.BoxGeometry(8,.2,.7),K.std('#8a5a35',.8));bench.position.set(3.5,1.6,-1.6);K.add(bench);K.cr=K.crowd([[-.6,-1.6,7.6,-1.6,1.7],[-1,-2.6,8,-2.6,2.2],[-1.4,-3.6,8.4,-3.6,2.7]],18);
+    const balls=[0,1].map(i=>({m:K.ball(BR*12,null,(x,w,h)=>{x.fillStyle=i?'#ff9f0a':'#ff3b30';x.fillRect(0,0,w,h);x.fillStyle='rgba(255,255,255,.9)';x.fillRect(0,h*.44,w,h*.12);x.fillRect(w*.23,0,w*.04,h);x.fillRect(w*.73,0,w*.04,h)}),t:K.trail(12,.2,i?'#ffb84a':'#ff7a6b')}));const v=new T.Vector3();
+    const team3=K.team(V.COLORS,.48,(w,p,i,vv,dt,S,q)=>{if(p.out){q.o=(q.o||0)+dt;w.ghost(true);return{v:0,roll:Math.min(1.4,q.o*4),noRing:1}}if(q.o){q.o=0;w.ghost(false)}return{dir:vv<.15?(team(i)===0?Math.PI:0):null,arms:p.ct>0?1:p.hold>=0?.7:0,roll:p.hit>0?Math.sin(p.hit*40)*.35:0,lean:p.cd>.2&&p.hold<0&&p.ct<=0?.35:0}},{band:i=>team(i)===0?'#fff':'#1c1c1e'});
+    return(S,me,dt,names,local)=>{team3(S,me,dt,local);S.b.forEach((b,i)=>{const o=balls[i];let h=BR*1.2;if(b.h>=0)h=.075;else if(b.live)h=.05;o.m.roll(b.x,b.y,h);o.t.push(v.copy(o.m.position),!!b.live)});
+      S.p.forEach((p,i)=>{if(!p.out){K.label(p.x,p.y,.105,'♥'.repeat(Math.max(0,p.lv)),V.COLORS[i],10);if(p.ct>.3)K.wave(p.x,p.y,'#fff',.9)}})}},
+  on3d:{throw(S,K){K.shake(.08)},hit(S,K){const p=S.p[S.msgP];if(p){K.sparks(p.x,p.y,.05,['#fff','#ff5147','#ffd60a'],26,7);K.wave(p.x,p.y,'#fff',2)}K.shake(.5);K.cr.cheer(1.4);Kit.thump(1)},catch(S,K){const p=S.p[S.msgP];if(p){K.sparks(p.x,p.y,.06,['#9fffb8','#fff'],22,5);K.wave(p.x,p.y,'#9fffb8',2)}K.cr.cheer(2)}},
   draw(ctx,S,me){ctx.fillStyle='#b5651d';ctx.fillRect(-1,-1,3,3);ctx.fillStyle='#d9a066';ctx.fillRect(0,0,AW,1);
     ctx.fillStyle='rgba(255,255,255,.05)';for(let k=0;k<10;k++)ctx.fillRect(0,k*.1,AW,.05);
     ctx.strokeStyle='#fff';ctx.lineWidth=.006;ctx.strokeRect(0,0,AW,1);ctx.beginPath();ctx.moveTo(0,.5);ctx.lineTo(AW,.5);ctx.stroke();

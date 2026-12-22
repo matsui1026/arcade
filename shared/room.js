@@ -19,11 +19,14 @@ const PING_MS=2000, LOST_MS=9000, CONNECT_MS=9000, MIGRATE_STEP_MS=1200, MIGRATE
 const now=()=>Date.now();
 
 function peerOpts(){
-  return {debug:0,config:{iceServers:[
+  const o=typeof window!=='undefined'&&window.__arcPeer;/* 開発用：手元のシグナリングサーバーで試す */
+  return Object.assign({debug:0,config:{iceServers:[
     {urls:'stun:stun.l.google.com:19302'},
     {urls:'stun:stun1.l.google.com:19302'},
-    {urls:'stun:stun.cloudflare.com:3478'}
-  ]}};
+    {urls:'stun:stun.cloudflare.com:3478'},
+    /* 直接つながらない回線のための中継（PeerJS が公開しているもの） */
+    {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}
+  ]}},o||{});
 }
 /* PeerJS の ID は英数字と、間にはさむ - _ だけ */
 function hubIdOf(name){

@@ -92,7 +92,20 @@ function mountUI(){
 }
 function show(){mountUI();render();document.getElementById('net-sheet').classList.add('on');sheetOn=true}
 function hide(){const w=document.getElementById('net-sheet');w&&w.classList.remove('on');sheetOn=false}
-N.open=()=>{if(window.Kit)Kit.hideSheet();show()};
+/* ホームから開いているときは、部屋はホーム（party.js）が受け持つ */
+const hub=()=>{try{return parent!==window&&parent.ArcParty||null}catch(e){return null}};
+let PT=null,ptT=0;
+N.open=()=>{if(!PT){const h=hub();if(h&&!R){h.open(cfg&&cfg.game);return}}if(window.Kit)Kit.hideSheet();show()};
+N.win=seat=>{if(PT&&iAmHost&&started)PT.win(started.seats[seat])};
+Object.defineProperty(N,'party',{get:()=>!!PT});
+N.change=()=>{if(PT)PT.toLobby()};
+function joinParty(P){PT=P;ME=P.me;nick=P.nick||nick;lobby={onPeers(){},presence:()=>Promise.resolve(),join(){return Promise.reject(new Error('party'))}};avail='yes';
+  R=P.room();code=P.code;joinAt=P.j;started=null;log=[];applied=0;H=null;hostId=null;myH=null;iAmHost=false;pend={};view='joining';
+  if(P.isHost){myH={st:'wait',seats:[],g:0,o:defaults(),v:1};pend.h=myH;iAmHost=true;hostId=ME}
+  pubP();R.onPeers(()=>update());show();update();
+  /* 全員の画面がそろったら、ホストが自動で始める */
+  const t0=now();ptT=setInterval(()=>{if(!R||started){clearInterval(ptT);return}
+    if(!iAmHost)return;const n=players.length;if(n>=cfg.min&&(n>=P.count||now()-t0>9000)){clearInterval(ptT);startGame()}},300)}
 N.close=hide;
 
 function nameOf(p){return p.n||'プレイヤー'}
@@ -119,6 +132,7 @@ function render(){const b=document.getElementById('net-b');if(!b)return;const t=
       '<div class="cap">コードで入る</div><div class="ngrid"><input class="nf code" id="netCode" maxlength="4" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD" aria-label="部屋のコード"><button class="pill" data-na="join"'+(avail==='yes'?'':' disabled')+'>入る</button></div>'+
       '<p class="nnote" style="margin-top:10px">'+esc(INVITE)+'</p>'+
       '<div class="sheet-acts"><button class="pill" data-na="create"'+(avail==='yes'?'':' disabled')+'>部屋を作る</button><button class="pill sub" data-na="close">閉じる</button></div>'}
+  else if(PT&&(view==='joining'||view==='wait')){t.textContent='みんなを待っています';h=seatRows()+optHTML()+'<p class="nnote">全員の画面がそろうと、自動で始まります。</p><div class="sheet-acts">'+(iAmHost&&players.length>=min?'<button class="pill" data-na="start">いますぐ始める</button>':'')+'<button class="pill sub" data-na="leave">ゲームを出る</button></div>'}
   else if(view==='joining'){t.textContent='部屋に入っています';h='<div class="ncode">'+esc((code||'').toUpperCase())+'</div><p class="nsub">ホストを探しています…</p><div class="sheet-acts"><button class="pill sub" data-na="leave">やめる</button></div>'}
   else if(view==='wait'){t.textContent=iAmHost?'あなたの部屋':'待合室';const cnt=players.length;
     h='<div class="ncode">'+esc((code||'').toUpperCase())+'</div><p class="nsub">部屋のコード・'+cnt+' 人（'+(min===max?min:min+'〜'+max)+' 人で遊べます）</p>'+seatRows()+optHTML()+
@@ -127,7 +141,7 @@ function render(){const b=document.getElementById('net-b');if(!b)return;const t=
       '<button class="pill sub" data-na="copy">コードをコピー</button><button class="pill sub" data-na="leave">部屋を出る</button></div>'}
   else if(view==='play'){t.textContent='部屋 '+(code||'').toUpperCase();
     h='<p>'+(started&&started.seats.indexOf(ME)<0?'観戦しています。':'対局中です。')+'</p>'+seatRows()+
-      '<div class="sheet-acts"><button class="pill" data-na="close">ゲームに戻る</button>'+(iAmHost&&cfg.mode==='score'&&SC&&!SC.shown?'<button class="pill sub" data-na="finish">ここで結果を出す</button>':'')+(iAmHost?'<button class="pill sub" data-na="lobby">待合室に戻す</button>':'')+'<button class="pill sub" data-na="leave">部屋を出る</button></div>'}
+      '<div class="sheet-acts"><button class="pill" data-na="close">ゲームに戻る</button>'+(iAmHost&&cfg.mode==='score'&&SC&&!SC.shown?'<button class="pill sub" data-na="finish">ここで結果を出す</button>':'')+(PT?(iAmHost?'<button class="pill sub" data-na="again">最初からやり直す</button><button class="pill sub" data-na="change">ほかのゲームにする</button>':'')+'<button class="pill sub" data-na="leave">ゲームを出る</button></div>':(iAmHost?'<button class="pill sub" data-na="lobby">待合室に戻す</button>':'')+'<button class="pill sub" data-na="leave">部屋を出る</button></div>')}
   b.innerHTML=h}
 
 function act(a,el){
@@ -138,6 +152,8 @@ function act(a,el){
   if(a==='rejoin'){enter(ss.get('arcnet-room-'+cfg.game)||'');return}
   if(a==='leave'){N.leave();return}
   if(a==='retry'){if(!lobby)connect();return}
+  if(a==='change'){N.change();return}
+  if(a==='again'){hide();N.rematch();return}
   if(a==='start'){startGame();return}
   if(a==='lobby'){N.toLobby();hide();return}
   if(a==='finish'){if(SC){SC.force=1;hide();update()}return}
@@ -156,7 +172,8 @@ let libP=null;
 function loadLib(){if(window.ArcRoom&&window.Peer)return Promise.resolve();
   return libP||(libP=(window.Peer?Promise.resolve():loadScript('vendor/peerjs.min.js')).then(()=>window.ArcRoom?null:loadScript('room.js')).catch(e=>{libP=null;throw e}))}
 let tries=0,diag='';
-async function connect(){const my=++tries;avail='wait';slow=false;render();
+async function connect(){const hp=hub();if(hp&&hp.live(cfg.game)){joinParty(hp);return}if(hp){avail='yes';return}
+  const my=++tries;avail='wait';slow=false;render();
   try{await loadLib()}catch(e){if(my!==tries)return;diag='lib';avail='no';render();return}
   if(my!==tries)return;
   if(!window.ArcRoom||!window.Peer){diag='lib2';avail='no';render();return}
@@ -202,7 +219,7 @@ async function join(c,asHost){if(R)await N.leave(true);
 function defaults(){const o={};for(const x of (cfg.options||[]))o[x.k]=String(x.d);return o}
 function pubP(){pub({p:{id:ME,n:nick||'プレイヤー',j:joinAt}})}
 function pub(patch){if(!R)return;Object.assign(pend,patch);if(ptimer)return;
-  const wait=Math.max(0,50-(now()-plast));ptimer=setTimeout(flush,wait)}
+  const wait=Math.max(0,33-(now()-plast));ptimer=setTimeout(flush,wait)}
 function flush(){ptimer=0;if(!R){pend={};return}const p=pend;pend={};plast=now();
   if(!Object.keys(p).length)return;
   R.presence(p).catch(e=>{if(e&&e.code==='invalid_argument')console.warn('Net: presence too large',e.message)})}
@@ -245,10 +262,12 @@ function begin(){const names={};for(const id of H.seats){const p=players.find(x=
   view='play';N.info=info();hide();tone(880,.08,'triangle',.06);
   try{cfg.onStart&&cfg.onStart(N.info)}catch(e){console.error(e)}
   if(cfg.mode==='turn')syncLog()}
-function startGame(){if(!iAmHost)return;const seats=players.slice().sort((a,b)=>a.j-b.j).slice(0,cfg.max).map(x=>x.id);
+function startGame(){if(!iAmHost)return;let ps=players.slice().sort((a,b)=>a.j-b.j);
+  if(PT){/* ホストは必ず席 0。定員より多いときは、ほかの人が順番に入る */const o=ps.filter(x=>x.id!==ME),k=o.length>cfg.max-1?(((myH&&myH.g)||0)*(cfg.max-1))%o.length:0;ps=[ps.find(x=>x.id===ME)].concat(o.slice(k),o.slice(0,k)).filter(Boolean)}
+  const seats=ps.slice(0,cfg.max).map(x=>x.id);
   if(seats.length<cfg.min){toast('人数が足りません');return}
   setH(Object.assign({},myH,{st:'play',seats,g:((myH&&myH.g)||0)+1}));update()}
-N.rematch=()=>{if(!iAmHost||!myH)return;const on=myH.seats.filter(id=>players.some(p=>p.id===id));
+N.rematch=()=>{if(!iAmHost||!myH)return;if(PT){startGame();return}const on=myH.seats.filter(id=>players.some(p=>p.id===id));
   if(on.length<cfg.min){N.toLobby();return}
   setH(Object.assign({},myH,{st:'play',seats:on,g:myH.g+1}));update()};
 N.toLobby=()=>{if(!iAmHost||!myH)return;setH(Object.assign({},myH,{st:'wait'}));update()};
@@ -294,16 +313,17 @@ function showRank(st){if(!SC||SC.shown)return;SC.shown=true;const u=cfg.unit||''
   const meR=R2.find(x=>x.me),mi=meR?pl(meR)-1:-1,tie=meR&&R2.some(y=>!y.me&&y.sc===meR.sc);
   mountUI();let w=document.getElementById('net-rank');if(!w){w=document.createElement('div');w.className='sheet-wrap';w.id='net-rank';document.body.appendChild(w);
     w.addEventListener('click',e=>{if(e.target===w){hideRank();return}const a=e.target.closest('[data-nr]');if(!a)return;const v=a.dataset.nr;
-      if(v==='again'){hideRank();N.rematch()}else if(v==='room'){hideRank();N.open()}else hideRank()})}
+      if(v==='again'){hideRank();N.rematch()}else if(v==='room'){hideRank();if(PT&&iAmHost)N.change();else N.open()}else hideRank()})}
   const title=mi===0?(tie?'同点で 1 位':'あなたの勝ち'):mi>0?(mi+1)+' 位':'結果';
   w.innerHTML='<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><h2>'+esc(title)+'</h2><div class="list">'+R2.map((x,k)=>'<div class="nrow"><span class="av" style="background:'+N.color(x.i)+'">'+pl(x)+'</span><span class="nm">'+esc(x.n)+(x.me?'（あなた）':'')+'</span><span class="tg" style="color:var(--ink);font-weight:700">'+(x.sc===null?'—':esc(x.sc+' '+u)+(x.d?'':'（途中）'))+'</span></div>').join('')+'</div>'+
-    '<div class="sheet-acts">'+(iAmHost?'<button class="pill" data-nr="again">もう一回</button>':'<button class="pill" disabled>ホストの次の対局を待っています</button>')+'<button class="pill sub" data-nr="room">部屋</button><button class="pill sub" data-nr="close">閉じる</button></div></div>';
+    '<div class="sheet-acts">'+(iAmHost?'<button class="pill" data-nr="again">もう一回</button>':'<button class="pill" disabled>ホストの次の対局を待っています</button>')+'<button class="pill sub" data-nr="room">'+(PT&&iAmHost?'ほかのゲーム':'部屋')+'</button><button class="pill sub" data-nr="close">閉じる</button></div></div>';
+  if(iAmHost&&R2[0]&&R2[0].sc!==null&&!tie)N.win(R2[0].i);if(mi===0&&window.Kit&&Kit.fx)Kit.fx.confetti();
   try{window.Kit&&Kit.hideSheet()}catch(e){}
   requestAnimationFrame(()=>w.classList.add('on'));tone(mi===0?988:660,.12,'triangle',.06)}
 function hideRank(){const w=document.getElementById('net-rank');w&&w.classList.remove('on')}
 N.waitRank=()=>{if(!SC||!SC.done||SC.shown)return false;toast('ほかの人が終わるのを待っています');return true};
 
-N.leave=async(silent)=>{const r=R;R=null;joining++;
+N.leave=async(silent)=>{if(PT&&!silent){try{parent.postMessage('arcade:close','*')}catch(e){}return}const r=R;R=null;joining++;
   if(r){try{await r.leave()}catch(e){}}
   if(lobby){lobbyArc='';try{lobby.presence({arc:null}).catch(()=>{})}catch(e){}}
   if(cfg&&cfg.mode==='score'){Math.random=RND;SC=null;hideRank()}

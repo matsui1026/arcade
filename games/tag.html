@@ -27,9 +27,12 @@
 </div>
 <script src="../shared/kit.js"></script>
 <script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
 <script src="../shared/versus.js"></script>
 <script>
 {
+const hud=(c,t,x,y,hot)=>{c.save();c.font='800 15px -apple-system,"Hiragino Sans",system-ui';c.textAlign='center';const w=c.measureText(t).width+26;c.fillStyle=hot?'rgba(255,59,48,.9)':'rgba(14,16,30,.62)';c.beginPath();c.roundRect(x-w/2,y-14,w,28,14);c.fill();c.fillStyle='#fff';c.fillText(t,x,y+5.5);c.restore()};
 const PR=.034,POSTS=[[.3,.3,.06],[.7,.3,.06],[.3,.7,.06],[.7,.7,.06],[.5,.5,.075]];
 function move(p,v,dt,sp){let ax=+v.x||0,ay=+v.y||0;const m=Math.hypot(ax,ay);if(m>1){ax/=m;ay/=m}
   const s=sp*(p.dT>0?1.75:1)*(p.fz>0?0:1);p.vx+=(ax*s-p.vx)*Math.min(1,dt*10);p.vy+=(ay*s-p.vy)*Math.min(1,dt*10);
@@ -60,6 +63,22 @@ Versus.run({id:'tag',title:'Tag',min:2,max:4,cpuDef:2,cpuFill:true,ui:{stick:tru
       if(d<.18&&p.dash<=0&&rnd()<[.008,.03,.06][lv])p.cc++;
       if(d>.45){tx*=.2;ty*=.2}}
     const m=Math.hypot(tx,ty)||1;const k=[.75,.9,1][lv];return{x:tx/m*k,y:ty/m*k,c:p.cc}},
+  stage:{sky:['#5bb0f5','#cdeeff'],pad:[.02,.02,.0,.03],tall:.05},
+  scene(K,V){const T=K.T;K.ground('#5fae55',-.03);
+    K.floor(x=>{for(let i=0;i<8;i++)for(let j=0;j<8;j++){x.fillStyle=(i+j)%2?'#6cc060':'#62b557';x.fillRect(i/8,j/8,.126,.126)}x.fillStyle='rgba(240,220,170,.75)';x.beginPath();x.arc(.5,.5,.15,0,7);x.fill();x.strokeStyle='rgba(240,220,170,.75)';x.lineWidth=.05;x.beginPath();x.moveTo(.5,.5);x.lineTo(.5,1);x.moveTo(.5,.5);x.lineTo(.5,0);x.stroke();for(let i=0;i<70;i++){x.fillStyle=['#fff','#ffe066','#ffb3c7'][i%3];x.beginPath();x.arc(Math.random(),Math.random(),.0035,0,7);x.fill()}});
+    /* 柵 */const wood=K.std('#c9915a',.85);for(let i=0;i<=10;i++)for(const [x,z] of [[i,-.25],[i,10.25],[-.25,i],[10.25,i]]){if(z>10)continue;const m=K.mesh(new T.CapsuleGeometry(.11,.62,4,8),wood);m.position.set(x,.36,z);K.add(m)}
+    for(const [x,z,w,d] of [[5,-.25,10.6,.1],[-.25,5,.1,10.6],[10.25,5,.1,10.6]])for(const y of [.32,.62]){const m=K.mesh(new T.BoxGeometry(w,.09,d),wood);m.position.set(x,y,z);K.add(m)}
+    /* 木と、中央の噴水 */
+    POSTS.forEach(([x,y,r],k)=>{const R=r*10;if(k<4){const t=K.mesh(new T.CylinderGeometry(R*.42,R*.6,1.1,12),K.std('#8a5a35',.9));t.position.set(x*10,.55,y*10);K.add(t);for(const [a,b,c,s] of [[0,1.5,0,1.15],[.3,2.05,.1,.8],[-.3,1.95,-.1,.72]]){const l=K.mesh(new T.IcosahedronGeometry(R*s,1),K.std(k%2?'#3fa24d':'#58b84f',.9,0,{flatShading:true}));l.position.set(x*10+a,b,y*10+c);K.add(l)}}
+      else{const b=K.mesh(new T.CylinderGeometry(R,R*1.06,.42,28),K.std('#d8d3c8',.8));b.position.set(5,.21,5);K.add(b);const w=K.mesh(new T.CircleGeometry(R*.84,28),K.std('#4cc4ee',.08,.1));w.rotation.x=-Math.PI/2;w.position.set(5,.43,5);K.add(w);const c=K.mesh(new T.CylinderGeometry(.1,.16,1,12),K.std('#efeadf',.7));c.position.set(5,.7,5);K.add(c);let t=0;K.ticks.push(dt=>{t+=dt;if(t>.07){t=0;K.sparks(.5,.5,.12,['#bff0ff','#7fdcff'],2,2.4,9)}})}});
+    for(const [x,z,s] of [[-1.6,-1.4,1.3],[1.6,-2.2,1.1],[4.4,-2.6,1.5],[7.6,-2,1.2],[11.4,-1.6,1.4],[-2.4,2.5,1.1],[12.2,3,1.2]])K.tree(x,z,s,['#3f9b4b','#5cb552'][Math.round(s*10)%2]);
+    const horn=new T.Group();for(const x of [-.3,.3]){const h=K.mesh(new T.ConeGeometry(.13,.42,10),K.std('#ffd23f',.4));h.position.set(x,2.28,.05);h.rotation.z=-x*.8;horn.add(h)}horn.scale.setScalar(.5);K.add(horn);
+    const aura=K.ring(.95,'#ff3b30');
+    const team=K.team(V.COLORS,.5,(w,p,i,v,dt,S)=>({v:Math.min(1,v),arms:i===S.it?.8:0,lean:p.dT>0?.35:0}));let tt=0,ps=0;
+    return(S,me,dt,names,local)=>{tt+=dt;team(S,me,dt,local);const it=S.p[S.it];K.put(horn,it.x,it.y,0);horn.position.y+=Math.abs(Math.sin(tt*9))*.03;K.put(aura,it.x,it.y,.005);const s=1+Math.sin(tt*8)*.12;aura.scale.set(s,s,1);horn.rotation.y=Math.atan2(it.vx||0,it.vy||1);
+      ps+=dt;if(ps>.09){ps=0;S.p.forEach((p,i)=>{if(p.dT>0)K.sparks(p.x,p.y,.01,'#e8dcb8',2,2)})}K.label(it.x,it.y,.12,'鬼','#ff3b30',12)}},
+  on3d:{tag(S,K){const p=S.p[S.it];K.sparks(p.x,p.y,.05,['#ff3b30','#ffd23f','#fff'],22,6);K.wave(p.x,p.y,'#ff5147',2.2);K.shake(.3);Kit.thump(.6)}},
+  overlay(ctx,S,me,w){hud(ctx,Math.ceil(S.t)+' 秒',w/2,22,S.t<10)},
   draw(ctx,S,me){ctx.fillStyle='#17321f';ctx.fillRect(-1,-1,3,3);ctx.fillStyle='#3f8f4f';ctx.fillRect(0,0,1,1);
     ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=.004;for(let k=1;k<5;k++){ctx.beginPath();ctx.moveTo(k/5,0);ctx.lineTo(k/5,1);ctx.stroke()}
     for(const [x,y,r] of POSTS){ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(x+.008,y+.012,r,0,7);ctx.fill();ctx.fillStyle='#8d6e4f';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#6b4f36';ctx.beginPath();ctx.arc(x,y,r*.6,0,7);ctx.fill()}
@@ -69,7 +88,6 @@ Versus.run({id:'tag',title:'Tag',min:2,max:4,cpuDef:2,cpuFill:true,ui:{stick:tru
       ctx.fillStyle=Versus.COLORS[i];ctx.beginPath();ctx.arc(p.x,p.y,PR,0,7);ctx.fill();
       if(i===me){ctx.strokeStyle='#fff';ctx.lineWidth=.008;ctx.stroke()}
       if(it){ctx.fillStyle='#fff';ctx.font='bold .04px -apple-system,system-ui';ctx.textAlign='center';ctx.fillText('鬼',p.x,p.y+.014)}})},
-  overlay(ctx,S,me,w){ctx.fillStyle='rgba(255,255,255,.9)';ctx.font='700 20px -apple-system,system-ui';ctx.textAlign='right';ctx.fillText(Math.ceil(S.t)+' 秒',w-16,30)},
   score(S,i){return S.p[i].itT.toFixed(1)+' 秒'},
   result(S){if(!S.done)return null;return{rank:S.p.map((_,i)=>i).sort((a,b)=>S.p[a].itT-S.p[b].itT),text:'鬼だった時間が短い順です。'}},
   sfx:{dash:()=>Kit.tone(420,.05,'sine',.04),tag:()=>{Kit.chord([880,660],.07,'square',.05);Kit.buzz(15)},end:()=>{},go:()=>Kit.tone(880,.08)}

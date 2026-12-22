@@ -74,3 +74,44 @@ padding:10px 18px;border-radius:22px;font-size:15px;font-weight:600;box-shadow:0
 .toast.on{transform:translate(-50%,0)}
 @media(max-height:680px){h1{font-size:28px}.eyebrow{display:none}.stat b{font-size:18px}.ctl{height:50px}}
 @media(prefers-reduced-motion:reduce){.sheet,.sheet-wrap,.ctl,.toast{transition:none}}
+
+/* ===== 立体感のある共通スキン（:root.game は kit.js が付ける。--acc / --acc2 はゲームの主役の色） ===== */
+:root.game{--ui:light-dark(color-mix(in oklab,var(--acc) 84%,#000),color-mix(in oklab,var(--acc) 84%,#fff))}
+.game .ctl svg,.game .back,.game .pill.sub,.game .row .new{color:var(--ui)}
+.game body::before{content:"";position:fixed;inset:0;pointer-events:none;background:
+ radial-gradient(120% 62% at 8% -8%,color-mix(in oklab,var(--acc) 40%,transparent),transparent 70%),
+ radial-gradient(110% 60% at 104% 4%,color-mix(in oklab,var(--acc2) 36%,transparent),transparent 68%),
+ radial-gradient(120% 60% at 50% 112%,color-mix(in oklab,var(--acc) 26%,transparent),transparent 70%)}
+.game body{background:var(--bg)}
+.game .app{position:relative}
+.game h1{font-size:30px;font-weight:800}
+.game .eyebrow{color:light-dark(rgba(20,20,30,.62),rgba(255,255,255,.72))}
+.game .icon{background:light-dark(rgba(255,255,255,.72),rgba(255,255,255,.14));color:var(--ink);box-shadow:0 1px 0 rgba(255,255,255,.55) inset,0 6px 14px -6px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:transform .12s}
+@media(prefers-color-scheme:dark){.game .icon{box-shadow:0 1px 0 rgba(255,255,255,.14) inset,0 6px 14px -6px #000}}
+.game .icon:active{transform:scale(.9)}
+.game .stats{background:light-dark(rgba(255,255,255,.66),rgba(28,28,32,.6));-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border-radius:18px;box-shadow:0 1px 0 light-dark(rgba(255,255,255,.8),rgba(255,255,255,.1)) inset,0 10px 24px -16px rgba(0,0,0,.45)}
+.game .stat{padding:7px 14px}.game .stat b{font-weight:750;transform-origin:left center}.game .stat span{font-size:12px}
+.game .board{background:linear-gradient(170deg,light-dark(#fff,#24242a),light-dark(color-mix(in oklab,var(--acc) 13%,#fff),color-mix(in oklab,var(--acc) 16%,#141418)));
+ box-shadow:0 0 0 1px light-dark(rgba(255,255,255,.7),rgba(255,255,255,.09)),0 2px 4px rgba(0,0,0,.08),0 26px 50px -22px color-mix(in oklab,var(--acc) 45%,rgba(0,0,0,.65))}
+/* 盤のふちの光と影。中のゲームの操作はじゃましない */
+.game .board::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.07),inset 0 -26px 40px -30px rgba(0,0,0,.35),inset 0 26px 40px -34px rgba(255,255,255,.5)}
+.game .chip{background:light-dark(rgba(255,255,255,.78),rgba(20,20,24,.6));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 4px 12px -4px rgba(0,0,0,.28);z-index:3}
+.game .chips{z-index:3}
+.game .hint{left:0;right:0;margin:0 auto;transform:none!important;width:fit-content;max-width:calc(100% - 28px);padding:7px 14px;border-radius:16px;background:rgba(20,20,26,.58);color:#fff;font-weight:600;font-size:12.5px;line-height:1.45;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);z-index:3}
+.game .hint:empty{display:none}
+.game .ctl{background:linear-gradient(180deg,light-dark(#fff,#3a3a40),light-dark(#f1f1f6,#2b2b30));box-shadow:0 1px 0 light-dark(#fff,rgba(255,255,255,.14)) inset,0 5px 0 light-dark(#cfcfd9,#131316),0 14px 22px -12px rgba(0,0,0,.4);margin-bottom:5px;transition:transform .08s,box-shadow .08s}
+.game .ctl:active{transform:translateY(4px);box-shadow:0 1px 0 light-dark(#fff,rgba(255,255,255,.14)) inset,0 1px 0 light-dark(#cfcfd9,#131316),0 6px 12px -8px rgba(0,0,0,.4)}
+.game .ctl.big,.game .pill:not(.sub){color:#fff;background:linear-gradient(180deg,color-mix(in oklab,var(--acc) 84%,#fff),color-mix(in oklab,var(--acc) 92%,#000));box-shadow:0 1.5px 0 rgba(255,255,255,.45) inset,0 5px 0 color-mix(in oklab,var(--acc) 62%,#000),0 16px 26px -12px color-mix(in oklab,var(--acc) 70%,transparent);text-shadow:0 1px 2px rgba(0,0,0,.28);font-weight:750}
+.game .ctl.big:active,.game .pill:not(.sub):active{transform:translateY(4px);opacity:1;box-shadow:0 1.5px 0 rgba(255,255,255,.45) inset,0 1px 0 color-mix(in oklab,var(--acc) 62%,#000)}
+.game .pill:not(.sub){margin-bottom:5px;border-radius:18px}
+.game .pill:disabled{filter:grayscale(.7);opacity:.55}
+.game .sheet{box-shadow:0 -1px 0 rgba(255,255,255,.4) inset,0 -24px 60px -20px rgba(0,0,0,.5)}
+.game .sheet h2{font-weight:800}
+.game .list{box-shadow:0 6px 18px -14px rgba(0,0,0,.4);border-radius:16px}
+.game .sheet-wrap{background:rgba(0,0,0,.36)}
+.on .sheet{animation:none}
+@media(prefers-reduced-motion:no-preference){.sheet{transition:transform .5s cubic-bezier(.22,1.15,.36,1)}}
+.game[data-stage] .board{background:radial-gradient(120% 80% at 50% 0%,color-mix(in oklab,var(--acc) 34%,#14141c),#0c0c13 75%)}
+.game[data-stage] .chip{color:#fff}
+.vsA2{position:absolute!important;top:12px;left:50%;width:min(56%,220px);height:56px!important;transform:translateX(-50%) rotate(180deg)!important;z-index:4;opacity:.94}
+.vsA2:active{filter:brightness(.85)}

@@ -1,51 +1,41 @@
 # Arcade
 
-スマートフォン向けのミニゲーム 162 本を集めたゲーム集です。ビルド不要の静的サイトで、GitHub Pages でそのまま動きます。
+スマートフォン向けのミニゲーム 81 本。GitHub Pages だけで動く静的サイトで、ビルドは要りません。
+https://matsui1026.github.io/arcade/
 
-## 遊び方
+## みんなで遊ぶ
 
-- `index.html` がホーム画面です。アイコンをタップするとゲームが開きます。
-- 記録（ベストスコア・遊んだ回数・お気に入り）は、その端末のブラウザ（localStorage）に保存されます。端末をまたいだ同期はありません。
+ホームの「みんなで遊ぶ」から 3 通りで対戦できます。アカウントは要りません。
 
-## みんなで遊ぶ（別々の端末で同時プレイ）
+- **部屋を作る**：QR コード・招待リンク（`#join=CODE`）・4 文字のコードで集まる。部屋はホームが持つので、ゲームを変えても同じ顔ぶれのまま続けられる
+- **オンラインで相手を探す**：公開の待合室に入り、2 人以上になると自動で始まる
+- **1 台で 2 人**：3D 対戦アリーナの 11 本は、同じ画面を 2 人で同時に操作できる
 
-対応ゲーム（73 本）では、ヘッダーの「みんなで」から別々の端末で一緒に遊べます。アカウントや登録は要りません。
+`index.html` の `mp` が遊び方を表します：`2` 同時対戦（22 本）、`1` 交互の対局（8 本）、`3` 同じ条件でのスコア勝負（14 本）。
 
-1. 1 台目で同じゲームを開き、「みんなで」→ 名前を入れて「部屋を作る」。4 文字のコードが出ます。
-2. 2 台目以降も同じ Arcade のリンクを開き、同じゲームの「みんなで」→ コードを入れて「入る」。
-3. 全員がそろったら、部屋を作った人が「はじめる」。
+通信は PeerJS（WebRTC）で端末どうしを直接つなぎます。相手を見つける手伝いだけ PeerJS の公開サーバーを使い、直接つながらない回線では同じく公開の中継（TURN）を試します。会社や学校の Wi-Fi ではつながらないことがあります。
 
-ホストが抜けても、残った人のうち一番早く入った人が自動で引き継ぎます。
+## 構成
 
-### しくみ
+| 場所 | 役割 |
+| --- | --- |
+| `index.html` | ホーム。ゲーム一覧の `G`、検索、記録、全画面プレイヤー |
+| `games/*.html` | ゲーム本体。1 本 1 ファイル |
+| `assets/*.jpg` | 3D 対戦アリーナの紹介画像 |
+| `shared/apple.css` | 共通の見た目。ゲームごとの主役の色（`--acc` / `--acc2`）で背景・盤・ボタンに奥行きを付ける |
+| `shared/kit.js` | 共通の部品：シート、音（残響・打撃音）、振動、粒・紙吹雪、記録、ゲームごとの色 `ACC` |
+| `shared/stage3d.js` | 3D の舞台（three.js）。人形・玉・影・粒・カメラの自動調整 |
+| `shared/versus.js` | 2〜4 人の同時対戦エンジン。CPU 戦・1 台で 2 人・オンラインを共通で扱う |
+| `shared/party.js` | パーティー（ゲームをまたいで続く部屋）と相手探し |
+| `shared/net.js` / `room.js` / `link.js` / `duo.js` | ゲーム内の同期、WebRTC の部屋、1 対 1 の通信 |
+| `shared/vendor/` | three.js r160、PeerJS 1.5.5、qrcode-generator（すべて MIT） |
 
-- `shared/net.js`：部屋・待合室・対局の進め方（ゲームから使う API）。
-- `shared/room.js`：端末どうしの通信。PeerJS（WebRTC）で直接つなぎます。相手を探す手伝い（シグナリング）だけ PeerJS の公開サーバー（0.peerjs.com）を使います。
-- `shared/vendor/peerjs.min.js`：PeerJS 1.5.5（MIT License）。
-- `shared/versus.js`：対戦ゲームの共通エンジン。Push・Puck・Quad・Tag・Grab・Tug・Futsal・Lap・Bow・Shuttle・Pelt などが使う。ホストの端末だけが試合を動かし、ほかの人は入力を送って、届いた状態を少し遅らせてなめらかに描く。
-- `shared/duo.js`：既存ゲーム（Volley・Duel・Bumper・Tank・Crown）を同じやり方で「みんなで」に対応させるための小さな道具。
-- `shared/link.js`：1 対 1 の直接対戦（Spin・Pitch・Kick）用。打った・投げた・蹴ったなどの「出来事」と、ラケットの位置などの「いまの様子」を送り合う。速い球は受ける側の端末だけで判定して結果を送るので、通信の遅れがあっても打つ・止めるタイミングがずれない。
+3D が使えない端末では、対戦ゲームは自動で平面の表示に切り替わります。
 
-### 対戦の種類
+## ゲームを足す
 
-- **リアルタイム対戦（ホストが動かす）：** Push, Puck, Quad, Tag, Grab, Tug, Futsal, Lap, Bow, Shuttle, Pelt, Volley, Duel, Bumper, Tank, Crown, Rush, Draw, Splat, Coil
-- **1 対 1 の打ち合い・投げ合い（受ける側が判定）：** Spin（卓球）, Pitch（野球：投手と打者を表裏で交代）, Kick（PK 戦：キッカーとキーパーを交代）
-- **手番で交互に：** Five, Drop, Flip, Checkers, Boxes, Pairs, Cue, Yacht, Curl, Salvo
-- **スコア勝負（同じ条件でそれぞれ遊ぶ）：** Carrom, Dart, Arrow, Skee, Swat, Gallery, Fairway, Putt, Strike, Hoop, Herd, Mirror, Halve, Scope, Hook, Rotor, Wreck, Pass, Cake, Bead, Soap, Nail, Dress, Skate, Ribbon, Scoop, Canter ほか
+1. `games/<id>.html` を作り、`shared/apple.css` と `shared/kit.js` を読み込む
+2. `index.html` の `G` に 1 件足す（同時対戦なら `mp:2,max:人数`）
+3. `shared/kit.js` の `ACC` に主役の色を 2 つ足す
 
-### つながらないとき
-
-- 学校・会社の Wi-Fi など、通信が制限されたネットワークではつながらないことがあります。モバイル回線でお試しください。
-- いまは STUN（Google・Cloudflare）だけを使っています。一部の携帯回線どうしなど、直接つなげない組み合わせでは中継（TURN）サーバーが必要になります。追加する場合は `shared/room.js` の `peerOpts()` に書き足します。
-- 「募集中の部屋」の一覧は、この版では出ません。コードで入ってください。
-
-## 検索エンジンについて
-
-すべてのページに `noindex` を付けているため、Google などの検索結果には載りません（リンクを知っている人だけが開けます）。
-
-## ファイル
-
-- `index.html`：ホーム
-- `games/*.html`：各ゲーム
-- `shared/apple.css`, `shared/kit.js`：共通の見た目と部品
-- `shared/sync.js`：Claude のアーティファクト版でアカウントに記録を写していた部分。この版では何もしません（端末内の保存だけ）。
+以前の 162 本版は `archive/162-games` ブランチに残しています。

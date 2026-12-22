@@ -27,9 +27,12 @@
 </div>
 <script src="../shared/kit.js"></script>
 <script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
 <script src="../shared/versus.js"></script>
 <script>
 {
+const hud=(c,t,x,y,hot)=>{c.save();c.font='800 15px -apple-system,"Hiragino Sans",system-ui';c.textAlign='center';const w=c.measureText(t).width+26;c.fillStyle=hot?'rgba(255,59,48,.9)':'rgba(14,16,30,.62)';c.beginPath();c.roundRect(x-w/2,y-14,w,28,14);c.fill();c.fillStyle='#fff';c.fillText(t,x,y+5.5);c.restore()};
 /* ミニサッカー。チーム 0（席 0・2）は上のゴールを狙い、チーム 1（席 1・3）は下のゴールを狙う */
 const AW=.64,PR=.034,BR=.019,GW=.24,KR=PR+BR+.03;
 const team=i=>i%2;
@@ -85,6 +88,20 @@ Versus.run({id:'futsal',title:'Futsal',min:2,max:4,aw:AW,ah:1,cpuDef:1,cpuFill:t
         const sc=cl-Math.abs(o)*.04;if(sc>bs){bs=sc;best=a}}
       x=Math.cos(best);y=Math.sin(best)}
     return{x,y,a:0,c,px:0,py:0,p:0}},
+  stage:{sky:['#1d5fd0','#9fd8ff'],pad:[.045,.045,.03,.07],tall:.05,tilt:.92},
+  scene(K,V){const T=K.T;K.ground('#2c8a45',-.04);
+    K.floor(x=>{for(let k=0;k<10;k++){x.fillStyle=k%2?'#33a653':'#2b9849';x.fillRect(0,k/10,AW,.101)}x.strokeStyle='rgba(255,255,255,.92)';x.lineWidth=.007;x.strokeRect(.004,.004,AW-.008,.992);x.beginPath();x.moveTo(0,.5);x.lineTo(AW,.5);x.stroke();x.beginPath();x.arc(AW/2,.5,.09,0,7);x.stroke();x.fillStyle='#fff';x.beginPath();x.arc(AW/2,.5,.008,0,7);x.fill();x.strokeRect(AW/2-.16,0,.32,.13);x.strokeRect(AW/2-.16,.87,.32,.13);for(let i=0;i<2600;i++){x.fillStyle='rgba(10,60,20,.10)';x.fillRect(Math.random()*AW,Math.random(),.0015,.005)}});
+    /* 広告の壁 */const ad=K.tex(1024,64,(x,w,h)=>{['#ff3b5f','#1f8bff','#ffb300','#7b5cff','#16b36a','#111827'].forEach((c,i)=>{x.fillStyle=c;x.fillRect(i*w/6,0,w/6+1,h);x.fillStyle='rgba(255,255,255,.92)';x.font='900 40px system-ui';x.textAlign='center';x.fillText(['ARCADE','★ ★ ★','FUTSAL','ARCADE','GOAL!','★ ★ ★'][i],(i+.5)*w/6,46)})});
+    const am=K.std('#fff',.5,0,{map:ad});const wall=(x,z,w,ry)=>{const m=K.mesh(new T.BoxGeometry(w,.52,.12),am);m.position.set(x,.26,z);m.rotation.y=ry;K.add(m)};wall(-.12,5,10.3,Math.PI/2);wall(6.52,5,10.3,Math.PI/2);for(const z of [-.12,10.12]){wall(.95,z,2.05,0);wall(5.45,z,2.05,0)}
+    /* ゴール */const net=K.tex(64,64,(x,w)=>{x.clearRect(0,0,w,w);x.strokeStyle='rgba(255,255,255,.9)';x.lineWidth=3;x.strokeRect(0,0,w,w)},[10,4]);
+    const goal=(z,s,c)=>{const g=new T.Group(),w=GW*10,m=K.std('#fff',.3);for(const x of [-w/2,w/2]){const p=K.mesh(new T.CylinderGeometry(.075,.075,1.05,12),m);p.position.set(x,.52,0);g.add(p)}const b=K.mesh(new T.CylinderGeometry(.075,.075,w+.15,12),m);b.rotation.z=Math.PI/2;b.position.y=1.05;g.add(b);
+      const nm=new T.MeshBasicMaterial({map:net,transparent:true,opacity:.6,side:T.DoubleSide,depthWrite:false});const a=new T.Mesh(new T.PlaneGeometry(w,1.25),nm);a.position.set(0,.52,s*.5);a.rotation.x=s*-.45;g.add(a);const f=new T.Mesh(new T.PlaneGeometry(w,.9),new T.MeshBasicMaterial({color:c,transparent:true,opacity:.35}));f.rotation.x=-Math.PI/2;f.position.set(0,.02,s*.45);g.add(f);g.position.set(3.2,0,z);K.add(g)};goal(0,-1,V.COLORS[1]);goal(10,1,V.COLORS[0]);
+    const st=K.mesh(new T.BoxGeometry(18,1,5),K.std('#3b4a78',.8));st.position.set(3.2,.1,-4.4);st.rotation.x=.32;K.add(st);K.cr=K.crowd([[-3.6,-2.5,10,-2.5,.55],[-4.2,-3.5,10.6,-3.5,1.0],[-4.8,-4.5,11.2,-4.5,1.45],[-5.4,-5.5,11.8,-5.5,1.9]],26);
+    const ball=K.ball(BR*11.5,null,(x,w,h)=>{x.fillStyle='#fff';x.fillRect(0,0,w,h);x.fillStyle='#1c1c24';for(let i=0;i<4;i++)for(let j=0;j<3;j++){x.beginPath();x.arc((i+(j%2)*.5+.25)*w/4,(j+.5)*h/3,h*.1,0,7);x.fill()}});const tr=K.trail(9,.14,'#ffffff');const v=new T.Vector3();
+    const team3=K.team(V.COLORS,.45,(w,p,i,vv,dt,S)=>({lean:p.kk>0?-.4:0,arms:S.msgT>.3&&S.msg.startsWith('ゴール')&&team(S.msgP)===team(i)?1:0}),{band:i=>team(i)===0?'#fff':'#1c1c1e'});
+    return(S,me,dt,names,local)=>{team3(S,me,dt,local);const b=S.b;ball.roll(b.x,b.y,BR*1.15);const sp=Math.hypot(b.vx,b.vy);if(sp>.7)ball.position.y+=Math.min(.5,(sp-.7)*.5)*Math.abs(Math.sin(S.tt*11));tr.push(v.copy(ball.position),sp>.7)}},
+  on3d:{kick(S,K){K.sparks(S.b.x,S.b.y,.02,['#fff','#bff0b0'],10,4);K.wave(S.b.x,S.b.y,'#fff',1);K.shake(.1);Kit.thump(.5)},goal(S,K){const y=team(S.msgP)===0?0:1;for(let k=0;k<4;k++)K.sparks(AW/2+(k-1.5)*.07,y,.08,['#ffd60a','#ff3b5f','#1f8bff','#fff'],22,8);K.shake(.6);K.cr.cheer(3);Kit.thump(1)}},
+  overlay(ctx,S,me,w,h){const t=team(me),left=Math.max(0,180-S.tt);hud(ctx,S.sc[t]+' − '+S.sc[1-t]+'　'+(left>0?Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0'):'次の 1 点'),w/2,22)},
   draw(ctx,S,me){ctx.fillStyle='#145c2e';ctx.fillRect(-1,-1,3,3);
     for(let k=0;k<8;k++){ctx.fillStyle=k%2?'#1d7a3d':'#1a7038';ctx.fillRect(0,k/8,AW,1/8)}
     ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=.005;ctx.strokeRect(0,0,AW,1);ctx.beginPath();ctx.moveTo(0,.5);ctx.lineTo(AW,.5);ctx.stroke();
@@ -97,8 +114,6 @@ Versus.run({id:'futsal',title:'Futsal',min:2,max:4,aw:AW,ah:1,cpuDef:1,cpuFill:t
       if(i===me){ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(p.x,p.y-PR-.02);ctx.lineTo(p.x-.012,p.y-PR-.04);ctx.lineTo(p.x+.012,p.y-PR-.04);ctx.fill()}});
     const b=S.b;ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.arc(b.x+.004,b.y+.005,BR,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(b.x,b.y,BR,0,7);ctx.fill();
     ctx.fillStyle='#1c1c1e';ctx.beginPath();ctx.arc(b.x,b.y,BR*.38,0,7);ctx.fill()},
-  overlay(ctx,S,me,w,h){const t=team(me),mine=S.sc[t],opp=S.sc[1-t];ctx.textAlign='center';ctx.font='800 22px -apple-system,system-ui';ctx.fillStyle='rgba(255,255,255,.9)';
-    ctx.fillText(mine+' − '+opp,w/2,28);ctx.font='600 12px -apple-system,system-ui';const left=Math.max(0,180-S.tt);ctx.fillText(left>0?Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0'):'次の 1 点で決着',w/2,46)},
   score(S,i){return String(S.sc[team(i)])},
   result(S){if(!S.done)return null;const w=S.sc[0]>S.sc[1]?0:S.sc[1]>S.sc[0]?1:-1;const seats=S.p.map((_,i)=>i);
     const rank=w<0?seats:seats.filter(i=>team(i)===w).concat(seats.filter(i=>team(i)!==w));return{rank,text:(w<0?'引き分け ':'')+S.sc[0]+' − '+S.sc[1]}},
