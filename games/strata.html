@@ -5,135 +5,58 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Strata</title>
-<meta name="claude:search" content="Strata はスマートフォン向けのタイミング積み上げゲーム。左右に往復する板をタップで落とし、下の段からはみ出た部分は切り落とされて板が細くなっていく。ぴったり重ねるとパーフェクトになり、3 回続けると板が少し広がる。高く積むほど板は速くなり、空は夕方から夜へ変わる。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<meta name="description" content="動く板をぴったり落として、空の上まで積む 3D のタイミングゲーム。">
 <link rel="stylesheet" href="../shared/apple.css">
 <style>
-/*
-VOICE: 静かな集中。ひと呼吸おいて、ぴたりと重ねる快感。
-IDEA: 往復する板をタップで落とし、地層のように積み上げる。ずれた分は削れて、塔は細くなる。
-PICTURE: 色が少しずつ移り変わる立体の板の塔と、高さで夕暮れから星空へ変わる空。
-COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。板は虹色に少しずつ色相を回す。
-LAYOUT: 戻る → 大見出し → 成績行（高さ/コンボ/ベスト）→ 盤（パーフェクト・速さのチップ）。
-*/
-.board{cursor:pointer}
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
 </style>
 </head>
 <body>
 <div class="app">
-  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
   <header>
     <div><div class="eyebrow">積み上げタイミング</div><h1>Strata</h1></div>
     <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
   </header>
-  <div class="stats">
-    <div class="stat"><b id="sScore">0</b><span>高さ</span></div>
-    <div class="stat"><b id="sCombo">0</b><span>コンボ</span></div>
-    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
-  </div>
-  <div class="board" id="board" aria-label="積み上げの盤。タップで板を落とす">
-    <canvas id="cv"></canvas>
-    <div class="chips"><div class="chip" id="chipL">パーフェクト 0</div><div class="chip" id="chipR">速さ 1</div></div>
-    <div class="hint" id="hint">タップして、下の段にぴったり重ねる</div>
-  </div>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>段</span></div><div class="stat"><b id="s1">0</b><span>連続</span></div><div class="stat"><b id="s2">0</b><span>ベスト</span></div></div>
+  <div class="board" id="board" aria-label="Strata の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+  
 </div>
 <script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/world.js"></script>
 <script>
 {
-const ID='strata';
-const $=id=>document.getElementById(id);
-let C=Kit.colors();
-const rgb=s=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(s||'');return m?[+m[1],+m[2],+m[3]]:[128,128,128]};
-const isDark=()=>{const c=rgb(C.card);return c[0]+c[1]+c[2]<300};
-let dark=isDark();Kit.onTheme(c=>{C=c;dark=isDark()});
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const view=Kit.canvas($('cv'));const ctx=view.ctx;
-
-/* ---- 世界：横幅 100 単位。板の厚みは SH ---- */
-const SH=6.5,BASE=56,DX=3.2,DY=2.6,PERF=1.6;
-let state='menu',prev='play',stack=[],cur=null,falls=[],parts=[],rings=[],score=0,combo=0,perfects=0,maxCombo=0,cam=0,t=0,shake=0,stars=[];
-const hueAt=i=>(205+i*8.5)%360;
-const speedAt=n=>30+Math.min(70,n*1.6);
-function start(){Kit.hideSheet();stack=[{x:(100-BASE)/2,w:BASE,hue:hueAt(0)}];falls=[];parts=[];rings=[];score=0;combo=0;perfects=0;maxCombo=0;cam=0;shake=0;
-  const r=Kit.rng(Date.now()>>>0);stars=Array.from({length:60},()=>[r()*100,r(),.4+r()*1.2]);spawn();state='play';hud()}
-function spawn(){const n=stack.length,p=stack[n-1],left=n%2===1;cur={w:p.w,x:left?-p.w-4:104,dir:left?1:-1,sp:speedAt(n),hue:hueAt(n)}}
-function drop(){if(state!=='play'||!cur)return;const p=stack[stack.length-1],y=stack.length;
-  let l=Math.max(cur.x,p.x),r=Math.min(cur.x+cur.w,p.x+p.w),ov=r-l;
-  if(ov<=0){falls.push({x:cur.x,w:cur.w,y,vy:0,vx:cur.dir*cur.sp*.25,rot:0,vr:cur.dir*.8,hue:cur.hue});cur=null;over();return}
-  const off=cur.x-p.x;
-  if(Math.abs(off)<=PERF){combo++;perfects++;maxCombo=Math.max(maxCombo,combo);let x=p.x,w=p.w;
-    if(combo>=3&&w<BASE){const g=Math.min(BASE-w,2.5);w+=g;x=Math.max(0,Math.min(100-w,x-g/2))}
-    stack.push({x,w,hue:cur.hue});rings.push({x:x+w/2,y,w,life:1});
-    Kit.tone(520*Math.pow(2,Math.min(combo,12)/12),.14,'sine',.08);Kit.buzz(12);
-    if(combo>=3)Kit.toast('パーフェクト ×'+combo+(w>p.w?'  幅が広がった':''))}
-  else{combo=0;const cx=off<0?cur.x:r,cw=Math.abs(off)>cur.w?cur.w:Math.abs(off);
-    falls.push({x:cx,w:Math.min(cw,cur.w),y,vy:0,vx:(off<0?-1:1)*12,rot:0,vr:(off<0?-1:1)*(1.2+Math.random()),hue:cur.hue});
-    stack.push({x:l,w:ov,hue:cur.hue});Kit.tone(330+Math.min(20,stack.length)*8,.07,'triangle',.07);Kit.buzz(6)}
-  score=stack.length-1;spawn();hud()}
-function over(){state='dying';Kit.tone(180,.35,'sawtooth',.06);Kit.buzz([30,40,30]);shake=reduce?0:1;
-  const isNew=Kit.best(ID,score);
-  setTimeout(()=>{state='over';hud();Kit.sheet({title:isNew&&score?'ベスト更新':'崩れました',text:isNew&&score?'新しい記録です。':'板が下の段から外れました。',
-    body:Kit.list([['高さ',score+' 段',isNew],['パーフェクト',perfects+' 回'],['最大コンボ',maxCombo+''],['ベスト',Kit.best(ID)+' 段']]),
-    primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})},reduce?300:1100)}
-
-/* ---- 更新 ---- */
-function step(dt){t+=dt;
-  if(state==='play'&&cur){cur.x+=cur.dir*cur.sp*dt;const L=-cur.w*.55,R=100-cur.w*.45;if(cur.x>R){cur.x=R;cur.dir=-1}else if(cur.x<L){cur.x=L;cur.dir=1}}
-  for(const f of falls){f.vy-=150*dt;f.y+=f.vy*dt/SH;f.x+=f.vx*dt;f.rot+=f.vr*dt}
-  falls=falls.filter(f=>f.y>cam/SH-30);
-  for(const r of rings)r.life-=dt*1.6;rings=rings.filter(r=>r.life>0);
-  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy-=60*dt;p.life-=dt*1.2}parts=parts.filter(p=>p.life>0);
-  const target=Math.max(0,stack.length*SH-unitsH()*.5);cam+=(target-cam)*Math.min(1,dt*(reduce?30:4));shake=Math.max(0,shake-dt*2)}
-let S=4;const unitsH=()=>view.h/S;
-
-/* ---- 描画 ---- */
-const hsl=(h,s,l,a=1)=>'hsla('+h+','+s+'%,'+l+'%,'+a+')';
-function slab(x,yTop,w,hue,alpha=1){const L=dark?54:60;
-  ctx.fillStyle=hsl(hue,72,L+16,alpha);ctx.beginPath();ctx.moveTo(x,yTop);ctx.lineTo(x+DX*S,yTop-DY*S);ctx.lineTo(x+w+DX*S,yTop-DY*S);ctx.lineTo(x+w,yTop);ctx.fill();
-  ctx.fillStyle=hsl(hue,70,L-12,alpha);ctx.beginPath();ctx.moveTo(x+w,yTop);ctx.lineTo(x+w+DX*S,yTop-DY*S);ctx.lineTo(x+w+DX*S,yTop-DY*S+SH*S);ctx.lineTo(x+w,yTop+SH*S);ctx.fill();
-  ctx.fillStyle=hsl(hue,72,L,alpha);ctx.fillRect(x,yTop,w,SH*S);
-  ctx.fillStyle='rgba(255,255,255,'+(.18*alpha)+')';ctx.fillRect(x,yTop,w,Math.max(1,S*.5))}
-function draw(){const w=view.w,h=view.h;if(!w||!h)return;S=w/(100+DX*2);ctx.clearRect(0,0,w,h);
-  const alt=Math.min(1,score/60),hue=(210+score*2)%360;
-  const g=ctx.createLinearGradient(0,0,0,h);
-  if(dark){g.addColorStop(0,hsl(230,45,8+alt*-4));g.addColorStop(1,hsl(hue,35,18-alt*8))}
-  else{g.addColorStop(0,hsl(210-alt*30,70,90-alt*30));g.addColorStop(1,hsl(30+alt*260,80,94-alt*30))}
-  ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
-  const starA=dark?.8:Math.max(0,alt-.5)*1.4;if(starA>0){ctx.fillStyle='#fff';for(const s of stars){ctx.globalAlpha=starA*(.4+.6*Math.abs(Math.sin(t*s[2]+s[0])));ctx.fillRect(s[0]*w/100,((s[1]*h+cam*S*.15)%h),1.5,1.5)}ctx.globalAlpha=1}
-  const sx=shake?(Math.random()-.5)*8*shake:0;ctx.save();ctx.translate(sx+DX*S*.3,0);
-  const yOf=i=>h-18-(i+1)*SH*S+cam*S;
-  /* 台座 */
-  const gy=h-18+cam*S;if(gy<h+40){ctx.fillStyle=dark?'rgba(255,255,255,.08)':'rgba(0,0,0,.08)';ctx.fillRect(-20,gy,w+40,40);
-    const b=stack[0];if(b){ctx.fillStyle=dark?'#2c2c2e':'#d1d1d6';ctx.fillRect((b.x-6)*S,gy-2,(b.w+12)*S,4)}}
-  const top=stack.length;
-  for(let i=0;i<top;i++){const y=yOf(i);if(y>h+SH*S||y<-SH*S*2)continue;const s=stack[i];slab(s.x*S,y,s.w*S,s.hue)}
-  for(const r of rings){const y=yOf(r.y);ctx.strokeStyle='rgba(255,255,255,'+r.life+')';ctx.lineWidth=2;const e=(1-r.life)*10*S;ctx.strokeRect((r.x-r.w/2)*S-e,y-e*.4,r.w*S+e*2,SH*S+e*.8)}
-  if(cur){const y=yOf(top);slab(cur.x*S,y,cur.w*S,cur.hue);
-    if(state==='play'&&top<4){const p=stack[top-1];ctx.setLineDash([4,5]);ctx.strokeStyle=dark?'rgba(255,255,255,.35)':'rgba(0,0,0,.25)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(p.x*S,y-6);ctx.lineTo(p.x*S,y+SH*S);ctx.moveTo((p.x+p.w)*S,y-6);ctx.lineTo((p.x+p.w)*S,y+SH*S);ctx.stroke();ctx.setLineDash([])}}
-  for(const f of falls){const y=h-18-(f.y+1)*SH*S+cam*S;ctx.save();ctx.translate((f.x+f.w/2)*S,y+SH*S/2);ctx.rotate(f.rot);slab(-f.w*S/2,-SH*S/2,f.w*S,f.hue,.9);ctx.restore()}
-  ctx.restore();
-}
-
-/* ---- HUD ---- */
-const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
-function hud(){setT('sScore',String(score));setT('sCombo',String(combo));setT('sBest',String(Kit.best(ID)));setT('chipL','パーフェクト '+perfects);
-  setT('chipR','速さ '+(1+Math.round(((cur?cur.sp:speedAt(stack.length))-30)/10)));$('sCombo').style.color=combo>=3?'var(--blue)':'';
-  $('hint').style.opacity=state==='play'&&score<2?1:0}
-function menu(){state=state==='play'?'paused':state;Kit.sheet({title:'Strata',text:'板が左右に往復しています。タップすると板が落ち、下の段からはみ出た部分は切り落とされます。外れずに、どこまで高く積めるかを競います。',
-  body:Kit.list([['操作','盤のどこかをタップ（スペースキーでも可）'],['パーフェクト','ぴったり重ねると削れない'],['3 連続パーフェクト','板が少しずつ広がる'],['ベスト',Kit.best(ID)+' 段']])+Kit.soundRow(),
-  primary:{label:'はじめる',on:start}})}
-function pause(){if(state!=='play')return;state='paused';Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['高さ',score+' 段'],['コンボ',String(combo)]])+Kit.soundRow(),
-  primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
-$('pause').addEventListener('click',pause);Kit.onHide(pause);
-const board=$('board');
-board.addEventListener('pointerdown',e=>{e.preventDefault();if(state==='play')drop()});
-board.addEventListener('contextmenu',e=>e.preventDefault());
-addEventListener('keydown',e=>{if(Kit.sheetOpen())return;if(e.key===' '||e.key==='Enter'){e.preventDefault();drop()}else if(e.key==='p'||e.key==='Escape')pause()});
-
-let last=performance.now();
-function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(state!=='paused'&&state!=='menu')step(dt);draw();hud();requestAnimationFrame(frame)}
-stack=[{x:(100-BASE)/2,w:BASE,hue:hueAt(0)}];spawn();cur.x=(100-BASE)/2+18;
-requestAnimationFrame(frame);menu();
-window.__strata={start,drop,get s(){return{state,score,combo,w:cur&&cur.w,x:cur&&cur.x,top:stack[stack.length-1]}},place(){if(cur){cur.x=stack[stack.length-1].x;drop()}}};
+/* 積み上げ。板は [中心x, 中心z, 幅x, 幅z]。左右と手前奥を交互に動く */
+const {clamp,lerp,many}=World;const HH=.62;
+const SK=[['#ff9d6c','#ffd9a0','#fff3d6'],['#4aa8ff','#bfe6ff','#ffffff'],['#8a5cff','#ff9ad0','#ffe0ec'],['#0f9b8e','#a6f0d0','#f2fff4'],['#1a1f5a','#5b4bb8','#ff9ab0'],['#04081c','#121c4c','#3a3f8a']];
+World.run({id:'strata',title:'Strata',unit:'段',lead:'左右から来る板を、ぴったりの所で落として、空の上まで積む。',
+ help:[['落とす','画面のどこかをたたく'],['ずれ','はみ出した分は切り落とされる'],['ぴったり','ずれなければ削れない。続けると音が上がる'],['3 連続','ぴったりが 3 回続くたびに、板が広がる']],
+ stage:{fov:34,far:260,noFloor:1,shadow:11,sunI:2.4,hemiI:.85,sky:SK[0],fog:'#ffd9a0',fogNear:60,fogFar:170},
+ make(K,A){const T=K.T;let B,cur,ax,t,score,combo,maxC,per,CH,over,cam={y:0,d:0,a:0},zone,wv=[],end=0;
+  const box=(()=>{const g=new T.BoxGeometry(1,1,1,2,1,2);return g})(),mt=K.std('#fff',.38,.04),bl=many(K,box,mt,260),win=many(K,new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:'#fff'}),400,false),fall=[],fm=many(K,box,mt,30),ring=many(K,new T.RingGeometry(.94,1,4,1),new T.MeshBasicMaterial({color:'#fff',transparent:true,opacity:.8,side:T.DoubleSide,depthWrite:false}),8,false);
+  const isl=new T.Group();K.scene.add(isl);{const b=K.mesh(new T.CylinderGeometry(5.4,3.4,3.4,9),K.std('#b98a5e',.95,0,{flatShading:true}));b.position.y=-2.5;const g=K.mesh(new T.CylinderGeometry(5.7,5.5,.7,9),K.std('#6cc25a',.9,0,{flatShading:true}));g.position.y=-.62;isl.add(b,g);const p=K.slab(4.6,4.6,.34,.4,K.std('#f3efe6',.7),.06);p.position.y=-.34;isl.add(p);for(const [x,z,s] of [[-3.6,-2.6,.9],[3.8,-2,.75],[-4,1.4,.7],[4,2.2,.85],[-2.4,-4,.8]]){const q=K.tree(x,z,s);K.scene.remove(q);q.position.y=-.3;isl.add(q)}}
+  const cl=many(K,new T.IcosahedronGeometry(1,2),new T.MeshStandardMaterial({color:'#fff',roughness:1,transparent:true,opacity:.9}),90,false),CL=Array.from({length:26},(_,i)=>[Math.sin(i*4.7)*(13+i%5*3),i*4.4-6,Math.cos(i*4.7)*(13+i%5*3)-3,1.2+(i%4)*.5]),st=many(K,new T.SphereGeometry(.12,6,5),new T.MeshBasicMaterial({color:'#fff'}),160,false),SS=Array.from({length:160},(_,i)=>{const a=Math.random()*6.283,h=Math.random();return[Math.cos(a)*70,h*90-20,Math.sin(a)*70]});
+  const col=i=>{const h=(.03+i*.0165)%1;return new T.Color().setHSL(h,.72,.6)};
+  function theme(z){zone=z;const s=SK[z%SK.length];World.sky(K,s,s[1]);K.sun.intensity=z%6===5?1.1:z%6===4?1.7:2.4;K.hemi.intensity=z%6===5?.6:.85;K.glow=z%6===5?.9:0}
+  function start(){B=[[0,0,3.4,3.4]];score=0;combo=0;maxC=0;per=0;over=0;t=0;end=0;fall.length=0;wv=[];ax=0;cam.y=0;theme(0);next();A.hint('ぴったり重なる所でたたく',3)}
+  function next(){const b=B[B.length-1];ax^=1;const sp=3.5+Math.min(4.6,score*.055);cur={x:b[0],z:b[1],w:b[2],d:b[3],p:-6.4*(score%4<2?1:-1),v:sp*(score%4<2?1:-1)}}
+  function drop(){if(over||!cur)return;const b=B[B.length-1],y=B.length*HH;const o=cur.p,sz=ax?cur.w:cur.d,ov=sz-Math.abs(o);if(ov<=0){over=1;fall.push({x:cur.x+(ax?o:0),z:cur.z+(ax?0:o),y,w:cur.w,d:cur.d,vx:0,vy:0,vz:0,r:0,c:B.length});cur=null;Kit.tone(160,.4,'sine',.08);Kit.buzz(30);const nb=score>Kit.best('strata');end=.01;A.over({title:score>=50?'雲の上':score>=20?'高い塔':'終了',score,rows:[['高さ',score+' 段'],['ぴったり',per+' 回'],['連続','最大 '+maxC]],wait:2300});return}
+   score++;if(Math.abs(o)<.16){combo++;per++;maxC=Math.max(maxC,combo);let w=cur.w,d=cur.d;if(combo%3===0){w=Math.min(3.4,w+.32);d=Math.min(3.4,d+.32);A.pop('広がった',b[0],y+1,b[1],'#9dffb4')}B.push([b[0],b[1],w,d]);wv.push({t:0,y,w,d,x:b[0],z:b[1]});Kit.tone(440*Math.pow(2,Math.min(24,combo*2)/12),.16,'triangle',.08);Kit.tone(660*Math.pow(2,Math.min(24,combo*2)/12),.16,'sine',.04);A.pop(combo>1?'×'+combo:'ぴったり',b[0]+2,y+1.3,b[1],'#ffe08a',20+Math.min(10,combo))}
+   else{combo=0;const s=Math.sign(o),nw=ax?ov:cur.w,nd=ax?cur.d:ov,nx=b[0]+(ax?o/2:0),nz=b[1]+(ax?0:o/2);B.push([nx,nz,nw,nd]);const cw=ax?Math.abs(o):cur.w,cd=ax?cur.d:Math.abs(o);fall.push({x:nx+(ax?s*(ov/2+cw/2):0),z:nz+(ax?0:s*(ov/2+cd/2)),y,w:cw,d:cd,vx:ax?s*1.6:0,vz:ax?0:s*1.6,vy:.6,r:0,rs:s*(2+Math.random()),ax,c:B.length-1});Kit.thump(.5);Kit.tone(230,.08,'triangle',.06)}
+   if(score%10===0){A.big(score+' 段','#fff',1);Kit.chord([523,659,784],.09,'triangle',.06)}const z=Math.floor(score/16);if(z!==zone)theme(z);next()}
+  function step(dt){t+=dt;if(cur){cur.p+=cur.v*dt;if(cur.p>6.4){cur.p=6.4;cur.v=-Math.abs(cur.v)}if(cur.p<-6.4){cur.p=-6.4;cur.v=Math.abs(cur.v)}}A.stat(0,score);A.stat(1,combo);A.stat(2,Kit.best('strata'))}
+  function frame(dt){if(end)end+=dt;for(const f of fall){f.vy-=16*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.z+=f.vz*dt;f.r+=(f.rs||0)*dt}while(fall.length&&fall[0].y<-30)fall.shift();
+   const n=B.length,y0=Math.max(0,n-250);bl.begin();win.begin();const night=zone%6>=4;for(let i=y0;i<n;i++){const b=B[i],y=i*HH+HH/2-.02;bl.add(b[0],y,b[1],b[2],HH-.03,b[3],0,col(i));if(night&&i>n-40){for(const [q,l] of [[0,b[2]],[1,b[3]]]){const k=Math.floor(l/.55);for(let j=0;j<k;j++){if((i*7+j*3+q)%4===0)continue;const o=(j-(k-1)/2)*.55;if(q)win.add(b[0]+b[2]/2+.01,y,b[1]+o,.02,.26,.28,0,'#ffe9a0');else win.add(b[0]+o,y,b[1]+b[3]/2+.01,.28,.26,.02,0,'#ffe9a0')}}}}if(cur){const y=n*HH+HH/2-.02;bl.add(cur.x+(ax?cur.p:0),y,cur.z+(ax?0:cur.p),cur.w,HH-.03,cur.d,0,col(n))}bl.end();win.end();
+   fm.begin();for(const f of fall)fm.add(f.x,f.y+HH/2,f.z,f.w,HH-.03,f.d,0,col(f.c),f.ax?0:f.r,f.ax?-f.r:0);fm.end();ring.begin();wv=wv.filter(w=>(w.t+=dt)<.6);for(const w of wv){const k=1+w.t*1.1;ring.add(w.x,w.y+HH+.02,w.z,w.w*.72*k,w.d*.72*k,1,0,null,-Math.PI/2,Math.PI/4)}ring.end();
+   cl.begin();for(const c of CL){const x=c[0]+Math.sin(t*.12+c[1])*1.5,y=c[1]+Math.floor((cam.y-c[1]+40)/114)*114;for(const [i,j,k] of [[0,0,1],[1.05,-.15,.72],[-1.05,-.1,.76]])cl.add(x+i*c[3],y+j*c[3],c[2],c[3]*k,c[3]*k*.62,c[3]*k)}cl.end();st.begin();if(zone%6>=4)for(const s of SS)st.add(s[0],s[1]+cam.y,s[2],zone%6===5?1:.6);st.end();
+   const top=n*HH;const e=end?Math.min(1,Math.max(0,end-.5)/1.5):0,s=e*e*(3-2*e);cam.y+=(top-cam.y)*Math.min(1,dt*3.2);cam.a=.785+(end?s*.9:0);const as=K.w/K.h,D0=as<.8?19.5/Math.max(.55,as)*.62:17,full=Math.max(D0,(top+6)*1.75),D=lerp(D0,full,s),ly=lerp(cam.y-1.3,top/2-1,s);K.setCam(Math.sin(cam.a)*D*.82,ly+D*lerp(.6,.32,s),Math.cos(cam.a)*D*.82,0,ly,0);K.sunAt(0,cam.y-1,0)}
+  return{start,step,frame,score:()=>score,down:drop,key(k,on){if(on&&(k===' '||k==='ArrowDown'))drop()},hud(x,w,h){A.text(String(score),w/2,h*.16,Math.min(64,w*.17),'#fff')},
+   dbg:{auto(){},fol(){if(!cur||over)return;const e=score>70?.6:(Math.sin(score*7.7)>.2?.05:.3);if(cur.t!==score){cur.t=score;cur.tg=(Math.sin(score*3.1)*e)}if(Math.abs(cur.p-cur.tg)<.075)drop()},get info(){return[score,combo,B[B.length-1].map(v=>+v.toFixed(2)).join()]}}}}});
 }
 </script>
 </body>

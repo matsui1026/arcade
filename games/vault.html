@@ -47,7 +47,7 @@ const ST=[
 const PW={w:['広がる','#3fb8ff'],m:['球が増える','#ff5fa8'],f:['貫通','#ff7a1f'],s:['ゆっくり','#4cd07d'],l:['残り +1','#ffd23f']};
 World.run({id:'vault',title:'Vault',unit:'点',net:1,lead:'手前のガラス板で球を打ち返し、奥のブロックをすべて崩す。',
  help:[['動かす','画面をなぞった分だけ板が動く'],['ねらう','板の端で打つほど、球がその向きへ曲がる'],['見きわめる','壁を走る光の枠が、球の奥行きを示す'],['連続','打ち返すまでに続けて崩すと、点が増えていく']],
- stage:{fov:50,far:90,sky:['#0b0f2c','#1b2358'],shadow:13,noFloor:1,hemiI:1,sunI:1.9,sun:'#fff3e0'},
+ stage:{glow:.6,fov:50,far:90,sky:['#0b0f2c','#1b2358'],shadow:13,noFloor:1,hemiI:1,sunI:1.9,sun:'#fff3e0'},
  make(K,A){const T=K.T;
   /* 部屋 */const gt=(rx,ry,c)=>K.tex(256,256,(x,q)=>{x.fillStyle=c;x.fillRect(0,0,q,q);x.strokeStyle='rgba(140,170,255,.34)';x.lineWidth=4;x.strokeRect(0,0,q,q);x.fillStyle='rgba(255,255,255,.03)';x.fillRect(10,10,q-20,q-20)},[rx,ry]);const L=DP+1;const wall=(w,h,px,py,pz,rx,ry,rp,c)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),K.std('#fff',.55,.1,{map:gt(rp[0],rp[1],c)}));m.position.set(px,py,pz);m.rotation.set(rx,ry,0);m.receiveShadow=true;K.scene.add(m);return m};
   wall(HX*2,L,0,-HY,-L/2+1,-Math.PI/2,0,[4,10],'#2c3a86');wall(HX*2,L,0,HY,-L/2+1,Math.PI/2,0,[4,10],'#25307a');wall(L,HY*2,-HX,0,-L/2+1,0,Math.PI/2,[10,5],'#2a357f');wall(L,HY*2,HX,0,-L/2+1,0,-Math.PI/2,[10,5],'#2a357f');wall(HX*2,HY*2,0,0,-DP,0,0,[4,5],'#3a4bb0');

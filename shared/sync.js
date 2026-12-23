@@ -7,7 +7,7 @@
 */
 (function(){
 const P='arcade-',TK='arcade~t';
-const SKIP=new Set(['arcade-home-tab','arcade-home-cat']);/* 画面の位置だけの設定は写さない */
+const SKIP=new Set(['arcade-home-tab','arcade-home-cat','arcade-quality']);/* 画面の位置だけの設定は写さない */
 let ls=null;try{ls=window.localStorage;ls.getItem(TK)}catch(e){ls=null}
 const keep=k=>k&&k.startsWith(P)&&!SKIP.has(k);
 const BIG=16000;/* 途中経過の大きな保存は写さない（記録の文書を小さく保つ） */

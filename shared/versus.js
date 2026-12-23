@@ -16,6 +16,7 @@
      overlay?(ctx, S, me, w, h)        画面座標で描く文字など
      score(S, i) -> '3'                上の欄に出す値
      result(S) -> null | {rank:[席...], text}
+     coop:true                          協力プレイ。result は {rank, coop:1, win, title, text}
      rot?(me, n) -> ラジアン           自分が手前に来るように回す
      sfx:{名前:()=>Kit.tone(...)}
      scene?(K, V) -> update(S, me, dt)   3D で描く（stage3d.js の K）。あれば draw の代わりに使う。無い・使えない端末では draw
@@ -53,7 +54,7 @@ V.run=function(G){
   let shownEnd=-1,fxSeen=0,fxSeq=0,acc=0,last=performance.now(),paused=false;
   const newIn=()=>({x:0,y:0,a:0,c:0,px:AW/2,py:AH/2,p:0});
   const myIn=newIn(),in2=newIn();
-  let wins=+Kit.store.get('arcade-'+ID+'-wins',0)||0;
+  let wins=+Kit.store.get('arcade-'+ID+'-wins',0)||0;if(!G.bestOf)wins=Math.max(wins,Kit.best(ID));
 
   /* ---------- 座標 ---------- */
   function geom(){const w=view.w,h=view.h;const rot=rotNow();
@@ -112,7 +113,7 @@ V.run=function(G){
   function fx(name){if(!S)return;fxSeq++;S.fx=(S.fx||[]).concat([[fxSeq,name]]).slice(-6);play(name);shownS=S;burst3(name)}
   function play(name){try{G.sfx&&G.sfx[name]&&G.sfx[name]()}catch(e){}}
   function burst3(name){if(!K)return;const f=G.on3d&&G.on3d[name];if(f)try{f(shownS||S,K,online?Math.max(0,me):0)}catch(e){console.error(e)}}
-  let shownS=null,S0=null;/* S0：メニューの後ろに見せる盤 */
+  let msgL=0,msgM=0,shownS=null,S0=null;/* S0：メニューの後ろに見せる盤 */
   function newMatch(n,opts){rnd=Math.random;const s=G.init(n,opts||{},rnd);s.ph='count';s.cd=2.2;s.mid=(S&&S.mid||0)+1;s.fx=[];s.n=n;return s}
   function soloNames(n){if(local)return['プレイヤー 1','プレイヤー 2'];const out=['あなた'];for(let i=1;i<n;i++)out.push('CPU'+(n>2?' '+i:''));return out}
   function start(){Kit.hideSheet();online=false;info=null;me=0;local=play2;const n=local?2:Math.max(MIN,Math.min(MAX,1+cpuN));names=soloNames(n);cpuSeats=[];
@@ -159,7 +160,7 @@ V.run=function(G){
     ctx.textAlign='center';
     if(D.ph==='count'){const n=Math.max(1,Math.ceil(D.cd)),f=D.cd%1,k=1+.7*Math.pow(f,4),face2=local&&!SIDE;
       if(face2){big(String(n),w/2,h*.72,84,'#ffd24a',0,k);big(String(n),w/2,h*.28,84,'#ffd24a',Math.PI,k)}else big(String(n),w/2,h*.46,96,'#ffd24a',0,k)}
-    if(D.msg&&D.msgT>0){const t=String(D.msg).replace('{p}',D.msgP!=null?nameOf(D.msgP):'');const sz=Math.min(34,w/Math.max(6,t.length)*1.25),k=1+Math.max(0,D.msgT-.95)*2;ctx.globalAlpha=Math.min(1,D.msgT*2);const col=D.msgP!=null?COLORS[D.msgP%4]:'#ffe08a';
+    if(D.msg&&D.msgT>0){const t=String(D.msg).replace('{p}',D.msgP!=null?nameOf(D.msgP):'');const sz=Math.min(34,w/Math.max(6,t.length)*1.25),k=(D.msgT>msgL&&(msgM=D.msgT),msgL=D.msgT,1+Math.max(0,D.msgT-msgM+.15)*2);ctx.globalAlpha=Math.min(1,D.msgT*2);const col=D.msgP!=null?COLORS[D.msgP%4]:'#ffe08a';
       if(local&&!SIDE){big(t,w/2,h*.7,sz,col,0,k);big(t,w/2,h*.3,sz,col,Math.PI,k)}else big(t,w/2,h*.26,sz,col,0,k);ctx.globalAlpha=1}}
   function pill(t,x,y,c,sz=12){ctx.save();ctx.font='800 '+sz+'px -apple-system,"Hiragino Sans",system-ui';ctx.textAlign='center';const w=ctx.measureText(t).width+sz*1.1,h=sz*1.6;ctx.fillStyle=c||'rgba(16,18,30,.72)';ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,h/2);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(t,x,y+sz*.36);ctx.restore()}
   /* 指の下に出るスティック */
@@ -170,27 +171,28 @@ V.run=function(G){
   function stats(D){D=D||S;const el=$('stats');if(!el)return;let h='';
     const n=D?D.p.length:2;
     for(let i=0;i<n;i++){const nm=(online&&i===me)?'あなた':(names[i]||('P'+(i+1)));const v=D?G.score(D,i):'0';
-      h+='<div class="stat"><b><i style="background:'+COLORS[i%4]+'"></i>'+Kit.esc(String(v))+'</b><span>'+Kit.esc(nm)+'</span></div>'}
+      h+='<div class="stat"><b'+(n>3&&String(v).length>2?' style="font-size:17px;letter-spacing:-.02em"':'')+'><i style="background:'+COLORS[i%4]+'"></i>'+Kit.esc(String(v))+'</b><span>'+Kit.esc(nm)+'</span></div>'}
     if(h!==statK){statK=h;el.innerHTML=h}}
 
   /* ---------- 終わり ---------- */
   function showEnd(D){const res=D.res;const myS=online?me:0;const first=res.rank[0];
-    const win=first===myS;if(online&&info&&info.host&&Net.win)Net.win(first);
-    if(!online&&!local&&win){wins++;Kit.store.set('arcade-'+ID+'-wins',wins);Kit.best(ID,wins)}
+    const co=!!res.coop,win=co?!!res.win:first===myS;if(!co&&online&&info&&info.host&&Net.win)Net.win(first);
+    if(!online&&!local&&win){wins++;Kit.store.set('arcade-'+ID+'-wins',wins);if(!G.bestOf)Kit.best(ID,wins)}
+    if(!online&&!local&&G.bestOf)Kit.best(ID,G.bestOf(D,0));
     Kit.chord(win?[523,659,784,1046]:[392,330,262],.14,'sine',.07);
     const rows=res.rank.map((s,i)=>[(i+1)+' 位',((online&&s===me)||(!online&&s===0)?'あなた':(names[s]||'P'+(s+1)))+'（'+G.score(D,s)+'）',s===myS]);
-    if(local){Kit.sheet({title:names[first]+' の勝ち',text:res.text||'',body:Kit.list(rows.map((r,i)=>[r[0],names[res.rank[i]]+'（'+G.score(D,res.rank[i])+'）',i===0])),primary:{label:'もう一度',on:start},secondary:{label:'設定',on:menu}});return}
-    const title=win?'勝ち':(res.rank.indexOf(myS)<0?'試合終了':'負け');
+    if(local){Kit.sheet({title:co?res.title:names[first]+' の勝ち',text:res.text||'',body:Kit.list(rows.map((r,i)=>[r[0],names[res.rank[i]]+'（'+G.score(D,res.rank[i])+'）',i===0])),primary:{label:'もう一度',on:start},secondary:{label:'設定',on:menu}});return}
+    const title=co?res.title:win?'勝ち':(res.rank.indexOf(myS)<0?'試合終了':'負け');
     if(online)Kit.sheet({title,text:res.text||'',body:Kit.list(rows),
       primary:info&&info.host?{label:'もう一度',on:()=>Net.rematch()}:{label:'閉じる',on:()=>{}},
       secondary:Net.party&&info&&info.host?{label:'ほかのゲームにする',on:()=>Net.change()}:{label:'部屋',on:()=>Net.open()}});
-    else Kit.sheet({title,text:res.text||'',body:Kit.list(rows.concat([['コンピューターに勝った回数',wins+' 回']])),primary:{label:'もう一度',on:start},secondary:{label:'設定',on:menu}})}
+    else Kit.sheet({title,text:res.text||'',body:Kit.list(rows.concat([[co?'守りきった回数':'コンピューターに勝った回数',wins+' 回']])),primary:{label:'もう一度',on:start},secondary:{label:'設定',on:menu}})}
 
   /* ---------- メニュー ---------- */
   function menu(){if(online){Net.open();return}if(S&&S.ph==='play')paused=true;
     let body=MAX>=2?'<div class="cap">あそびかた</div>'+Kit.seg(ID+'-way',[['cpu','コンピューターと'],['local','1 台で 2 人']],play2?'local':'cpu',v=>{play2=v==='local';Kit.store.set('arcade-'+ID+'-way',v)}):'';
-    if(MAX>2)body+='<div class="cap">相手の数</div>'+Kit.seg(ID+'-cpu',Array.from({length:MAX-1},(_,i)=>[String(i+1),(i+1)+' 人']),String(cpuN),v=>{cpuN=+v;Kit.store.set('arcade-'+ID+'-cpu',v)});
-    body+='<div class="cap">コンピューターの強さ</div>'+Kit.seg(ID+'-lv',[['0','やさしい'],['1','ふつう'],['2','つよい']],String(lv),v=>{lv=+v;Kit.store.set('arcade-'+ID+'-lv',v)});
+    if(MAX>2)body+='<div class="cap">'+(G.coop?'いっしょに戦う仲間':'相手の数')+'</div>'+Kit.seg(ID+'-cpu',Array.from({length:MAX-1},(_,i)=>[String(i+1),(i+1)+' 人']),String(cpuN),v=>{cpuN=+v;Kit.store.set('arcade-'+ID+'-cpu',v)});
+    body+='<div class="cap">'+(G.coop?'むずかしさ':'コンピューターの強さ')+'</div>'+Kit.seg(ID+'-lv',[['0','やさしい'],['1','ふつう'],['2',G.coop?'むずかしい':'つよい']],String(lv),v=>{lv=+v;Kit.store.set('arcade-'+ID+'-lv',v)});
     body+='<div class="cap">遊び方</div>'+Kit.list(G.help||[])+(play2||true?'<p style="margin:-6px 4px 14px;font-size:13px">「1 台で 2 人」は'+(SIDE?'画面の左半分がプレイヤー 1、右半分がプレイヤー 2。':'端末をはさんで向かい合い、手前がプレイヤー 1、奥がプレイヤー 2。')+'</p>':'');
     body+=Kit.list([['勝った回数',wins+' 回'],['みんなで','右上の「みんなで」から、別々の端末で '+MIN+(MAX>MIN?'〜'+MAX:'')+' 人']])+Kit.soundRow();
     Kit.sheet({title:G.title,text:G.lead||'',body,primary:{label:'はじめる',on:start},secondary:S&&S.ph==='play'?{label:'続ける',on:()=>{paused=false}}:null})}

@@ -5,117 +5,61 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Helix</title>
-<meta name="claude:search" content="Helix はスマートフォン向けの落下アクション。弾み続けるボールの下で、指を左右になぞって塔を回し、円盤のすき間からボールを下へ落としていく。赤い部分に当たると終わり。弾まずに 3 段続けて落ちると、ボールが燃えて次の段を赤ごと砕ける。一番下まで落ちると次の塔へ。進むほど赤が増え、円盤が動きはじめる。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<meta name="description" content="塔を回してすき間をつくり、玉を落とし続ける 3D ゲーム。">
 <link rel="stylesheet" href="../shared/apple.css">
 <style>
-/*
-VOICE: ぽよん、ぽよん、すとん。連続で落ちたときの爽快感。
-IDEA: ボールは止まらない。塔を回して、落ちる道をつくる。
-PICTURE: 淡いパステルの塔、白い柱、黄色いボール、赤い危険地帯。
-COLOUR and TYPE: apple.css のシステムカラー。塔ごとに色が変わる。
-LAYOUT: 戻る → 大見出し → 成績行（点/塔/ベスト）→ 塔。
-*/
-
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
 </style>
 </head>
 <body>
 <div class="app">
-  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
   <header>
     <div><div class="eyebrow">らせん落下</div><h1>Helix</h1></div>
     <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
   </header>
-  <div class="stats"><div class="stat"><b id="sSc">0</b><span>点</span></div><div class="stat"><b id="sLv">1</b><span>塔</span></div><div class="stat"><b id="sBest">0</b><span>ベスト</span></div></div>
-  <div class="board" id="board" aria-label="回る塔。左右になぞると塔が回る">
-    <canvas id="cv"></canvas>
-    <div class="chips"><div class="chip" id="chipL"></div><div class="chip" id="chipR"></div></div>
-    <div class="hint" id="hint">左右になぞって塔を回し、すき間から落とします。赤い段に当てないように</div>
-  </div>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>点</span></div><div class="stat"><b id="s1">0</b><span>段</span></div><div class="stat"><b id="s2">0</b><span>勢い</span></div></div>
+  <div class="board" id="board" aria-label="Helix の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
   
 </div>
 <script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/world.js"></script>
 <script>
 {
-const ID='helix';
-const $=id=>document.getElementById(id);
-let C=Kit.colors();Kit.onTheme(c=>{C=c});
-const view=Kit.canvas($('cv'));const ctx=view.ctx;
-const last$={};const setT=(id,v)=>{v=String(v);if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
-const rr=(x,y,w,h,r)=>{ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h)};
-const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
-let state='menu',score=0,tower=1,levels=[],theta=0,by=0,vy=0,streak=0,fire=false,passed=0,fx=[],pops=[],bestAt=0,clearT=0,dragX=null,camY=0,squash=0,deadT=0,keyDir=0;
-const N=12,TAU=Math.PI*2,FRONT=Math.PI/2;
-const PAL=[['#ffd1dc','#ff7aa2'],['#c8f7dc','#34c759'],['#d6e4ff','#5e5ce6'],['#fff1c1','#ff9f0a'],['#e6d6ff','#bf5af2'],['#c9f3f7','#30b0c7']];
-function geo(){const w=view.w,h=view.h;const R=Math.min(w*.4,h*.32);return{cx:w/2,R,k:.36,gap:Math.max(90,h*.19),thick:12,by0:h*.38}}
-function build(){const g=geo();levels=[];const n=12+Math.min(18,tower*2);const pr=Math.min(.42,.1+tower*.035);
-  for(let i=0;i<n;i++){const s=[];const gapAt=Math.floor(Math.random()*N);const gw=i===0?2:1+(Math.random()<.5?1:0);
-    for(let j=0;j<N;j++){let t=0;const dj=(j-gapAt+N)%N;if(dj<gw)t=1;else if(i>0&&Math.random()<pr&&dj!==gw&&dj!==N-1)t=2;s.push(t)}
-    if(i===0)for(let j=0;j<N;j++)if(s[j]===2)s[j]=0;
-    const mv=tower>=3&&i>2&&Math.random()<Math.min(.4,tower*.05)?rnd(.6,1.2)*(Math.random()<.5?1:-1):0;
-    levels.push({y:(i+1)*g.gap,s,rot:Math.random()*TAU,mv,gone:0})}
-  levels.push({y:(n+1)*g.gap,s:Array(N).fill(3),rot:0,mv:0,finish:1})}
-function start(){Kit.hideSheet();score=0;tower=1;passed=0;fx=[];pops=[];bestAt=Kit.best(ID);begin();state='play';hud()}
-function begin(){build();theta=0;by=geo().gap*.4;vy=0;streak=0;fire=false;clearT=0;camY=0;deadT=0}
-function slot(L){/* ボールの真下に来ている区画 */const a=((FRONT-theta-L.rot)%TAU+TAU)%TAU;return Math.floor(a/TAU*N)%N}
-function step(dt){const g=geo();if(deadT){deadT+=dt;if(deadT>.7)over();return}
-  if(keyDir)theta+=keyDir*3.2*dt;
-  for(const L of levels)if(L.mv)L.rot+=L.mv*dt;
-  if(clearT){clearT+=dt;if(clearT>1.2){tower++;begin();Kit.toast('塔 '+tower)}stepFx(dt);return}
-  const G=g.gap*13,J=Math.sqrt(2*G*g.gap*.62);vy+=G*dt;const ny=by+vy*dt;if(squash>0)squash-=dt;
-  for(const L of levels){if(L.gone)continue;if(by<=L.y-8&&ny>=L.y-8&&vy>0){const t=L.finish?3:L.s[slot(L)];
-      if(t===1){passLevel(L);continue}
-      if(L.finish){clearT=.001;score+=50*tower;Kit.chord([523,659,784,1046,1318],.09,'triangle',.06);Kit.buzz(20);by=L.y-8;vy=-J*.6;pops.push({y:L.y,t:0,txt:'クリア +'+50*tower});return}
-      if(fire){smash(L);continue}
-      if(t===2){deadT=.001;Kit.tone(160,.5,'sawtooth',.07);Kit.buzz([40,40,80]);by=L.y-8;return}
-      by=L.y-8;vy=-J;squash=.1;streak=0;fire=false;Kit.tone(300,.05,'sine',.05);
-      for(let i=0;i<5;i++)fx.push({x:g.cx+rnd(-8,8),y:L.y,vx:rnd(-60,60),vy:rnd(-80,-20),t:0,c:'#ffd60a'});return}}
-  by=ny;camY+=(by-g.by0-camY)*Math.min(1,dt*8);stepFx(dt)}
-function passLevel(L){L.gone=1;streak++;passed++;const pts=streak*(1+Math.floor(tower/3));score+=pts;pops.push({y:L.y,t:0,txt:'+'+pts});Kit.tone(500+streak*70,.06,'triangle',.05);if(streak>=3&&!fire){fire=true;Kit.chord([880,1175],.06,'sawtooth',.04)}}
-function smash(L){const g=geo();L.gone=1;passed++;score+=2*tower;fire=false;streak=0;Kit.tone(120,.2,'square',.07);Kit.buzz(25);vy=-Math.sqrt(2*g.gap*13*g.gap*.62)*.5;
-  for(let i=0;i<24;i++){const a=rnd(0,TAU);fx.push({x:g.cx+Math.cos(a)*rnd(10,g.R),y:L.y+Math.sin(a)*g.R*g.k*.5,vx:Math.cos(a)*rnd(80,260),vy:rnd(-220,40),t:0,c:PAL[(tower-1)%PAL.length][1]})}pops.push({y:L.y,t:0,txt:'粉砕'})}
-function stepFx(dt){for(const f of fx){f.vy+=700*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.t+=dt}fx=fx.filter(f=>f.t<.8);for(const p of pops)p.t+=dt;pops=pops.filter(p=>p.t<.8)}
-function over(){state='over';Kit.best(ID,score);const isNew=score>bestAt;hud();Kit.chord(isNew?[523,659,784,1046]:[392,330,262],.14,'sine',.07);
-  Kit.sheet({title:isNew&&score?'新記録':'赤い段に当たりました',text:'塔 '+tower+' で '+score+' 点',body:Kit.list([['点',score+' 点',isNew&&score>0],['ベスト',Kit.best(ID)+' 点'],['塔',tower+' 本目'],['くぐった段',passed+' 段']]),primary:{label:'もう一度',on:start},secondary:{label:'遊び方',on:menu}})}
-function disk(L,cy,col,dark){const g=geo();const st=TAU/N;
-  for(const back of [true,false]){for(let j=0;j<N;j++){const t=L.s[j];if(t===1)continue;const a0=L.rot+theta+j*st,a1=a0+st;const mid=(a0+a1)/2;const front=Math.sin(mid)>0;if(front===back)continue;
-    const c=t===2?'#ff3b30':t===3?'#8e8e93':col;
-    if(front){ctx.fillStyle=t===2?'#c1121f':t===3?'#636366':dark;ctx.beginPath();ctx.ellipse(g.cx,cy+g.thick,g.R,g.R*g.k,0,a0,a1);ctx.ellipse(g.cx,cy,g.R,g.R*g.k,0,a1,a0,true);ctx.closePath();ctx.fill()}
-    ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(g.cx,cy);ctx.ellipse(g.cx,cy,g.R,g.R*g.k,0,a0,a1);ctx.closePath();ctx.fill()}}}
-function draw(){const w=view.w,h=view.h,g=geo();const [c1,c2]=PAL[(tower-1)%PAL.length];
-  const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,c1);bg.addColorStop(1,'#ffffff');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
-  const oy=-camY;ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(g.cx-g.R*.17,0,g.R*.34,h);ctx.fillStyle='rgba(0,0,0,.05)';ctx.fillRect(g.cx+g.R*.08,0,g.R*.09,h);
-  const vis=levels.filter(L=>!L.gone&&L.y+oy>-60&&L.y+oy<h+60);
-  const ballDrawn={v:false};const ballY=by+oy;
-  /* 上の段ほど手前：下の段から描き、ボールはその上の段の直前に描く */
-  const sorted=[...vis].sort((a,b)=>b.y-a.y);
-  for(const L of sorted){const cy=L.y+oy;if(!ballDrawn.v&&L.y<by+1){ball(ballY);ballDrawn.v=true}disk(L,cy,c2,shade(c2))}
-  if(!ballDrawn.v)ball(ballY);
-  for(const f of fx){ctx.globalAlpha=Math.max(0,1-f.t/.8);ctx.fillStyle=f.c;ctx.fillRect(f.x-3,f.y+oy-3,6,6)}ctx.globalAlpha=1;
-  ctx.textAlign='center';for(const p of pops){ctx.globalAlpha=1-p.t/.8;ctx.fillStyle='#1c1c1e';ctx.font='800 18px -apple-system,system-ui';ctx.fillText(p.txt,g.cx+g.R*.7,p.y+oy-p.t*30)}ctx.globalAlpha=1;
-  const tot=levels.length-1,pr=clamp(levels.filter(L=>L.gone).length/tot,0,1);ctx.fillStyle='rgba(0,0,0,.1)';rr(w*.25,h-14,w*.5,5,3);ctx.fill();ctx.fillStyle=c2;rr(w*.25,h-14,w*.5*pr,5,3);ctx.fill()}
-function shade(hex){const n=parseInt(hex.slice(1),16);const f=v=>Math.round(v*.72);return 'rgb('+f(n>>16)+','+f(n>>8&255)+','+f(n&255)+')'}
-function ball(y){const g=geo();const x=g.cx,yy=y+g.R*g.k*.9-10;const s=squash>0?1.3:1;if(fire){ctx.fillStyle='rgba(255,69,58,.35)';ctx.beginPath();ctx.arc(x,yy-8,16,0,TAU);ctx.fill()}
-  ctx.fillStyle='rgba(0,0,0,.12)';ctx.beginPath();ctx.ellipse(x,yy+10,9,3,0,0,TAU);ctx.fill();
-  ctx.save();ctx.translate(x,yy);ctx.scale(s,1/s);ctx.fillStyle=fire?'#ff453a':deadT?'#8e8e93':'#ffcc00';ctx.beginPath();ctx.arc(0,0,10,0,TAU);ctx.fill();ctx.fillStyle='rgba(255,255,255,.6)';ctx.beginPath();ctx.arc(-3,-3,3,0,TAU);ctx.fill();ctx.restore()}
-function hud(){setT('sSc',String(score));setT('sLv',String(tower));setT('sBest',String(Math.max(Kit.best(ID),score)));setT('chipL',fire?'🔥 粉砕モード':streak>1?streak+' 段連続':'塔 '+tower);setT('chipR','残り '+Math.max(0,levels.filter(L=>!L.gone&&!L.finish).length)+' 段');$('hint').style.opacity=state==='play'&&tower===1&&passed<2?1:0}
-function menu(){if(state==='play')state='paused';Kit.sheet({title:'Helix',text:'塔を回して、ボールをすき間から下へ落としていきます。',
-  body:Kit.list([['回す','画面を左右になぞる（左右キーでも）'],['赤い部分','当たると終わり'],['粉砕','弾まずに 3 段続けて落ちると、次の段を赤ごと砕ける'],['点','続けて落ちるほど増える'],['塔','一番下まで落ちると次の塔。円盤が動きはじめる'],['ベスト',Kit.best(ID)+' 点']])+Kit.soundRow(),primary:{label:'はじめる',on:start}})}
-function pause(){if(state!=='play')return;state='paused';dragX=null;Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['点',score+' 点'],['塔',tower+' 本目']])+Kit.soundRow(),primary:{label:'再開',on:()=>{state='play'}},secondary:{label:'最初から',on:start}})}
-const board=$('board');
-board.addEventListener('pointerdown',e=>{e.preventDefault();board.setPointerCapture&&board.setPointerCapture(e.pointerId);dragX=e.clientX});
-board.addEventListener('pointermove',e=>{if(dragX===null||state!=='play')return;const g=geo();theta+=(e.clientX-dragX)/(g.R*1.1)*1.6;dragX=e.clientX});
-const up=()=>{dragX=null};board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
-const keys={};addEventListener('keydown',e=>{keys[e.key]=1;keyDir=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0)});addEventListener('keyup',e=>{keys[e.key]=0;keyDir=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0)});
-const T={start,end(){if(state!=='over')over()},tick(n=1){for(let i=0;i<n;i++)if(state==='play')step(1/60);if(view.w)draw();hud()},
-  auto(f){if(state!=='play'||clearT||deadT)return;const L=levels.find(L=>!L.gone&&L.y>by);if(!L||L.finish)return;const st=TAU/N;let bj=-1;for(let j=0;j<N;j++)if(L.s[j]===1){bj=j;break}if(bj<0)return;
-    const want=FRONT-L.rot-(bj+.5)*st;let d=((want-theta)%TAU+TAU)%TAU;if(d>Math.PI)d-=TAU;theta+=clamp(d,-.12,.12)},get s(){return{state,score,tower,passed}}};
-
-let lastT=performance.now();
-function frame(now){const dt=Math.min(.033,(now-lastT)/1000||0);lastT=now;if(state==='play')step(dt);if(view.w&&view.h)draw();hud();requestAnimationFrame(frame)}
-requestAnimationFrame(frame);menu();
-$('pause').addEventListener('click',pause);Kit.onHide(pause);
-addEventListener('keydown',e=>{if((e.key==='p'||e.key==='Escape')&&!Kit.sheetOpen())pause()});
-window.__helix=T;
+/* らせんの塔を落ちる。輪は 12 切れ：0 すき間、1 ふつう、2 赤。玉はいつも手前（角度 0） */
+const {clamp,lerp,many}=World;const SEG=12,DA=Math.PI*2/SEG,GY=3.1,R0=.95,R1=3.1,BR=.42,BP=2.15,PER=30;
+const TH=[['#ff8f6b','#ffd9a8','#ffb347','#ff7a59','#fff3e0'],['#4a7dff','#a8dcff','#5fd0ff','#3f8dff','#eaf6ff'],['#7a3df0','#ff9ad8','#ff7ac8','#a45cff','#ffe6f7'],['#0c8f7a','#a8f0c8','#4fe0a0','#1fb890','#e8fff2'],['#0b1030','#3a2f8a','#8a6bff','#5a4ae0','#cfd0ff']];
+World.run({id:'helix',title:'Helix',unit:'点',lead:'塔を回してすき間をつくり、玉を下へ下へと落とす。止まらずに落ちるほど強くなる。',
+ help:[['回す','画面を左右になぞる'],['赤い所','当たると終わり'],['突きぬけ','弾まずに 3 段続けて落ちると炎をまとい、次の段を赤ごと砕く'],['点','続けて落ちるほど増える'],['塔','30 段落ちると次の塔。円盤が動きはじめる']],
+ stage:{fov:44,far:140,noFloor:1,shadow:9,sunI:2.3,hemiI:.9,sky:[TH[0][0],TH[0][1]]},
+ make(K,A){const T=K.T;let L,rot,tr,b,score,run,best,tower,passed,over,t,dc,br,cy,flash;
+  const wg=(()=>{const s=new T.Shape(),n=5;for(let i=0;i<=n;i++){const a=-DA/2+DA*i/n;s[i?'lineTo':'moveTo'](Math.sin(a)*R1,Math.cos(a)*R1)}for(let i=n;i>=0;i--){const a=-DA/2+DA*i/n;s.lineTo(Math.sin(a)*R0*.9,Math.cos(a)*R0*.9)}const g=new T.ExtrudeGeometry(s,{depth:.36,bevelEnabled:true,bevelSize:.03,bevelThickness:.05,bevelSegments:2});g.rotateX(Math.PI/2);return g})();
+  const sg=many(K,wg,K.std('#fff',.35,.03),420),pg=many(K,wg,K.std('#fff',.4),80),col=K.mesh(new T.CylinderGeometry(R0,R0,90,40),K.std('#fff',.45));K.scene.add(col);const ball=K.mesh(new T.SphereGeometry(BR,32,24),K.std('#fff',.16,.05));K.scene.add(ball);const tl=K.trail(18,.26,'#fff'),spl=many(K,new T.CircleGeometry(.36,20),new T.MeshStandardMaterial({color:'#fff',roughness:.2,polygonOffset:true,polygonOffsetFactor:-2}),40,false),v3=new T.Vector3(),pl=new T.PointLight('#ff8a2a',0,9,1.5);K.scene.add(pl);const orb=many(K,new T.OctahedronGeometry(.6,0),new T.MeshBasicMaterial({color:'#fff',transparent:true,opacity:.55}),40,false);
+  const th=()=>TH[tower%TH.length];let rnd;
+  function mk(i){const k=i%PER,lv=tower+i/PER;const m=Array(SEG).fill(1);if(i>0&&k===0)return{y:-i*GY,m,a:0,w:0,go:1};const g=Math.floor(rnd()*SEG),gn=i===0?2:Math.max(2,3-Math.floor(rnd()*Math.min(2,lv*.6)));for(let j=0;j<gn;j++)m[(g+j)%SEG]=0;if(rnd()<.35){const q=(g+5+Math.floor(rnd()*3))%SEG;m[q]=0;m[(q+1)%SEG]=0}const rn=i===0?0:Math.min(6,Math.floor(rnd()*(1.6+lv*1.5)+(k>4?1:0)));for(let j=0;j<rn;j++){const q=Math.floor(rnd()*SEG);if(m[q])m[q]=2}if(i===0)for(let j=0;j<SEG;j++)if(m[j]===2)m[j]=1;if(m.every(v=>v!==1)){const q=m.indexOf(2);if(q>=0)m[q]=1}const o={y:-i*GY,m,a:0,w:tower>0&&k>3&&rnd()<Math.min(.55,tower*.18)?(rnd()<.5?-1:1)*(.35+rnd()*.5):0};if(i===0){let q=0;while(m[q]!==1||m[(q+1)%SEG]!==1)q++;o.a=-q*DA}return o}
+  function build(){L=[];for(let i=0;i<=PER;i++)L.push(mk(i));rot=0;tr=0;dc=[];br=[];b={y:2.4,v:0,i:0};run=0;cy=1;col.position.y=-PER*GY/2;tl.clear();const c=th();World.sky(K,[c[0],c[1]]);col.material.color.set(c[4]);K.glow=tower%5===4?.8:.15}
+  function start(){rnd=Kit.rng(Math.floor(Math.random()*1e9));score=0;best=0;tower=0;passed=0;over=0;t=0;flash=0;build();A.hint('左右になぞって塔を回す',3)}
+  const smash=(o,c)=>{for(let j=0;j<SEG;j++)if(o.m[j]){const a=o.a+rot+j*DA;br.push({x:0,y:o.y,z:0,a,vx:Math.sin(a)*(4+Math.random()*4),vz:Math.cos(a)*(4+Math.random()*4),vy:3+Math.random()*4,r:0,s:(Math.random()-.5)*9,l:0,c:o.m[j]===2?'#ff3347':c})}o.off=1};
+  function step(dt){t+=dt;const k=A.keys;tr+=((k.ArrowRight?1:0)-(k.ArrowLeft?1:0))*3.4*dt;rot+=(tr-rot)*Math.min(1,dt*22);for(const o of L)o.a+=o.w*dt;const fire=run>=3;b.v-=26*dt;b.v=Math.max(b.v,fire?-21:-17.5);const oy=b.y;b.y+=b.v*dt;const o=L[b.i];
+   if(o&&b.v<0&&oy-BR>=o.y-.02&&b.y-BR<o.y){const a=-(o.a+rot),j=((Math.round(a/DA)%SEG)+SEG)%SEG,off=a/DA-Math.round(a/DA);let m=o.m[j];/* すき間のふちは少し甘く */if(m&&Math.abs(off)>.36){const n=o.m[((j+Math.sign(off))%SEG+SEG)%SEG];if(n===0||m===2&&n===1)m=n}
+    if(m&&fire&&!o.go){smash(o,th()[2]);b.i++;passed++;score+=run*3;K.shake(.45);Kit.thump(1);Kit.buzz(20);A.pop('粉砕 +'+run*3,0,o.y+1,BP,'#ffb04a',24);run=0;b.v=8.6}
+    else if(!m){b.i++;run++;passed++;best=Math.max(best,run);const s=run*(1+tower);score+=s;Kit.tone(420+run*70,.07,'triangle',.06);A.pop('+'+s,1,o.y+.6,BP,run>2?'#ffb04a':'#fff',16+Math.min(12,run*2));if(run===3)Kit.chord([330,494,659],.08,'sawtooth',.04);smash(o,th()[2])}
+    else if(m===2){b.y=o.y+BR;over=1;K.shake(.6);Kit.thump(1);Kit.buzz(45);K.burst(0,b.y,BP,['#ff3347','#fff'],30,7);A.over({title:'赤に当たった',score,rows:[['塔',(tower+1)+' 本目'],['くぐった段',passed+' 段'],['最長の落下',best+' 段']],wait:800})}
+    else{b.y=o.y+BR;b.v=8.6;run=0;b.sq=.2;Kit.tone(260,.06,'sine',.06);Kit.thump(.12);dc.push({i:b.i,a:-(rot+o.a),s:.8+Math.random()*.5});if(dc.length>30)dc.shift();K.burst(0,o.y+.1,BP,'#fff',4,3);if(o.go){tower++;score+=50;A.big('第 '+(tower+1)+' の塔','#ffe08a',1.4);Kit.chord([523,659,784,1047],.12,'triangle',.07);build()}}}
+   A.stat(0,score.toLocaleString());A.stat(1,(b.i)+' / '+PER);A.stat(2,run>=3?'炎':'×'+Math.max(1,run))}
+  function frame(dt){const c=th(),fire=run>=3;sg.begin();for(let i=Math.max(0,b.i-1);i<Math.min(L.length,b.i+9);i++){const o=L[i];if(o.off)continue;for(let j=0;j<SEG;j++){const m=o.m[j];if(!m)continue;sg.add(0,o.y,0,1,1,1,rot+o.a+j*DA,o.go?(j%2?'#fff':'#ffcf33'):m===2?(Math.sin(t*6)>.6?'#ff5a6a':'#f02a40'):(i%2?c[2]:c[3]))}}sg.end();
+   pg.begin();br=br.filter(p=>(p.l+=dt)<1.1);for(const p of br){p.vy-=22*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.r+=p.s*dt;const s=1-p.l/1.1;pg.add(p.x,p.y,p.z,s,s,s,p.a,p.c,p.r)}pg.end();
+   spl.begin();for(const d of dc){const o=L[d.i];if(!o||o.off)continue;const a=rot+o.a+d.a;spl.add(Math.sin(a)*BP,o.y+.075,Math.cos(a)*BP,d.s,d.s,1,0,tower%5===0?'#ffffff':c[4],-Math.PI/2,a)}spl.end();
+   b.sq=Math.max(0,(b.sq||0)-dt);const s=1-b.sq*1.6+clamp(-b.v*.008,-.05,.14);ball.position.set(0,b.y,BP);ball.scale.set(1/Math.sqrt(s),s,1/Math.sqrt(s));ball.material.color.set(fire?'#ff7a1f':'#ffffff');ball.material.emissive.set(fire?'#ff5a00':'#000');ball.material.emissiveIntensity=fire?1.2:0;pl.position.copy(ball.position);pl.intensity=fire?40:0;tl.m.material.color.set(fire?'#ff9a2a':'#ffffff');tl.push(v3.copy(ball.position),b.v<-6);
+   orb.begin();for(let i=0;i<34;i++){const y=cy+14-((i*3.7+t*.3)%34),a=i*2.4;orb.add(Math.cos(a)*(7+i%4*2),y,-6-Math.abs(Math.sin(a))*7,.4+(i%3)*.3,undefined,undefined,t*.4+i,c[4])}orb.end();
+   const ty=Math.min(cy,b.y+.6);cy+=(Math.max(b.y-.4,-b.i*GY+.5)-cy)*Math.min(1,dt*(b.v<-10?9:5));const as=K.w/K.h,D=clamp(R1*1.17/Math.tan(.384)/as,11,17);K.setCam(0,cy+D*.44,D*.93,0,cy-1.7,0);K.sunAt(0,cy-2,1)}
+  return{start,step,frame,score:()=>score,move(p){tr+=p.dx*.0088},hud(x,w){A.bar(16,16,w-32,8,b.i/PER,run>=3?'#ff8a2a':'#fff')},
+   dbg:{auto(){if(over)return;const o=L[b.i];if(!o)return;let g=null,bd=9;for(let j=0;j<SEG;j++){const m=o.m[j],n=o.m[(j+1)%SEG];if(m===0&&n===0||o.go&&m===1){const a=o.a+(j+(o.go?0:.5))*DA+rot;const d=Math.atan2(Math.sin(a),Math.cos(a));if(Math.abs(d)<bd){bd=Math.abs(d);g=d}}}if(g!=null)tr=rot-g},get info(){return[score,tower+1,b.i,run,passed]}}}}});
 }
 </script>
 </body>

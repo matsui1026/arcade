@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Quarry</title>
+<meta name="description" content="地底を掘って鉱石を持ち帰り、掘削機を育てて星の核をめざす 3D ゲーム。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.qs{display:grid;gap:8px;margin-bottom:14px}
+.qu{display:grid;grid-template-columns:1fr auto 74px;align-items:center;gap:10px;border:0;border-radius:16px;padding:10px 14px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer;min-height:54px;font:inherit}
+.qu b{display:block;font-size:15px}.qu small{display:block;font-size:12px;color:var(--ink2)}.qu i{font-style:normal;font-size:10px;letter-spacing:2px;color:#e09b00}
+.qu em{font-style:normal;font-weight:800;font-size:14px;text-align:center;background:var(--ui,var(--blue));color:#fff;border-radius:12px;padding:7px 4px}.qu:disabled em{background:var(--fill);color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">地底掘削</div><h1>Quarry</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>資金</span></div><div class="stat"><b id="s1">0</b><span>荷台</span></div><div class="stat"><b id="s2">0</b><span>深さ</span></div></div>
+  <div class="board" id="board" aria-label="Quarry の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+  <div class="controls" id="controls"><button class="ctl big" id="nb" data-act="b">強化する<small>基地</small></button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/world.js"></script>
+<script>
+{
+/* 地底を掘る。横 W、深さ D のます目。地上（y<0）に基地。持ち帰って売り、機械を強くする */
+const {clamp,lerp,many,noise}=World;const W=15,D=260,CV='arcade-quarry-save';
+/* 種類：名前、色、値段、かたさ */
+const M=[null,['土','#a9744a',0,1],['岩','#7f8796',0,2.2],['銅','#e08a4a',12,1.4],['銀','#dfe8f5',30,1.9],['金','#ffd23f',70,2.4],['翠玉','#2fe08a',160,3],['紅玉','#ff4a6a',340,3.6],['星石','#9a7bff',800,4.4],['溶岩','#ff6a1f',0,1.2],['硬岩','#3a4056',0,99],['星の核','#fff3b0',12000,5]];
+const UP=[['ドリル','掘る速さ',[120,320,800,2000,5000]],['燃料タンク','もぐれる時間',[80,220,560,1400,3600]],['荷台','積める数',[90,260,640,1500,3800]],['装甲','熱と衝撃に強い',[140,380,900,2200,5200]],['照明','見える広さ',[60,160,400,1000,2400]]];
+const ZN=[[0,'表土','#a9744a','#c08a5a'],[45,'粘土層','#a55f48','#8d4a3a'],[95,'青い岩盤','#5f7690','#4d6078'],[150,'結晶の洞','#6a5aa0','#54468a'],[205,'灼熱層','#8a3f3a','#6a2c30']];
+const zn=y=>{let k=0;for(let i=0;i<ZN.length;i++)if(y>=ZN[i][0])k=i;return k};
+World.run({id:'quarry',title:'Quarry',unit:'m',lead:'地底へ掘り進み、鉱石を持ち帰って掘削機を育てる。250 m の底には「星の核」が眠る。',
+ help:[['掘る・飛ぶ','押した所から引いた向きへ動く。下と横は掘れる。上へは噴射で飛ぶ'],['燃料','地下にいる間も減る。切れる前に地上の基地へ戻る'],['売る','基地に着くと、鉱石を自動で売って補給する'],['強化','基地でボタンを押すと、機械を強くできる'],['爆弾','地下でボタンを押すと、まわりをまとめて掘る'],['危険','溶岩に触れると熱で傷む。落ちすぎにも注意'],['記録','途中の状態はこの端末に保存される']],
+ stage:{glow:.4,fov:42,far:90,noFloor:1,sky:['#3f9ff0','#cfeaff'],fog:'#000000',fogNear:200,fogFar:400,shadow:15,sunI:2.2,hemiI:.7},
+ make(K,A){const T=K.T;let g=null,p,cash,lv,cargo,fuel,hull,bomb,best,seed,t,dig,over,won,sk=World.stick(A,56),dirty=0,shopOpen=0,DR=[],shake=0,sold=0;
+  const cap=()=>[8,12,18,26,38,54][lv[2]],fmax=()=>[60,85,120,165,220,300][lv[1]],hmax=()=>[100,140,190,260,340,440][lv[3]],pow=()=>[1,1.45,2.1,3,4.2,6][lv[0]],lit=()=>[4.6,5.8,7,8.4,10,12][lv[4]];
+  const at=(x,y)=>x<0||x>=W?10:y<0?0:y>=D?10:g[y*W+x];
+  function gen(){const r=Kit.rng(seed);g=new Uint8Array(W*D);for(let y=0;y<D;y++)for(let x=0;x<W;x++){let k=1;const n=noise(x*.33+seed%97,y*.33),c=noise(x*.24+50,y*.2+seed%53),u=r();if(y>8&&n>.7)k=2;if(y>14&&c>.78)k=0;if(y>30&&u<.02+y*.00025)k=10;const v=r(),d=y;const T0=[[3,2,70,.085],[4,24,120,.06],[5,55,170,.05],[6,95,215,.042],[7,140,250,.04],[8,185,260,.034]];let q=0;for(const [id,a,b,pr] of T0){if(d<a||d>b)continue;const f=Math.min(1,(d-a)/18+.25);if(v>q&&v<q+pr*f){k=id}q+=pr*f}if(y>=60&&u>.985-y*.00012)k=9;if(y<2)k=1;if(y>250&&k===10)k=2;g[y*W+x]=k}
+   for(let y=0;y<4;y++)g[y*W+7]=1;for(const [dx,dy] of [[-1,0],[0,0],[1,0],[-1,1],[1,1],[0,2],[-1,2],[1,2],[-1,-1],[0,-1],[1,-1]])g[(254+dy)*W+7+dx]=dy?2:0;g[255*W+7]=11}
+  const pack=()=>{let s='',c=g[0],n=0;for(let i=0;i<=g.length;i++){if(i<g.length&&g[i]===c&&n<35)n++;else{s+=String.fromCharCode(97+c)+n.toString(36);c=g[i];n=1}}return s};
+  function save(){Kit.store.set(CV,JSON.stringify({s:seed,c:cash,l:lv,b:best,m:bomb,w:won,g:pack()}))}
+  function load(){try{const o=JSON.parse(Kit.store.get(CV,'null'));if(!o||!o.g)return false;seed=o.s;cash=o.c;lv=o.l;best=o.b;bomb=o.m;won=o.w;g=new Uint8Array(W*D);let i=0;for(let k=0;k<o.g.length;k+=2){const c=o.g.charCodeAt(k)-97,n=parseInt(o.g[k+1],36);g.fill(c,i,i+n);i+=n}return i===W*D}catch(e){return false}}
+  function fresh(){seed=Math.floor(Math.random()*1e8)+1;cash=0;lv=[0,0,0,0,0];best=0;bomb=2;won=0;gen()}
+  /* ---- 見た目 ---- */
+  const bg=(()=>{const q=new T.BoxGeometry(.985,.985,1.5,3,3,1),a=q.attributes.position,h=.4925;for(let i=0;i<a.count;i++){const z=a.getZ(i);if(z>0){const x=a.getX(i),y=a.getY(i);if(Math.abs(x)>h-.01||Math.abs(y)>h-.01)a.setZ(i,z-.13)}}q.computeVertexNormals();return q})();
+  const N=W*30,bl=many(K,bg,K.std('#fff',.85,0,{flatShading:true}),N),ore=many(K,new T.DodecahedronGeometry(.17,0),K.std('#fff',.18,.35,{flatShading:true}),900,false),glw=many(K,new T.OctahedronGeometry(.2,0),new T.MeshBasicMaterial({color:'#fff'}),260,false),lava=many(K,bg.clone(),new T.MeshBasicMaterial({color:'#fff'}),80,false),bk=new T.Mesh(new T.PlaneGeometry(W+30,60),K.std('#fff',1,0,{map:K.tex(256,256,(x)=>{x.fillStyle='#fff';x.fillRect(0,0,256,256);for(let i=0;i<260;i++){x.fillStyle='rgba(0,0,0,'+(.03+Math.random()*.07)+')';x.beginPath();x.arc(Math.random()*256,Math.random()*256,3+Math.random()*13,0,7);x.fill()}},[9,12])}));bk.receiveShadow=true;K.scene.add(bk);bk.position.set(W/2-.5,0,-1.3);
+  const lamp=new T.PointLight('#ffe9c0',50,14,1.5);lamp.position.z=3;K.scene.add(lamp);const side=[-1,1].map(s=>{const m=K.mesh(new T.BoxGeometry(12,D+20,3),K.std('#4a3a34',.95));m.position.set(s<0?-6.52:W+5.52,-(D+20)/2-.5,-.5);K.scene.add(m);return m});
+  /* 地上 */{const gs=K.mesh(new T.BoxGeometry(60,1,10),K.std('#6cc24a',.9));gs.position.set(W/2-.5,-.99,-6.6);K.scene.add(gs);for(const s of [-1,1]){const q=K.mesh(new T.BoxGeometry(14,.5,4),K.std('#6cc24a',.9));q.position.set(s<0?-7.5:W+6.5,-.5,0);K.scene.add(q)}for(const [x,z,s] of [[-3,-4,1],[-1,-6,1.3],[4,-7,1.1],[13,-5,1.2],[16,-3.4,.9],[18,-6,1.5],[9,-8,1.4]]){const tr=K.tree(x,z,s);tr.position.y=-.5}
+   const b=new T.Group();const w=(ge,c,x,y,z,r=.6)=>{const m=K.mesh(ge,K.std(c,r));m.position.set(x,y,z);b.add(m);return m};w(new T.BoxGeometry(4.6,2.4,2.4),'#f4f6fb',0,1.2,-2.6);w(new T.BoxGeometry(5,.3,2.8),'#ff7a3d',0,2.5,-2.6);w(new T.CylinderGeometry(.5,.5,2,16),'#ff4a5c',2.8,1,-2.4);w(new T.CylinderGeometry(.12,.12,3.4,8),'#8f98ac',-2,3.6,-2.8);w(new T.BoxGeometry(1.8,.9,.1),'#2b7bff',-1.1,4.6,-2.8);w(new T.BoxGeometry(3,.12,1.3),'#5a6478',0,-.44,0);const wn=new T.MeshBasicMaterial({color:'#ffe9a8'});for(const x of [-1.4,0,1.4]){const q=new T.Mesh(new T.PlaneGeometry(.8,.8),wn);q.position.set(x,1.3,-1.38);b.add(q)}b.position.set(3,-.5,0);K.scene.add(b)}
+  /* 掘削機 */const v=new T.Group();K.scene.add(v);const bd=K.std('#ffb52e',.32,.1);{const m=K.slab(.78,.9,.42,.14,bd,.05);m.position.y=-.14;v.add(m);const c=K.mesh(new T.SphereGeometry(.27,22,16),K.std('#1b3558',.05,.5));c.scale.set(1,.85,1);c.position.set(0,.3,.12);v.add(c);for(const z of [-.36,.36]){const tr=K.mesh(new T.CapsuleGeometry(.13,.62,6,14),K.std('#2a3040',.8));tr.rotation.z=Math.PI/2;tr.position.set(0,-.3,z);v.add(tr)}}const drl=new T.Group();v.add(drl);const dm=K.mesh(new T.ConeGeometry(.24,.55,8),K.std('#dfe6f4',.2,.7,{flatShading:true}));dm.position.y=-.55;drl.add(dm);const fl=[-.24,.24].map(x=>{const f=new T.Mesh(new T.ConeGeometry(.11,.5,10),new T.MeshBasicMaterial({color:'#7fe0ff'}));f.rotation.x=Math.PI;f.position.set(x,-.62,0);v.add(f);return f});
+  const btn=document.getElementById('controls');
+  function start(){t=0;over=0;const ok=load();if(!ok)fresh();p={x:7,y:-1,vx:0,vy:0,dir:0,dd:0,heat:0,st:0};cargo={};fuel=fmax();hull=hmax();dig=null;DR=[];sk.reset();save();A.best0=best;A.hint(ok&&best?'前回の続きから。深さの記録 '+best+' m':'下へ引いて掘る。燃料が切れる前に戻る',5)}
+  const cnt=()=>Object.values(cargo).reduce((a,b)=>a+b,0);
+  function home(){let s=0;for(const k in cargo)s+=M[k][2]*cargo[k];if(s){cash+=s;sold+=s;A.big('+'+s.toLocaleString(),'#ffe08a',1.1);Kit.chord([659,784,1047],.09,'triangle',.07);cargo={}}if(fuel<fmax()||hull<hmax()){fuel=fmax();hull=hmax()}bomb=Math.max(bomb,2+lv[0]);save()}
+  function shop(){shopOpen=1;const row=()=>UP.map((u,i)=>{const n=lv[i],c=u[2][n];return `<button class="qu" data-u="${i}" ${c==null||c>cash?'disabled':''}><span><b>${u[0]}</b><small>${u[1]}</small></span><i>${'●'.repeat(n)}${'○'.repeat(5-n)}</i><em>${c==null?'最大':c.toLocaleString()}</em></button>`}).join('');
+   Kit.sheet({title:'基地',text:'資金 '+cash.toLocaleString(),body:'<div class="qs">'+row()+'</div>',primary:{label:'もぐる',on:()=>{shopOpen=0}},secondary:{label:'新しい鉱山で始める',on:()=>{Kit.sheet({title:'最初から始めますか？',text:'資金と強化、掘った穴がすべて消えます。深さの記録は残ります。',primary:{label:'やめておく',on:()=>{shopOpen=0}},secondary:{label:'最初から始める',on:()=>{shopOpen=0;Kit.store.set(CV,'null');World.go(0)}}})}}});
+   const q=document.querySelector('.qs');q&&q.addEventListener('click',e=>{const b=e.target.closest('[data-u]');if(!b||b.disabled)return;const i=+b.dataset.u,c=UP[i][2][lv[i]];if(c==null||c>cash)return;cash-=c;lv[i]++;fuel=fmax();hull=hmax();save();Kit.chord([523,784],.1,'triangle',.07);shop()})}
+  function boom(){if(bomb<=0||p.y<0)return;bomb--;Kit.thump(1);Kit.buzz(40);K.shake(.7);const cx=Math.round(p.x),cy=Math.round(p.y);for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)if(x*x+y*y<6){const k=at(cx+x,cy+y);if(k&&cx+x>=0&&cx+x<W&&cy+y>=0&&cy+y<D-1&&k!==11){if(M[k][2])take(k,cx+x,cy+y);g[(cy+y)*W+cx+x]=0;K.burst(cx+x,-(cy+y),.4,k===10?'#5a6078':M[k][1],4,6,12)}}K.burst(p.x,-p.y,.6,['#ffb52e','#fff','#ff6a3d'],30,9)}
+  function take(k,x,y){if(cnt()>=cap()){A.pop('荷台がいっぱい',x,-y+.6,1,'#ffb0b0',15);return}cargo[k]=(cargo[k]||0)+1;Kit.tone(700+k*70,.1,'sine',.07);A.pop(M[k][0]+' +'+M[k][2].toLocaleString(),x,-y+.5,1,M[k][1],17);if(k===11){won=1;A.big('星の核を手に入れた！','#fff3b0',2.4);Kit.chord([523,659,784,1047,1319],.16,'triangle',.08)}}
+  function step(dt){if(shopOpen){if(!Kit.sheetOpen())shopOpen=0;return}t+=dt;const [sx,sy]=sk.get();const dn=at(Math.round(p.x),Math.floor(p.y+.52+.02)),gr=p.y+.5>=0&&0;const under=p.y>-.4;if(under)fuel-=dt*(sy<-.3?1.7:Math.abs(sx)+Math.abs(sy)>.2?1:.55);
+   /* 掘る */if(dig){const pw=pow()*(dig.k===9?1:1);dig.t+=dt*pw/(M[dig.k][3]*(.3+dig.y*.0011));const f=Math.min(1,dig.t);p.x=lerp(dig.x0,dig.x,f*f);p.y=lerp(dig.y0,dig.y,f*f);p.vx=p.vy=0;if(Math.random()<.5)K.burst(lerp(p.x,dig.x,.6),-lerp(p.y,dig.y,.6),.7,M[dig.k][1],2,4,12);if(Math.floor(t*14)!==Math.floor((t-dt)*14))Kit.tone(90+Math.random()*50,.05,'sawtooth',.03);if(dig.t>=1){const k=dig.k;g[dig.y*W+dig.x]=0;if(k===9){hull-=34/(1+lv[3]*.35);A.pop('熱い！',p.x,-p.y+.7,1,'#ff9a5a');Kit.thump(.8);K.shake(.35)}else if(M[k][2])take(k,dig.x,dig.y);dig=null}}
+   else{const R=.36;const solid=(x,y)=>at(Math.round(x),Math.round(y))>0;
+    const gnd=solid(p.x-R*.8,p.y+.5)||solid(p.x+R*.8,p.y+.5)||p.y>=-1&&p.y<-.9&&false;p.gr=gnd||p.y>=-1.001&&p.y<=-.5&&at(Math.round(p.x),0)>0;
+    if(sy<-.3&&fuel>0){p.vy-=(17+lv[0]*1.2)*-sy*dt}p.vy+=8.5*dt;p.vx+=(sx*5.4-p.vx)*Math.min(1,dt*(p.gr?10:5));p.vy=clamp(p.vy,-7.5,9.5);
+    let nx=p.x+p.vx*dt;if(p.vx&&(solid(nx+Math.sign(p.vx)*.42,p.y-.3)||solid(nx+Math.sign(p.vx)*.42,p.y+.3))||nx<0||nx>W-1){const tx=Math.round(p.x)+Math.sign(p.vx),ty=Math.round(p.y),k=at(tx,ty);if(p.gr&&Math.abs(sx)>.55&&k&&ty>=0){if(k===10)no(tx,ty);else dig={x:tx,y:ty,k,t:0,x0:p.x,y0:p.y,d:Math.sign(p.vx)}}nx=nx<0?0:nx>W-1?W-1:Math.round(p.x)+Math.sign(p.vx)*.07;p.vx=0}p.x=nx;
+    let ny=p.y+p.vy*dt;if(p.vy>0){if(solid(p.x-R*.8,ny+.5)||solid(p.x+R*.8,ny+.5)){ny=Math.round(ny+.5)-1;if(p.vy>8.2&&p.y>0){const d=(p.vy-8)*10/(1+lv[3]*.4);hull-=d;Kit.thump(.7);K.shake(.3);A.pop('着地が強い',p.x,-ny+.7,1,'#ffb0b0',15)}else if(p.vy>3)Kit.thump(.25);p.vy=0;p.gr=1}}else if(p.vy<0&&(solid(p.x-R*.8,ny-.42)||solid(p.x+R*.8,ny-.42))){ny=Math.round(p.y);p.vy=0}
+    if(ny<-3.6){ny=-3.6;p.vy=Math.max(0,p.vy)}p.y=ny;
+    if(p.gr&&!dig&&sy>.55&&Math.abs(sx)<.75){const tx=Math.round(p.x),ty=Math.round(p.y)+1,k=at(tx,ty);if(k===10)no(tx,ty);else if(k)dig={x:tx,y:ty,k,t:0,x0:p.x,y0:p.y,d:0}}}
+   p.dir=dig?dig.d:sy>.3?0:sx>.3?1:sx<-.3?-1:p.dir;p.th=sy<-.3&&fuel>0&&!dig?1:0;if(p.th&&Math.random()<.4)K.burst(p.x+(Math.random()<.5?-.24:.24),-p.y-.7,0,['#7fe0ff','#fff'],1,2,-1);
+   const d=Math.max(0,Math.floor(p.y+1.02));if(d>best){best=d;if(best%50===0)A.big(best+' m','#ffe08a',1.2)}const z=zn(d);if(z!==p.z&&d>2){if(p.z!=null&&z>p.z)A.big(ZN[z][1],'#fff',1.5);p.z=z}
+   if(p.y<=-.75){if(!p.hm){p.hm=1;home();if(won===1){won=2;save();Kit.best('quarry',best);over=1;A.over({title:'星の核を持ち帰った',text:'鉱山の底にたどり着きました。この鉱山は続けて掘れます。',score:best,rows:[['深さの記録',best+' m'],['資金',cash.toLocaleString()]],wait:1600})}}}else if(p.y>.2)p.hm=0;
+   if(fuel<=0||hull<=0){const w=fuel<=0?'燃料が切れました。':'機体がこわれました。';const n=cnt();cargo={};K.burst(p.x,-p.y,.5,['#ffb52e','#ff6a3d','#fff'],40,8);Kit.thump(1);save();const nb=best>(A.best0||0);A.over({title:'救助された',text:w+(n?' 積んでいた鉱石 '+n+' 個を失いました。':'')+' 資金と強化は残っています。',score:best,rows:[['深さの記録',best+' m'],['資金',cash.toLocaleString()]],wait:900});return}
+   A.stat(0,cash.toLocaleString());A.stat(1,cnt()+' / '+cap());A.stat(2,d+' m');const b=document.getElementById('nb'),up=p.y<-.5,tx=up?'強化する':'爆弾',sm=up?'基地':'残り '+bomb;if(b&&b.dataset.k!==tx+sm){b.dataset.k=tx+sm;b.innerHTML=tx+'<small>'+sm+'</small>'}}
+  function no(x,y){if(t-(p.nt||0)>1){p.nt=t;Kit.tone(140,.1,'square',.04);A.pop('硬くて掘れない',x,-y+.4,1,'#c8d0e8',15)}}
+  const c1=new T.Color(),c2=new T.Color(),bc=new T.Color(),sky=[new T.Color('#5cb4f5')];let cy=1;
+  function frame(dt){const as=K.w/K.h,DZ=Math.max(15.5,Math.min(24,(W*.72)/2/Math.tan(.3665)/as));cy+=(-p.y-cy)*Math.min(1,dt*7);const vw=DZ*Math.tan(.3665)*as,cx=vw*2>W?(W-1)/2:clamp(p.x,vw-.8,W-.2-vw);K.setCam(cx,cy+1.6,DZ,cx,cy-.3,0);K.sunAt(p.x,Math.max(cy,-8),0);
+   const dk=clamp((p.y-3)/14,0,1);K.sun.intensity=lerp(2.2,.28,dk);K.hemi.intensity=lerp(.7,.32,dk);lamp.intensity=lerp(4,34,dk)*(1+lv[4]*.22);lamp.distance=lit()*2.1;lamp.position.set(p.x,-p.y+.3,2.8);
+   bl.begin();ore.begin();glw.begin();lava.begin();const y0=Math.floor(-cy)-15;for(let y=Math.max(0,y0);y<y0+30&&y<D;y++){const z=ZN[zn(y)];for(let x=0;x<W;x++){const k=g[y*W+x];if(!k)continue;if(dig&&dig.x===x&&dig.y===y&&dig.t>.55)continue;const h=noise(x*3.1+7,y*2.7);if(k===9){lava.add(x,-y,-.05,1,1,1,0,h>.5?'#ff7a1f':'#ff5a1a');for(let i=0;i<2;i++)glw.add(x+Math.sin(t*1.3+i*3+x)*.25,-y+Math.cos(t*1.1+i*2+y)*.25,.76,.5,.5,.3,t,'#ffd98a');continue}
+      if(k===10)c1.set('#343a50');else if(k===2)c1.set('#838b9c').lerp(c2.set(z[2]),.25);else c1.set((x+y)%2?z[2]:z[3]);c1.offsetHSL(0,0,(h-.5)*.09);if(y===0)c1.set('#6cc24a');const f=dig&&dig.x===x&&dig.y===y?1-dig.t*.5:1;bl.add(x,-y,k===10?.06:0,f,f,1,0,c1);
+      if(k>=3&&k<=8||k===11){const n=k===11?7:4;for(let i=0;i<n;i++){const a=i*2.4+h*6,r=k===11?.28:.2;(k>=8||k===11?glw:ore).add(x+Math.cos(a)*r,-y+Math.sin(a)*r,.72,(k===11?1.2:.95)*(1+(i%2)*.3),undefined,undefined,a,M[k][1])}}}}bl.end();ore.end();glw.end();lava.end();
+   bk.position.y=Math.round(cy/5)*5;if(bk.position.y>-30.6)bk.position.y=-30.6;bk.material.color.set(ZN[zn(Math.max(0,-cy))][3]).multiplyScalar(.45);
+   v.position.set(p.x,-p.y-.02,.15);v.rotation.z+=((dig?0:-p.vx*.05)-v.rotation.z)*Math.min(1,dt*8);if(dig){v.position.x+=(Math.random()-.5)*.04;v.position.y+=(Math.random()-.5)*.03}const da=p.dir===0?0:p.dir*Math.PI/2;drl.rotation.z+=(da-drl.rotation.z)*Math.min(1,dt*14);dm.rotation.y+=dt*(dig?30:3);for(const f of fl){f.visible=!!p.th;f.scale.y=.8+Math.random()*.6}}
+  return{start,step,frame,score:()=>best,down:sk.down,move:sk.move,up:sk.up,act(a,on){if(!on)return;if(p.y<-.5)shop();else boom()},key(k,on){if(on&&k===' '){if(p.y<-.5)shop();else boom()}},
+   hud(x,w,h){sk.draw(x);const f=fuel/fmax(),q=hull/hmax();A.text('燃料',16,31,12,'#fff','left');A.bar(48,21,w*.32,9,f,f<.25?(Math.floor(t*6)%2?'#ff4a5c':'#ffb0b0'):'#ffb52e');A.text('装甲',w*.32+68,31,12,'#fff','left');A.bar(w*.32+100,21,w*.68-116,9,q,q<.3?'#ff4a5c':'#5fe08a');if(f<.25&&p.y>0)A.text('地上へ戻って！',w/2,62,18,'#ffb0b0');
+    if(p.y>2){let i=0;for(const k in cargo){x.fillStyle=M[k][1];x.beginPath();x.arc(24,58+i*24,8,0,7);x.fill();A.text('×'+cargo[k],38,64+i*24,14,'#fff','left');i++}}},
+   dbg:{auto(){if(shopOpen)return;sk.t=sk.t||{x0:200,y0:300};const need=(p.y+2)/3.4*1.7+7;if(p.y<0&&!bot.up){bot.up=1;for(let r=0;r<9;r++){let i=[0,1,2,3,4].filter(i=>UP[i][2][lv[i]]<=cash).sort((a,b)=>lv[a]-lv[b])[0];if(i==null)break;cash-=UP[i][2][lv[i]];lv[i]++}fuel=fmax();hull=hmax()}if(p.y>3)bot.up=0;if(bot.back||fuel<need||cnt()>=cap()){bot.back=1;if(p.y<-.9&&!cnt()){bot.back=0;return}const cx=Math.round(p.x);sk.x=clamp((bot.col-p.x)*2,-1,1);sk.y=Math.abs(bot.col-p.x)<.1||p.y>0?-1:0;if(Math.abs(p.x-bot.col)>.12&&!dig&&at(cx,Math.round(p.y)-1)){sk.y=0}return}
+     if(p.y<0){bot.col=7;sk.x=clamp((bot.col-p.x)*2,-1,1);sk.y=Math.abs(p.x-bot.col)<.1?1:0;return}const y=Math.round(p.y),cx=Math.round(p.x);let tx=null;for(const s of [-1,1,-2,2]){const k=at(cx+s,y);if(k>=3&&k<=8&&(Math.abs(s)===1||at(cx+s/2,y)!==10&&at(cx+s/2,y)!==9)&&Math.abs(cx+s-7)<=2){tx=s;break}}if(tx&&p.gr){sk.x=Math.sign(tx);sk.y=0}else if(cx!==7){sk.x=Math.sign(7-cx);sk.y=0}else{sk.x=clamp((7-p.x)*2,-.4,.4);sk.y=1;const k=at(7,y+1);if((k===10||k===9)&&p.gr){if(bomb>0)boom();else{bot.back=1}}}},get info(){return[+t.toFixed(0),p.x.toFixed(1)+','+p.y.toFixed(1),+fuel.toFixed(0),+hull.toFixed(0),cnt(),cash,lv.join(''),best,bomb]}}};}});
+const bot={col:7};
+}
+</script>
+</body>
+</html>

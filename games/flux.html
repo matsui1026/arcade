@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Flux</title>
+<meta name="description" content="光る管の内側をぐるりと回り、すき間を抜けて加速し続ける 3D ゲーム。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">チューブ滑走</div><h1>Flux</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>得点</span></div><div class="stat"><b id="s1">0</b><span>残り</span></div><div class="stat"><b id="s2">0</b><span>倍率</span></div></div>
+  <div class="board" id="board" aria-label="Flux の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+  <div class="controls" id="controls"><button class="ctl big" id="nb" data-act="b">ジャンプ<small>低い柵をとびこえる</small></button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/world.js"></script>
+<script>
+{
+/* 光の管の内側をすべる。位置は角度 a（0 が下）と高さ j だけで表す */
+const {clamp,lerp,many}=World;const RR=5,SEG=12,DA=Math.PI*2/SEG;
+const ZN=[['青の管','#0a1740','#1c6bff','#35e0ff','#ff4fa0'],['紫の管','#1d0a40','#8a3dff','#ff7af0','#ffd23f'],['赤の管','#3a0a1c','#ff3d5a','#ff9a3d','#38f0ff'],['緑の管','#04281f','#10c98a','#b6ff4a','#ff5fd0'],['金の管','#2e1c04','#ffab1a','#fff0a0','#6a8bff'],['白の管','#101422','#9fb4ff','#ffffff','#ff3d5a']];
+const wrap=a=>{a=(a+Math.PI)%(Math.PI*2);return a<0?a+Math.PI:a-Math.PI};
+const cxz=z=>[Math.sin(z*.011)*9+Math.sin(z*.0237)*4,Math.sin(z*.0091+1)*7];
+World.run({id:'flux',title:'Flux',unit:'点',net:1,lead:'光の管の内側をぐるりと回り、開いたすき間を抜けて、どこまでも加速する。',
+ help:[['回る','画面を左右になぞる。管の内側を一周できる'],['ジャンプ','ボタン、または別の指でたたく。低い柵は飛びこせる'],['光の粒','集めるとゲージがたまり、満タンで 6 秒間すべてを突き破る'],['ぎりぎり','壁のすぐ横を抜けると得点。続けるほど倍率が上がる'],['残り','ぶつかると 1 つ減る。0 で終わり']],
+ stage:{glow:1.2,fov:74,far:240,near:.1,sky:['#02030a','#02030a'],fog:'#050818',fogNear:30,fogFar:150,noFloor:1,sunI:1.1,hemiI:1.7,shadow:8},
+ make(K,A){const T=K.T;let p,OB,OR,rnd,nz,t,score,life,gauge,fever,mul,mulT,inv,zone,near,nextJ,orbA;
+  const panel=many(K,new T.BoxGeometry(1,.16,1),new T.MeshStandardMaterial({color:'#fff',roughness:.35,metalness:.3}),SEG*46,false),strip=many(K,new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:'#fff'}),420,false),wall=many(K,new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({color:'#fff',roughness:.4,emissive:'#fff',emissiveIntensity:0}),240,false),orb=many(K,new T.OctahedronGeometry(.26,0),new T.MeshBasicMaterial({color:'#fff'}),160,false);
+  const ship=new T.Group();K.scene.add(ship);const bm=K.std('#eef3ff',.2,.5),am=new T.MeshBasicMaterial({color:'#35e0ff'});{const s=new T.Shape();s.moveTo(0,1.1);s.quadraticCurveTo(.5,.1,.62,-.75);s.quadraticCurveTo(0,-.45,-.62,-.75);s.quadraticCurveTo(-.5,.1,0,1.1);const g=new T.ExtrudeGeometry(s,{depth:.12,bevelEnabled:true,bevelSize:.05,bevelThickness:.06,bevelSegments:3});g.rotateX(-Math.PI/2);ship.add(new T.Mesh(g,bm));const c=new T.Mesh(new T.SphereGeometry(.24,20,14),K.std('#101a3a',.05,.6));c.scale.set(.8,.7,1.5);c.position.set(0,.2,-.05);ship.add(c);for(const x of [-.34,.34]){const e=new T.Mesh(new T.CylinderGeometry(.09,.13,.3,14),am);e.rotation.x=Math.PI/2;e.position.set(x,.08,.72);ship.add(e)}const u=new T.Mesh(new T.PlaneGeometry(1.1,1.6),new T.MeshBasicMaterial({color:'#35e0ff',transparent:true,opacity:.22,depthWrite:false}));u.rotation.x=-Math.PI/2;u.position.y=-.24;ship.add(u);ship.u=u}
+  const tr=K.trail(16,.07,'#35e0ff'),lt=new T.PointLight('#35e0ff',30,22,1.6);K.scene.add(lt);
+  const pos=(a,r,z,o)=>{const c=cxz(z);o[0]=c[0]+Math.sin(a)*r;o[1]=c[1]-Math.cos(a)*r;o[2]=z;return o},O=[0,0,0];
+  /* 障害物：m[i] 0 なし 1 高い壁 2 低い柵。w は回る速さ */
+  function gen(){const d=-nz,lv=Math.min(1,d/4200),gap=lerp(30,34,lv),z=nz-gap;nz=z;const o={z,a:Math.floor(rnd()*SEG)*DA,w:0,m:Array(SEG).fill(0),k:0};const r=rnd();
+   const put=(i,n,v)=>{for(let j=0;j<n;j++)o.m[((i+j)%SEG+SEG)%SEG]=v};
+   if(d<160)put(0,4,1);else if(r<.22){put(0,Math.round(lerp(6,9,lv)),1)}else if(r<.38){put(0,2,1);put(4,2,1);put(8,2,1);o.w=(rnd()<.5?-1:1)*lerp(.4,1.1,lv)}else if(r<.52){put(0,SEG,2)}else if(r<.68){put(0,Math.round(lerp(5,8,lv)),1);put(Math.round(lerp(5,8,lv)),SEG-Math.round(lerp(5,8,lv)),2)}else if(r<.84){put(0,Math.round(lerp(6,9,lv)),1);o.w=(rnd()<.5?-1:1)*lerp(.3,.9,lv)}else{for(let i=0;i<SEG;i+=2)o.m[i]=1;o.w=0;o.th=1}
+   OB.push(o);
+   /* 粒：すき間へ導く線 */
+   let g=0,bl=0;for(let i=0;i<SEG;i++){let n=0;while(n<SEG&&o.m[(i+n)%SEG]!==1)n++;if(n>bl){bl=n;g=i+(n-1)/2}}const ta=bl>=SEG?orbA+(rnd()-.5)*2:o.a+g*DA;const n=7;let da=wrap(ta-orbA);for(let i=0;i<n;i++){const f=(i+1)/n;OR.push({z:z+gap*.62*(1-f)+2+(o.w?6:0),a:orbA+da*f*f*(3-2*f),h:.75,on:1})}orbA=ta;
+   if(o.m.every(v=>v===2))for(let i=0;i<5;i++)OR.push({z:z+4-i*2,a:ta,h:1+Math.sin((i+.5)/5*Math.PI)*1.9,on:1})}
+  function theme(i){zone=i;const c=ZN[i%ZN.length];World.sky(K,[c[1],c[1]],c[1]);am.color.set(c[3]);ship.u.material.color.set(c[3]);lt.color.set(c[3]);tr.m.material.color.set(c[3])}
+  function start(){rnd=Kit.rng(Math.floor(Math.random()*1e9));p={a:0,ta:0,z:0,v:27,j:0,vj:0,roll:0,cr:0};OB=[];OR=[];nz=-26;orbA=0;t=0;score=0;life=3;gauge=0;fever=0;mul=1;mulT=0;inv=0;near=0;nextJ=0;tr.clear();theme(0);for(let i=0;i<6;i++)gen();A.big(ZN[0][0],'#8fe8ff',1.3);A.hint('左右になぞって管の内側を回る',4)}
+  const jump=()=>{nextJ=.16};
+  function crash(o){if(inv>0)return;life--;inv=1.7;p.v=Math.max(24,p.v*.62);mul=1;Kit.thump(1);Kit.buzz(35);K.shake(.8);pos(p.a,RR-.6,p.z,O);K.burst(O[0],O[1],O[2]-1,['#fff',ZN[zone%6][4]],36,9,4);if(life<=0){A.big('終了','#ff8a9a',1.4);A.over({title:'走行終了',score,rows:[['距離',Math.round(-p.z)+' m'],['到達',ZN[zone%6][0]+(zone>5?' '+(1+Math.floor(zone/6))+' 周目':'')],['ぎりぎり',near+' 回']],wait:900})}}
+  function step(dt){t+=dt;const k=A.keys;p.ta+=((k.ArrowRight?1:0)-(k.ArrowLeft?1:0))*4.2*dt;if(k[' ']||k.ArrowUp)nextJ=.1;p.a+=(p.ta-p.a)*Math.min(1,dt*13);p.roll+=(clamp((p.ta-p.a)*1.5,-.9,.9)-p.roll)*Math.min(1,dt*9);
+   const top=Math.min(66,30-p.z*.0072);p.v+=((fever>0?top*1.35:top)-p.v)*Math.min(1,dt*.9);const oz=p.z;p.z-=p.v*dt;score+=p.v*dt*mul*.5;inv-=dt;nextJ-=dt;
+   if(nextJ>0&&p.j<=0){p.vj=11.5;p.j=.01;nextJ=0;Kit.tone(480,.12,'triangle',.06)}if(p.j>0){p.vj-=30*dt;p.j+=p.vj*dt;if(p.j<=0){p.j=0;Kit.thump(.2)}}
+   mulT-=dt;if(mulT<=0&&mul>1){mul--;mulT=3}if(fever>0){fever-=dt;gauge=clamp(fever/6,0,1);if(fever<=0){gauge=0;inv=.8}}
+   for(const o of OB){o.a+=o.w*dt;if(!o.k&&p.z<o.z){o.k=1;const f=((p.a-o.a)/DA+.5),i=((Math.floor(f)%SEG)+SEG)%SEG,v=o.m[i],e=f-Math.floor(f);const hit=v===1||v===2&&p.j<.85;
+     if(hit&&fever>0){score+=80*mul;o.br=1;Kit.thump(.7);K.shake(.35);pos(p.a,RR-.8,o.z,O);K.burst(O[0],O[1],O[2],[ZN[zone%6][4],'#fff'],26,11,3);A.pop('+'+80*mul,O[0],O[1]+1,O[2])}
+     else if(hit)crash(o);else{const l=o.m[(i+SEG-1)%SEG],r=o.m[(i+1)%SEG];if(l===1&&e<.45||r===1&&e>.55||v===2){near++;mul=Math.min(9,mul+1);mulT=5;score+=50*mul;Kit.tone(500+mul*80,.09,'sine',.07);pos(p.a,RR-1.6,p.z-2,O);A.pop(v===2?'とびこえた':'ぎりぎり ×'+mul,O[0],O[1],O[2],'#fff',16)}}}}
+   for(const o of OR)if(o.on&&Math.abs(o.z-p.z)<1.4){const d=Math.abs(wrap(o.a-p.a))*RR;if(d<1.35&&Math.abs(o.h-.5-p.j)<1.2){o.on=0;score+=10*mul;if(!(fever>0)){gauge+=1/34;if(gauge>=1){fever=6;gauge=1;A.big('突破モード','#ffe08a',1.2);Kit.chord([523,659,784,1047],.12,'sawtooth',.05)}}Kit.tone(780+gauge*700,.05,'sine',.05)}}
+   while(OB.length&&OB[0].z>p.z+14)OB.shift();while(OR.length&&OR[0].z>p.z+14)OR.shift();while(nz>p.z-190)gen();
+   const zi=Math.floor(-p.z/800);if(zi!==zone){theme(zi);A.big(ZN[zi%6][0],ZN[zi%6][3],1.4);Kit.chord([440,554,659],.12,'triangle',.06)}
+   A.stat(0,Math.round(score).toLocaleString());A.stat(1,'●'.repeat(Math.max(0,life))||'0');A.stat(2,'×'+mul);A.score=score}
+  const Q=[0,0,0];const col=new T.Color();
+  function frame(dt,on){const Z=ZN[zone%6],L=6,z0=Math.ceil((p.z+10)/L)*L;panel.begin();strip.begin();for(let r=0;r<40;r++){const z=z0-r*L,c=cxz(z-L/2),n=cxz(z-L),b=cxz(z),ry=Math.atan2(b[0]-n[0],L),idx=Math.round(-z/L);for(let i=0;i<SEG;i++){const a=i*DA,on2=((idx*7+i*5)%11)<2;panel.add(c[0]+Math.sin(a)*(RR+.1),c[1]-Math.cos(a)*(RR+.1),z-L/2,RR*2*Math.tan(DA/2)*.97,1,L*.97,ry,on2?Z[2]:(idx+i)%2?'#1a2138':'#232c48',0,a)}
+     if(idx%2===0)for(let i=0;i<SEG;i+=1)strip.add(b[0]+Math.sin(i*DA)*(RR-.02),b[1]-Math.cos(i*DA)*(RR-.02),z,RR*2*Math.tan(DA/2),.05,.12,0,idx%8===0?Z[3]:Z[2],0,i*DA)}
+   panel.end();
+   wall.begin();for(const o of OB){if(o.z<p.z-180)continue;const c=cxz(o.z);for(let i=0;i<SEG;i++){const v=o.m[i];if(!v||o.br)continue;const a=o.a+i*DA,h=v===1?2.7:.85,r=RR-h/2;wall.add(c[0]+Math.sin(a)*r,c[1]-Math.cos(a)*r,o.z,2*r*Math.tan(DA/2)*.96+.2,h,.55,0,v===1?Z[4]:'#ffd23f',0,a);const q=RR-h;if(strip)strip.add(c[0]+Math.sin(a)*q,c[1]-Math.cos(a)*q,o.z+.05,2*q*Math.tan(DA/2)*.96+.1,.09,.6,0,'#ffffff',0,a)}}wall.end();strip.end();
+   orb.begin();for(const o of OR)if(o.on&&o.z>p.z-130){pos(o.a,RR-o.h,o.z,Q);orb.add(Q[0],Q[1],Q[2],1,1.3,1,t*3+o.z,Z[3])}orb.end();
+   pos(p.a,RR-.42-p.j,p.z,O);ship.position.set(O[0],O[1],O[2]);const f=cxz(p.z-2),g=cxz(p.z);ship.rotation.set(Math.atan2(f[1]-g[1],2)*.8+(p.j>0?p.vj*.02:0),0,p.a-p.roll,'ZXY');ship.visible=!(inv>0&&Math.floor(inv*12)%2);ship.scale.setScalar(fever>0?1.15:1);tr.push(ship.position.clone().add({x:0,y:0,z:.8}),on);lt.position.set(O[0]-Math.sin(p.a),O[1]+Math.cos(p.a),O[2]-2);lt.intensity=fever>0?60:26;am.color.set(fever>0?'#ffe08a':Z[3]);
+   p.cr+=wrap(p.a-p.cr)*Math.min(1,dt*9);const back=5.4+p.v*.022,cp=pos(p.cr,RR-2.55-p.j*.45,p.z+back,[0,0,0]),la=pos(p.cr,RR-1.7-p.j*.3,p.z-9,[0,0,0]);K.cam.fov=70+clamp((p.v-30)*.5,0,20);K.cam.updateProjectionMatrix();K.setCam(cp[0],cp[1],cp[2],la[0],la[1],la[2],p.cr);K.sunAt(O[0],O[1],O[2])}
+  return{start,step,frame,score:()=>Math.round(score),down(q,m){if(m.size>1){jump();q.j=1}else q.lx=q.x},move(q){if(!q.j){p.ta+=q.dx*.0135*(390/Math.max(320,Math.min(700,K.w)))}},act(a,on){if(on)jump()},key(k,on){},
+   hud(x,w,h){x.fillStyle='#fff';A.bar(16,16,w-32,8,gauge,fever>0?'#ffe08a':ZN[zone%6][3]);A.text(Math.round(p.v*4.2)+' km/h',w-16,46,15,'#fff','right');A.text(Math.round(-p.z)+' m',16,46,15,'#fff','left')},
+   dbg:{auto(){const o=OB.find(o=>!o.k);if(!o)return;const tt=(p.z-o.z)/p.v,ca=o.a+o.w*tt;let b=null,bd=99;for(let i=0;i<SEG;i++){if(o.m[i]===1)continue;const s=(o.m[(i+1)%SEG]===1?.3:0)+(o.m[(i+SEG-1)%SEG]===1?.3:0),d=Math.abs(wrap(ca+i*DA-p.a))+s;if(d<bd){bd=d;b=ca+i*DA;var ji=o.m[i]===2}}p.ta=p.a+wrap(b-p.a);if(ji&&tt<.32)jump()},get info(){return[Math.round(score),Math.round(-p.z),life,mul,near,+p.v.toFixed(0)]}}}}});
+}
+</script>
+</body>
+</html>

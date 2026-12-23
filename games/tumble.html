@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tumble</title>
+<meta name="description" content="サイコロを転がし、決められた目を上にしてゴールへ入れる 3D パズル。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.controls.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.controls.two .ctl{height:56px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">サイコロ転がし</div><h1>Tumble</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>手数</span></div><div class="stat"><b id="s1">0</b><span>目標</span></div><div class="stat"><b id="s2">0</b><span>今の目</span></div></div>
+  <div class="board" id="board" aria-label="Tumble の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+  <div class="controls two" id="controls"><button class="ctl" data-act="undo">1 手もどす</button><button class="ctl" data-act="reset">やり直す</button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/world.js"></script>
+<script>
+{
+/* サイコロを転がすパズル。面は [幅, ゴールの目, 最短手数, 盤]。o 床、c 一度だけの床、数字 その目が上でないと入れない床、b 押すと橋が架かるボタン、= 橋 */
+const LV=[[3,2,4,"oGoooooooSoo"],[3,3,6,"oGoooooooooooSo"],[4,1,8,"Goo.oo..o..ooo.oooSo"],[4,3,10,"oooGooooooo.oo.ooooS"],[4,3,11,"o..Goooooo.oooooo.So"],[4,2,13,".Gooo.oooo.oooo3Sooo"],[4,4,15,"Gooo.ooo..6...oo...S"],[4,2,16,"oGoo.c.oooooo3o.o.1oo.So"],[5,2,17,"Goooooo.oo.oc5oo2oo.oo.ooooS.o"],[5,2,18,"oGo.ooooooo.oco....=ooo1bSo3co"],[5,3,19,"o..oGoooc...ooooco..5o1o.ooooS"],[5,1,20,"Gooo3oco.cooo.oo...o.o6ooooocoooS.o"],[5,4,21,"oGoo2ocoo3=....4boooooo..ooooco.coS"],[6,4,21,".oo1oGo5ooo.o.6..oooc..ococoooo.o.ooo.S.o."],[6,1,21,"oGo.ooo...o.co.oooco.co.o.o3o.o4oocoo.S.o2"],[6,6,22,".o.ocGooo.co.2cc.4oo.ooo=.....oooooobSo.oo"],[6,5,24,"6o..6G.o2oocoo..cooo..o.oooc..o..oo.oScooo"],[6,5,22,"Goco...ooo..oo2ooo5oc...co.o..o5oooo..o.cooocSo."],[6,2,25,".ooGoo..oco1...coo...=..o..4o.o4.c1o.oo.bo.ooSoo"],[7,1,25,"..G......c....ooo.o..o.ooooo.1.4o5o.ooc...ooo....S3co..."],[7,1,25,"oo.oc1Goo.ocoo2.oo.o.oc.4ooooooc...ooo.o.oocc.oooo.2oSoo"],[7,3,27,"o.Gco..ooo3oo.ooc.o..o.o.oo..ooo5oo.....=.ccoo4o.boccS.."],[7,1,28,"G..o..oc1ooo2ooc..oo.oooo.oo.oo..o.1..coo.o1..occ.oooo.oooocSo."],[7,6,24,"o..oo6Gooooo.ooo.oo.1oo.oo4oc.c..1occoo...ooooo.oooooccc.oooooS"],[7,6,30,".oGoc..oooooo..=.....6o.ooo4c..ob..cooo.co.ocoooo1o..o..ooo5S.."],[7,3,25,"o.oooGo531.co.occ....o..c...o3ooo.ooo...oc.oo.6ooooocooc..So.oo"],[8,2,28,".ooo5oG..occo5...o.c.oo.o.o.o.ooooccoooo...oc.o.o.o4oooooocoo.4.oc6oooSo"],[8,2,28,".oco.24G1oocooooo.ooooooooooo..o=.......1o.co.co.oco5bcoco.o..oo..ooooooooS.oo.o"],[8,1,29,"..oGoooc.oooc.ocoo..oo3oo....coo.o...o.6oco6ooooooo.4o..oo......o.oo4occoco.oooS"],[8,5,30,"oGooo.o.6o.o.oo.5o..oocoooo.oo.o..o.ooo.ooo2o6oo.coc..c..o.cocc4..oo..c....oSoo."]];
+const {clamp,lerp,many}=World;const DD=[[0,-1],[1,0],[0,1],[-1,0]];
+/* 向きは [上, 奥, 右] の目 */
+const roll=(o,d)=>{const [t,n,e]=o;return d===0?[7-n,t,e]:d===2?[n,7-t,e]:d===1?[7-e,n,t]:[e,n,7-t]};
+const TH=[['#3fa4ff','#dff1ff','#ffffff','#e3edf9','#9fc0e6'],['#8a6bff','#ffd9ec','#fff6fb','#f6dcec','#d39cc4'],['#ff8a5a','#ffe9c2','#fffaf0','#fbe6c8','#d9a873'],['#17a589','#d6fbe9','#f8fffb','#d6f2e4','#7fc2a6'],['#141a4a','#4a56b8','#dfe5ff','#b9c4f4','#6673c4']];
+const NC=['','#ff4a5c','#ff9a1f','#e0b400','#1fb56a','#2b7bff','#9a55ff'];
+World.run({id:'tumble',title:'Tumble',unit:'星',lead:'サイコロを転がして進み、ゴールに書かれた目を上にして、ぴたりと入れる。',
+ help:[['転がす','進めたい向きへ、画面をはらう'],['ゴール','書かれた数字が上を向いたまま入ると成功'],['数字の床','その目が上になる向きでしか乗れない'],['ひび割れ床','一度通ると落ちる'],['ボタン','踏むと橋が架かる'],['星','最短の手数で 3 つ、3 割増しまでで 2 つ']],
+ stages:{n:LV.length,label:'面'},stage:{fov:36,far:120,noFloor:1,shadow:9,sunI:2.3,hemiI:.85,sky:['#3fa4ff','#dff1ff']},
+ make(K,A){const T=K.T;let L,W,H,c,pos,o,gone,br,hist,n,par,goal,an=null,q=[],over,t=0,flash={},sol=null;
+  const rb=(s,r,sg)=>{const g=new T.BoxGeometry(s,s,s,sg,sg,sg),p=g.attributes.position,nm=g.attributes.normal,h=s/2-r,v=new T.Vector3(),k=new T.Vector3();for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);k.set(clamp(v.x,-h,h),clamp(v.y,-h,h),clamp(v.z,-h,h));v.sub(k).normalize();nm.setXYZ(i,v.x,v.y,v.z);k.addScaledVector(v,r);p.setXYZ(i,k.x,k.y,k.z)}return g};
+  const pip=f=>K.tex(256,256,(x)=>{x.fillStyle='#fffdf8';x.fillRect(0,0,256,256);const P={1:[[0,0]],2:[[-1,-1],[1,1]],3:[[-1,-1],[0,0],[1,1]],4:[[-1,-1],[1,-1],[-1,1],[1,1]],5:[[-1,-1],[1,-1],[0,0],[-1,1],[1,1]],6:[[-1,-1],[-1,0],[-1,1],[1,-1],[1,0],[1,1]]}[f];for(const [a,b] of P){const X=128+a*58,Y=128+b*58,r=f===1?40:25;const g=x.createRadialGradient(X,Y-r*.2,r*.2,X,Y,r);g.addColorStop(0,NC[f]);g.addColorStop(1,NC[f]);x.fillStyle=g;x.beginPath();x.arc(X,Y,r,0,7);x.fill();x.strokeStyle='rgba(0,0,0,.18)';x.lineWidth=4;x.beginPath();x.arc(X,Y-1,r-2,Math.PI*1.05,Math.PI*1.95);x.stroke()}});
+  const PT=[0,1,2,3,4,5,6].map(f=>f?K.std('#fff',.16,.02,{map:pip(f)}):null),die=new T.Mesh(rb(.96,.13,10),[PT[3],PT[4],PT[1],PT[6],PT[5],PT[2]]);die.castShadow=true;K.scene.add(die);
+  const tl=many(K,(()=>{const g=rb(1,.09,6);g.scale(.95,.42,.95);return g})(),K.std('#fff',.55),110),dc=[];const dec=(mat)=>{const m=new T.Mesh(new T.PlaneGeometry(.82,.82),mat);m.rotation.x=-Math.PI/2;m.receiveShadow=true;K.scene.add(m);return m};
+  const nt=(f,g)=>K.tex(256,256,x=>{x.fillStyle=g?'#1c2233':NC[f];x.beginPath();x.roundRect(6,6,244,244,50);x.fill();if(g){x.strokeStyle=NC[f];x.lineWidth=20;x.beginPath();x.roundRect(20,20,216,216,42);x.stroke()}x.fillStyle='#fff';x.font='900 '+(g?150:160)+'px -apple-system,system-ui';x.textAlign='center';x.textBaseline='middle';x.fillText(f,128,138)}),mt={};const M=(f,g)=>mt[f+(g?'g':'')]||(mt[f+(g?'g':'')]=new T.MeshStandardMaterial({map:nt(f,g),transparent:true,roughness:.4}));
+  const crk=new T.MeshStandardMaterial({transparent:true,roughness:.7,map:K.tex(256,256,x=>{x.strokeStyle='rgba(60,40,30,.75)';x.lineWidth=9;x.lineCap='round';for(const l of [[[30,60],[90,100],[120,80],[170,130],[226,120]],[[90,100],[80,170],[110,226]],[[170,130],[160,190],[200,230]],[[120,80],[140,26]]]){x.beginPath();l.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.stroke()}})});
+  const btn=K.mesh(new T.CylinderGeometry(.3,.34,.14,28),K.std('#ff4a5c',.3)),pil=new T.Mesh(new T.CylinderGeometry(.46,.46,9,28,1,true),new T.MeshBasicMaterial({transparent:true,opacity:.28,side:T.DoubleSide,depthWrite:false,map:K.tex(4,128,(x,w,h)=>{const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,'#fff');x.fillStyle=g;x.fillRect(0,0,w,h)})}));K.scene.add(btn,pil);const cu=many(K,rb(1,.12,3),K.std('#fff',.7),40,false),CU=Array.from({length:26},(_,i)=>[Math.sin(i*5.3)*13,-6-(i*1.7)%9,Math.cos(i*3.7)*12,.5+(i%5)*.35,i]);
+  const X=p=>p%W-(W-1)/2,Z=p=>Math.floor(p/W)-(H-1)/2;const qt=new T.Quaternion(),q0=new T.Quaternion(),q1=new T.Quaternion(),ax=new T.Vector3();
+  const quat=(o,out)=>{/* 目の向きから姿勢を作る */const f=new T.Vector3(),u=new T.Vector3(),B={1:[0,1,0],6:[0,-1,0],2:[0,0,-1],5:[0,0,1],3:[1,0,0],4:[-1,0,0]};const m=new T.Matrix4(),bt=new T.Vector3(...B[o[0]]),bn=new T.Vector3(...B[o[1]]),be=new T.Vector3(...B[o[2]]);/* 行が元の軸：上へ来る面、奥へ来る面 */m.set(be.x,be.y,be.z,0,bt.x,bt.y,bt.z,0,-bn.x,-bn.y,-bn.z,0,0,0,0,1);return out.setFromRotationMatrix(m)};
+  function start(i){L=LV[i];W=L[0];goal=L[1];par=L[2];c=[...L[3]];H=c.length/W;pos=c.indexOf('S');o=[1,2,3];gone={};br=0;hist=[];n=0;an=null;q=[];over=0;flash={};sol=null;for(const m of dc)K.scene.remove(m);dc.length=0;const th=TH[Math.floor(i/6)%5];World.sky(K,[th[0],th[1]]);tl.m.material.color.set('#fff');K.glow=i>=24?.4:0;
+   c.forEach((v,p)=>{let m=null;if(v>='1'&&v<='6')m=M(+v);else if(v==='G')m=M(goal,1);else if(v==='c')m=crk;if(m){const d=dec(m);d.position.set(X(p),.016,Z(p));d.p=p;dc.push(d)}});const b=c.indexOf('b');btn.visible=b>=0;if(b>=0)btn.position.set(X(b),.06,Z(b));const g=c.indexOf('G');pil.position.set(X(g),4.4,Z(g));pil.material.color.set(NC[goal]);quat(o,die.quaternion);A.hint(i===0?'進めたい向きへ、画面をはらう':i===4?'数字の床は、その目が上のときだけ乗れる':'',4);if(c.includes('c')&&i<9)A.hint('ひび割れた床は一度だけ通れる',4)}
+  const can=(p,d)=>{const x=p%W+DD[d][0],y=Math.floor(p/W)+DD[d][1];if(x<0||y<0||x>=W||y>=H)return-1;const k=y*W+x,v=c[k];if(v==='.'||gone[k]||v==='='&&!br)return-1;return k};
+  function go(d){if(over)return;const k=can(pos,d),no=roll(o,d),v=k<0?'':c[k];if(k<0||v>='1'&&v<='6'&&no[0]!==+v||v==='G'&&no[0]!==goal){an={k:'no',d,t:0,q:die.quaternion.clone()};Kit.tone(170,.09,'square',.035);if(k>=0){flash[k]=1;A.pop(no[0]+' では入れない',X(k),1.2,Z(k),'#ffb0b0',15)}q=[];return}
+   hist.push({pos,o,gone:Object.assign({},gone),br});if(c[pos]==='c')gone[pos]=1;an={k:'go',d,t:0,q:die.quaternion.clone(),from:pos};pos=k;o=no;n++;Kit.tone(300+n%5*24,.05,'triangle',.05)}
+  function land(){Kit.thump(.3);const v=c[pos],x=X(pos),z=Z(pos);K.burst(x,.05,z,'#fff',5,2);if(v==='b'&&!br){br=1;Kit.chord([392,523],.1,'triangle',.07);A.pop('橋が架かった',x,1.4,z,'#9dffb4')}if(v>='1'&&v<='6'){flash[pos]=1;Kit.tone(660,.08,'sine',.06)}
+   if(v==='G'){over=1;const s=n<=par?3:n<=Math.ceil(par*1.3)?2:1;die.sink=.001;K.burst(x,.6,z,[NC[goal],'#fff','#ffd23f'],50,8);Kit.chord([523,659,784,1047],.13,'triangle',.08);A.big(s===3?'最短！':'成功','#ffe08a',1.4);A.over({title:'面 '+(A.stage+1)+' クリア',stars:s,rows:[['手数',n+' 手'],['最短',par+' 手']],wait:1100})}
+   else if(![0,1,2,3].some(d=>can(pos,d)>=0))A.hint('進めなくなったら「1 手もどす」',4)}
+  function undo(all){if(over||!hist.length)return;const h=all?hist[0]:hist.pop();if(all)hist=[];pos=h.pos;o=h.o;gone=h.gone;br=h.br;n=all?0:n-1;an=null;q=[];sol=null;quat(o,die.quaternion);Kit.tone(420,.05,'sine',.05)}
+  function step(dt){t+=dt;if(an){an.t+=dt/(an.k==='go'?.17:.2);if(an.t>=1){const a=an;an=null;if(a.k==='go'){quat(o,die.quaternion);land()}else die.quaternion.copy(a.q)}}if(!an&&q.length)go(q.shift());A.stat(0,n);A.stat(1,par);A.stat(2,o[0])}
+  const cam={x:0,y:10,z:8,s:0};
+  function frame(dt){tl.begin();const th=TH[Math.floor(A.stage/6)%5];c.forEach((v,p)=>{let y=-.21,s=1,col=(p%W+Math.floor(p/W))%2?th[2]:th[3];if(v==='.')return;if(v==='='){tl.br=(tl.br||0)+((br?1:0)-(tl.br||0))*Math.min(1,dt*7);y=lerp(-4,-.21,tl.br);col='#ffcf5a';if(tl.br<.05)return}if(gone[p]){gone[p]+=dt*2.2;const u=gone[p]-1;if(u>1.4){s=0;return}y-=u*u*6}if(v==='c')col='#e6c9a0';if(flash[p]>0){flash[p]-=dt*2;y-=Math.sin(flash[p]*Math.PI)*.08}tl.add(X(p),y,Z(p),1,1,1,0,col);tl.add(X(p),y-.4,Z(p),.9,.8,.9,0,th[4])});tl.end();for(const d of dc){const u=gone[d.p];d.position.y=.016-(u?(u-1)*(u-1)*6:0);d.visible=!(u>2.4)}
+   btn.scale.y=br?.3:1;pil.material.opacity=.2+Math.sin(t*3)*.07;cu.begin();for(const k of CU)cu.add(k[0]*(1+(K.w<K.h?0:.6)),k[1]+Math.sin(t*.5+k[4])*.6,k[2],k[3],k[3],k[3],t*.12+k[4],th[1],k[4]);cu.end();
+   if(an){const [dx,dz]=DD[an.d],e=an.t,f=an.k==='go'?e*e*(3-2*e):Math.sin(e*Math.PI)*.16,a=f*Math.PI/2;ax.set(dz,0,-dx);q1.setFromAxisAngle(ax,a);die.quaternion.copy(an.q).premultiply(q1);const fx=an.k==='go'?X(an.from):X(pos),fz=an.k==='go'?Z(an.from):Z(pos),r=Math.SQRT1_2*.96,b=Math.PI*.75-a;die.position.set(fx+dx*(.48+Math.cos(b)*r),Math.sin(b)*r,fz+dz*(.48+Math.cos(b)*r));if(an.k==='go'){die.position.x+=dx*.04*e;die.position.z+=dz*.04*e}}else{let y=.48;if(over){die.sink=Math.min(1,(die.sink||0)+dt*1.2);y+=Math.sin(die.sink*Math.PI)*.9;qt.setFromAxisAngle(ax.set(0,1,0),dt*8*(1-die.sink));die.quaternion.premultiply(qt)}die.position.set(X(pos),y,Z(pos))}
+   const as=K.w/K.h,fv=36*Math.PI/360,need=Math.max((H*.86+3.2)/2/Math.tan(fv),(W+1.3)/2/Math.tan(fv)/as);const e=1.02;K.setCam(0,Math.sin(e)*need,Math.cos(e)*need+.35,0,0,.35);K.sunAt(0,0,0)}
+  return{start,step,frame,down(){},move(p){if(p.u)return;const x=p.x-p.x0,y=p.y-p.y0;if(Math.hypot(x,y)<26)return;p.x0=p.x;p.y0=p.y;p.u=1;setTimeout(()=>{p.u=0;p.x0=p.x;p.y0=p.y},150);const d=Math.abs(x)>Math.abs(y)?(x>0?1:3):(y>0?2:0);if(q.length<2)q.push(d)},act(a,on){if(on)undo(a==='reset')},key(k,on){if(!on)return;const d=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(k);if(d>=0&&q.length<2)q.push(d);if(k==='z')undo();if(k==='r')undo(1)},
+   hud(x,w,h){/* 見えない面も分かる展開図 */const s=24,ox=16+s*1.5,oy=18+s*1.5;x.fillStyle='rgba(12,16,34,.5)';x.beginPath();x.roundRect(10,10,s*3+14,s*3+14,16);x.fill();const f=(cx,cy,v,b)=>{x.fillStyle=b?'#fff':'rgba(255,255,255,.86)';x.beginPath();x.roundRect(ox+cx*s-s/2+2,oy+cy*s-s/2+2,s-3,s-3,5);x.fill();x.fillStyle=NC[v];x.font='900 '+(b?17:14)+'px -apple-system,system-ui';x.textAlign='center';x.fillText(v,ox+cx*s+.5,oy+cy*s+6)};f(0,0,o[0],1);f(0,-1,7-o[1]);f(0,1,o[1]);f(-1,0,o[2]);f(1,0,7-o[2]);A.text('はらうと上に来る目',10,s*3+44,11,'#fff','left')},
+   dbg:{auto(){if(an||q.length||over)return;if(!sol){const key=(p,o,g,b)=>p+'|'+o+'|'+g+'|'+b;let Q=[[pos,o,Object.keys(gone).join(),br,'']],S=new Set([key(...Q[0])]);for(let i=0;i<Q.length&&!sol;i++){const [p,a,g,b,w]=Q[i],G=g?g.split(','):[];for(let d=0;d<4;d++){const x=p%W+DD[d][0],y=Math.floor(p/W)+DD[d][1];if(x<0||y<0||x>=W||y>=H)continue;const k=y*W+x,v=c[k];if(v==='.'||G.includes(''+k)||v==='='&&!b)continue;const no=roll(a,d);if(v>='1'&&v<='6'&&no[0]!==+v)continue;if(v==='G'){if(no[0]===goal){sol=w+d;break}continue}const g2=(c[p]==='c'?[...G,p]:G).join(),e=[k,no,g2,v==='b'?1:b,w+d],kk=key(k,no,g2,e[3]);if(!S.has(kk)){S.add(kk);Q.push(e)}}}}if(sol){go(+sol[0]);sol=sol.slice(1)}},get info(){return[n,par,o.join(''),pos]}}}}});
+}
+</script>
+</body>
+</html>

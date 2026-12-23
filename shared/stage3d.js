@@ -11,10 +11,25 @@
 (function(){
 'use strict';
 const U=10;
+/* 仕上げの画像処理：明るい所の光をにじませ、四すみを少し落とす */
+function post(T,R){if(!R.capabilities.isWebGL2)return null;try{
+  const tri=new T.BufferGeometry();tri.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));tri.setAttribute('uv',new T.Float32BufferAttribute([0,0,2,0,0,2],2));
+  const vs='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';const sm=(f,u)=>new T.ShaderMaterial({vertexShader:vs,fragmentShader:'varying vec2 v;'+f,uniforms:u,depthTest:false,depthWrite:false});
+  const half={type:T.HalfFloatType,depthBuffer:false},main=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:4}),b=[0,1,2,3].map(()=>new T.WebGLRenderTarget(4,4,half));
+  const pick=sm('uniform sampler2D t;uniform vec2 p;uniform float h;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 o=vec2(i<2?-1.:1.,mod(float(i),2.)<.5?-1.:1.);vec3 s=min(texture2D(t,v+o*p).rgb,vec3(6.));float m=max(s.r,max(s.g,s.b)),n=min(s.r,min(s.g,s.b)),k=(m-n)/max(m,.01);c+=s*mix(smoothstep(2.4,4.,m)*.5,smoothstep(1.02,1.9,m)+k*.55*smoothstep(.82,1.15,m),h);}gl_FragColor=vec4(c*.25,1.);}',{t:{value:null},p:{value:new T.Vector2()},h:{value:0}});
+  const blur=sm('uniform sampler2D t;uniform vec2 p;void main(){vec3 c=texture2D(t,v).rgb*.227;c+=(texture2D(t,v+p*1.385).rgb+texture2D(t,v-p*1.385).rgb)*.316;c+=(texture2D(t,v+p*3.231).rgb+texture2D(t,v-p*3.231).rgb)*.0703;gl_FragColor=vec4(c,1.);}',{t:{value:null},p:{value:new T.Vector2()}});
+  const fin=sm('uniform sampler2D t,a,b;uniform float e,g;vec3 S(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(.41667))-.055,step(.0031308,c));}void main(){vec3 c=texture2D(t,v).rgb+(texture2D(a,v).rgb*.55+texture2D(b,v).rgb*.8)*g;c*=e;float l=max(c.r,max(c.g,c.b));if(l>.9){float k=.9+.1*(1.-exp(-(l-.9)*3.));c=mix(c*k/l,min(c,vec3(1.)),.55);}c=S(clamp(c,0.,1.));vec2 d=v-.5;c*=1.-dot(d,d)*.24;c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;gl_FragColor=vec4(c,1.);}',{t:{value:main.texture},a:{value:b[1].texture},b:{value:b[3].texture},e:{value:1},g:{value:1}});
+  const sc=new T.Scene(),cm=new T.OrthographicCamera(-1,1,1,-1,0,1),q=new T.Mesh(tri,fin);q.frustumCulled=false;sc.add(q);const sz=new T.Vector2();let w=0,h=0;
+  const run=(m,to)=>{q.material=m;R.setRenderTarget(to);R.render(sc,cm)};
+  return{render(S,cam,g){R.getDrawingBufferSize(sz);if(sz.x!==w||sz.y!==h){w=sz.x;h=sz.y;main.setSize(w,h);const a=Math.max(2,w>>2),c=Math.max(2,h>>2);b[0].setSize(a,c);b[1].setSize(a,c);b[2].setSize(a>>1||1,c>>1||1);b[3].setSize(a>>1||1,c>>1||1)}
+    R.setRenderTarget(main);R.render(S,cam);const sh=R.shadowMap.autoUpdate;R.shadowMap.autoUpdate=false;pick.uniforms.t.value=main.texture;
+    const bl=(from,to,x,y)=>{blur.uniforms.t.value=from.texture;blur.uniforms.p.value.set(x/from.width,y/from.height);run(blur,to)};
+    pick.uniforms.p.value.set(1/w,1/h);pick.uniforms.h.value=g;run(pick,b[0]);bl(b[0],b[1],1,0);bl(b[1],b[0],0,1);bl(b[0],b[1],1,0);bl(b[1],b[2],1,0);bl(b[2],b[3],0,1);bl(b[3],b[2],1.6,0);bl(b[2],b[3],0,1.6);bl(b[1],b[0],0,1);
+    fin.uniforms.a.value=b[0].texture;fin.uniforms.e.value=R.toneMappingExposure;fin.uniforms.g.value=1;run(fin,null);R.shadowMap.autoUpdate=sh}}}catch(e){console.warn(e);return null}}
 function make(host,o){
   const T=window.THREE;const AW=o.aw,AH=o.ah,side=!!o.side;
   const cv=document.createElement('canvas');cv.className='gl';cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block';
-  const R=new T.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});
+  const R=new T.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});const POST=post(T,R);
   R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.toneMapping=T.LinearToneMapping;R.toneMappingExposure=(o.exposure||1.12)*.9;
   host.insertBefore(cv,host.firstChild);
   const S=new T.Scene();
@@ -36,7 +51,7 @@ function make(host,o){
   const std=(color,r=.55,m=0,x)=>new T.MeshStandardMaterial(Object.assign({color,roughness:r,metalness:m},x));
   const mesh=(g,m,cast=true,recv=true)=>{const q=new T.Mesh(g,m);q.castShadow=cast;q.receiveShadow=recv;return q};
   const K={T,scene:S,cam,sun,hemi,cv,U,std,mesh,renderer:R,AW,AH};
-  K.add=(...a)=>{S.add(...a);return a[0]};
+  K.glow=o.glow||0;/* 1 で夜の光り方 */K.add=(...a)=>{S.add(...a);return a[0]};
   /* 位置を決める：上から見るゲーム (x,y,高さ)、横から見るゲーム (x,y,奥行き) */
   K.put=(q,x,y,h=0)=>{if(side)q.position.set(x*U,(AH-y)*U,h*U);else q.position.set(x*U,h*U,y*U);return q};
   K.gy=y=>(AH-y)*U;
@@ -131,17 +146,25 @@ function make(host,o){
   K.xyz=(x,y,z)=>{v.set(x,y,z).project(cam);return[(v.x+1)/2*W,(1-v.y)/2*H,v.z<1]};
   K.burst=(x,y,z,...a)=>side?K.sparks(x/U,AH-y/U,z/U,...a):K.sparks(x/U,z/U,y/U,...a);
   K.pickY=(px,py,y)=>{nd.set(px/W*2-1,1-py/H*2);ray.setFromCamera(nd,cam);const q=ray.ray,t=(y-q.origin.y)/q.direction.y;return[q.origin.x+q.direction.x*t,q.origin.z+q.direction.z*t]};
-  const ro=new ResizeObserver(()=>{const r=host.getBoundingClientRect();W=r.width;H=r.height;if(!W||!H)return;R.setPixelRatio(Math.min(devicePixelRatio||1,o.maxDpr||2));R.setSize(W,H,false);fit()});ro.observe(host);
+  const ro=new ResizeObserver(()=>{const r=host.getBoundingClientRect();W=r.width;H=r.height;if(!W||!H)return;size();fit()});ro.observe(host);
   const ray=new T.Raycaster(),nd=new T.Vector2(),pl=side?new T.Plane(new T.Vector3(0,0,1),0):new T.Plane(new T.Vector3(0,1,0),0),hitp=new T.Vector3();
   K.pick=(px,py)=>{nd.set(px/W*2-1,1-py/H*2);cam.position.copy(base);cam.lookAt(look);cam.updateMatrixWorld();ray.setFromCamera(nd,cam);if(!ray.ray.intersectPlane(pl,hitp))return[AW/2,AH/2];return side?[hitp.x/U,AH-hitp.y/U]:[hitp.x/U,hitp.z/U]};
   const tmp=new T.Object3D();K.proj=(x,y,h=0)=>{K.put(tmp,x,y,h);v.copy(tmp.position).project(cam);return[(v.x+1)/2*W,(1-v.y)/2*H]};
   K.shake=(a=.25)=>{shake=Math.max(shake,a)};
-  /* 描画が重い端末では解像度を下げる */
-  let slow=0,dpr=0;K.render=dt=>{if(!W)return;for(const f of tick)f(dt);stepSparks(dt);
+  /* 画質の自動調整：重いときだけ 1 段ずつ下げ、次に開くゲームにも引き継ぐ。
+     下げても速くならない（省電力で 30 コマに制限されている等）ときは、元の画質に戻して調整をやめる */
+  const LV=[[2,1,2048],[1.6,1,2048],[1.6,0,2048],[1.25,0,1024],[1,0,1024]];let q=0,q0=0,fail=0,lock=0,ema=16,cnt=0,was=0,tl=0;
+  try{const m=(localStorage.getItem('arcade-quality')||'').split('/');if(m[0]===new Date().toDateString())q=q0=Math.max(0,Math.min(4,+m[1]||0))}catch(e){}
+  function size(){const l=LV[q];R.setPixelRatio(Math.min(devicePixelRatio||1,o.maxDpr||2,l[0]));R.setSize(W,H,false);if(sun.shadow.mapSize.x!==l[2]){sun.shadow.mapSize.set(l[2],l[2]);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}}
+  function setQ(n){q=n;size();cnt=0;try{localStorage.setItem('arcade-quality',new Date().toDateString()+'/'+q)}catch(e){}}
+  function adapt(){const n=performance.now(),d=n-tl;tl=n;if(d>400||lock)return;ema+=(d-ema)*.06;if(++cnt<70)return;
+    if(was&&cnt===70){if(ema>was*.9)fail++;else fail=0;was=0;if(fail>=2){lock=1;setQ(Math.min(q0,q));return}}
+    if(ema>23&&q<4){was=ema;setQ(q+1)}}
+  K.render=dt=>{if(!W)return;for(const f of tick)f(dt);stepSparks(dt);
     for(let i=waves.length-1;i>=0;i--){const w=waves[i];w.t+=dt*2.6;const s=w.r*(1-Math.pow(1-Math.min(1,w.t),3))+.2;w.m.scale.set(s,s,s);w.m.material.opacity=Math.max(0,.85*(1-w.t));if(w.t>=1){S.remove(w.m);w.m.geometry.dispose();w.m.material.dispose();waves.splice(i,1)}}
     shake=Math.max(0,shake-dt*1.4);cam.position.copy(base);if(shake>0&&!K.calm){cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake}cam.lookAt(look);if(roll)cam.rotateZ(roll);
-    R.render(S,cam);
-    if(dt>.026)slow++;else slow=Math.max(0,slow-1);if(slow>70&&R.getPixelRatio()>1){R.setPixelRatio(Math.max(1,R.getPixelRatio()*.75));R.setSize(W,H,false);slow=0}else if(slow>140&&R.shadowMap.enabled&&!dpr){dpr=1;sun.shadow.mapSize.set(1024,1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}slow=0}};
+    if(LV[q][1]&&POST)POST.render(S,cam,K.glow);else R.render(S,cam);
+    if(dt>0)adapt()};
   try{K.calm=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
   return K}
 window.Stage3D={make,supported(){try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}}};
