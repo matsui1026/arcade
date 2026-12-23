@@ -78,7 +78,7 @@ V.run=function(G){
   board.addEventListener('pointerdown',e=>{if(Kit.sheetOpen&&Kit.sheetOpen())return;if(e.target.closest('button'))return;e.preventDefault();try{board.setPointerCapture(e.pointerId)}catch(x){}
     const [x,y]=boardXY(e),w=whose(x,y);if(!G.ui.tap)for(const [k,t] of touches)if(t.w===w)touches.delete(k);
     const t={w,x0:x,y0:y,x,y,dx:0,dy:0,R:40};touches.set(e.pointerId,t);const I=w?in2:myIn;
-    if(G.ui.point){aim(t);I.p=1}
+    if(G.ui.point){aim(t);I.p=1;I.c++}
     if(G.ui.tap){I.c++;I.a=1;tapFx()}
     sendIn()});
   board.addEventListener('pointermove',e=>{const t=touches.get(e.pointerId);if(!t)return;[t.x,t.y]=boardXY(e);aim(t);sendIn()});

@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Arcade</title>
-<meta name="description" content="スマートフォンで遊べるミニゲーム 117 本。友だちやオンラインの相手と同時に対戦できます。">
+<meta name="description" content="スマートフォンで遊べるミニゲーム 122 本。友だちやオンラインの相手と同時に対戦できます。">
 <meta name="theme-color" content="#efeaff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d0b1c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icon-180.png"><link rel="icon" type="image/png" href="assets/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Arcade"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="shared/apple.css">
@@ -138,9 +138,9 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
     <button class="feature" id="feature" aria-label="今日のゲームを開く"></button>
     <section class="goals" id="goals" aria-label="今日の目標"></section>
     <section id="recentSec" hidden><h2>続けて遊ぶ</h2><div class="recent" id="recent"></div></section>
-    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 14 本</h2><p class="sub2">ひとり用 14 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
-    <div class="shelf" tabindex="0" aria-label="新着の 14 本"></div></section>
-    <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 22 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
+    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 19 本</h2><p class="sub2">ひとり用 14 本、対戦 4 本、協力 1 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
+    <div class="shelf" tabindex="0" aria-label="新着の 19 本"></div></section>
+    <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 27 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="3D 対戦アリーナ"></div></section>
     <section class="shelf-sec" data-shelf="mp"><div class="shelf-head"><div><h2>みんなで遊ぶ</h2><p class="sub2">同時対戦、対局、スコア勝負</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="みんなで遊ぶ"></div></section>
@@ -598,7 +598,12 @@ const G=[
  {id:'abyss',cat:'action',img:1,isNew:1,name:'Abyss',genre:'深海探索',tag:'音波を打てば宝が見える。何かにも気づかれる。',unit:'星'},
  {id:'pinfall',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Pinfall',genre:'釘の玉落とし',tag:'1 球ごとに点がふくらむ、強くなっていく釘の森。',unit:'点'},
  {id:'sluice',cat:'puzzle',img:1,isNew:1,name:'Sluice',genre:'水みちパズル',tag:'土を掘った所が、そのまま水の通り道になる。',unit:'星'},
- {id:'silho',cat:'puzzle',img:1,isNew:1,name:'Silho',genre:'影あわせ',tag:'小箱のかたまりを回すと、壁に形があらわれる。',unit:'星'}
+ {id:'silho',cat:'puzzle',img:1,isNew:1,name:'Silho',genre:'影あわせ',tag:'小箱のかたまりを回すと、壁に形があらわれる。',unit:'星'},
+ {id:'rack',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Rack',genre:'同時ビリヤード',tag:'順番なし。だれより先に、玉を落とす。',unit:'勝'},
+ {id:'treads',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Treads',genre:'はね返る戦車戦',tag:'壁を使って、物かげの相手をねらい撃つ。',unit:'勝'},
+ {id:'rampart',cat:'puzzle',d3:1,max:2,mp:2,isNew:1,name:'Rampart',genre:'対戦タワーディフェンス',tag:'守りながら、相手の城へ兵を送りこむ。',unit:'勝'},
+ {id:'galley',cat:'other',d3:1,max:4,mp:2,co:1,isNew:1,name:'Galley',genre:'協力キッチン',tag:'切る人、焼く人、運ぶ人。声をかけ合う台所。',unit:'勝'},
+ {id:'medley',cat:'other',d3:1,max:4,mp:2,isNew:1,name:'Medley',genre:'小さな競技の連戦',tag:'10 秒ごとに競技が変わる、8 種目の大会。',unit:'勝'}
 ];
 const ico=(g,k)=>g.d3||g.img?`<svg viewBox="0 0 100 100" aria-hidden="true"><image href="assets/${g.id}.jpg" x="-17" y="0" width="134" height="100" preserveAspectRatio="xMidYMid slice"/></svg>`:`<svg viewBox="0 0 100 100" aria-hidden="true">${g.art.replace(/id="(\w+)"/g,`id="$1${k}"`).replace(/url\(#(\w+)\)/g,`url(#$1${k})`)}</svg>`;
 
