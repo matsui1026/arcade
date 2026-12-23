@@ -1,5 +1,6 @@
 # 新作を登録し、本数の表示をそろえる。NEW の行を足して実行すればよい（何度でも可）。THIN は間引くゲーム
 import re,os,sys
+HERE=os.path.dirname(os.path.abspath(sys.argv[0]))
 os.chdir('/home/user/matsui1026/arcade')
 # id: (分類, 種類 s=ひとり / n=ひとり+得点勝負 / v=対戦 / c=協力, 最大人数, 名前, ジャンル, ひとこと, 単位, 色, 曲, 暗い画面)
 NEW={
@@ -12,7 +13,7 @@ NEW={
 'shaft':('vehicle','n',8,'Shaft','トロッコ下り','利きのあまいブレーキで、暗い坑道を下る。','点','e08a2c 5fd8e0','brave',1),
 'junction':('puzzle','s',0,'Junction','鉄道の分岐','分岐を切り替え、列車を同じ色の駅へ。','星','ff7a1f 2f8bff','calm',0),
 }
-exec(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])),'reg_more.py')).read()) if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])),'reg_more.py')) else None
+if os.path.exists(HERE+'/reg_more.py'): exec(open(HERE+'/reg_more.py').read())
 THIN=globals().get('THIN',[])
 s=open('index.html').read();k=open('shared/kit.js').read();r=open('README.md').read()
 cats=set(re.findall(r"cat:'(\w+)'",s))
@@ -29,7 +30,7 @@ for i,(cat,kind,mx,name,genre,tag,unit,acc,mood,dark) in NEW.items():
     if not re.search(r"[{,]%s:'"%i,k): k=k.replace("const ACC={","const ACC={%s:'%s',"%(i,acc),1)
     if dark and "'%s'"%i not in re.search(r"const STAGE=\[.*?\]",k)[0]: k=k.replace("const STAGE=[","const STAGE=['%s',"%i,1)
     m=re.search(r"const MU=\{.*?\};",k,re.S)[0]
-    if not re.search(r"[ ']%s[ ']"%i,m): k=k.replace(m,m.replace(mood+":'",mood+":'"+i+' ',1),1)
+    if mood!='play' and not re.search(r"[ ']%s[ ']"%i,m): k=k.replace(m,m.replace(mood+":'",mood+":'"+i+' ',1),1)
 for i in THIN:
     s=re.sub(r"\n \{id:'%s',.*?\},?(?=\n)"%i,"",s,1)
     k=re.sub(r"([{,])%s:'[^']*',"%i,r"\1",k,1)

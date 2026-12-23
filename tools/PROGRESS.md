@@ -18,7 +18,7 @@
 ## 進み具合（この節を最新とする）
 手順：`<id>.js` を書く → `build.py` の S に足す → `build.py <id>` → `w.js` / `again.js`（対戦は `sim.js`）→ `as.js <id>` → `reg.py` の NEW（または `reg_more.py`）に足して `reg.py` → `pub.sh "文"` → `save.sh "<ids>"`。ソースは `tools/src/`。
 - [x] 1 組目 公開済み：dimple tenpin swish tilt gravel haul shaft junction（103 → 111 本）
-- [ ] 2 組目：onslaught colossus abyss pinfall sluice silho
+- [x] 2 組目 公開済み：onslaught colossus abyss pinfall sluice silho（117 本）
 - [ ] 3 組目：rack treads rampart galley medley
 - [ ] 4 組目：gulp riposte ascend decoy gallop
 - [ ] 間伐（`reg.py` の THIN）、全起動確認、2 台対戦の確認、公開サイトの照合、報告、予定の削除
