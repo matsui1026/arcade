@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Arcade</title>
-<meta name="description" content="スマートフォンで遊べるミニゲーム 103 本。友だちやオンラインの相手と同時に対戦できます。">
+<meta name="description" content="スマートフォンで遊べるミニゲーム 111 本。友だちやオンラインの相手と同時に対戦できます。">
 <meta name="theme-color" content="#efeaff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d0b1c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icon-180.png"><link rel="icon" type="image/png" href="assets/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Arcade"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="shared/apple.css">
@@ -138,8 +138,8 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
     <button class="feature" id="feature" aria-label="今日のゲームを開く"></button>
     <section class="goals" id="goals" aria-label="今日の目標"></section>
     <section id="recentSec" hidden><h2>続けて遊ぶ</h2><div class="recent" id="recent"></div></section>
-    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 12 本</h2><p class="sub2">ひとり用 8 本、対戦 3 本、協力 1 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
-    <div class="shelf" tabindex="0" aria-label="新着の 12 本"></div></section>
+    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 8 本</h2><p class="sub2">ひとり用 8 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
+    <div class="shelf" tabindex="0" aria-label="新着の 8 本"></div></section>
     <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 22 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="3D 対戦アリーナ"></div></section>
     <section class="shelf-sec" data-shelf="mp"><div class="shelf-head"><div><h2>みんなで遊ぶ</h2><p class="sub2">同時対戦、対局、スコア勝負</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
@@ -573,18 +573,26 @@ const G=[
  {id:'gyro',cat:'action',img:1,name:'Gyro',genre:'玉ころがし',tag:'空の道を転がり、飛び、宝石を集める。',unit:'星'},
  {id:'vault',cat:'action',img:1,mp:3,max:8,name:'Vault',genre:'奥行きブロック崩し',tag:'奥へ打ち返す。立体になったブロック崩し。',unit:'点'},
  {id:'terra',cat:'puzzle',img:1,mp:3,max:8,name:'Terra',genre:'島づくり',tag:'六角の土地をつないで、島を豊かに育てる。',unit:'点'},
- {id:'flux',cat:'vehicle',img:1,mp:3,max:8,isNew:1,name:'Flux',genre:'光の回廊',tag:'光の筒を駆けぬけ、壁のすき間へ滑りこむ。',unit:'点'},
- {id:'soar',cat:'vehicle',img:1,mp:3,max:8,isNew:1,name:'Soar',genre:'空の滑空',tag:'上昇気流をつかんで、島から島へ。',unit:'点'},
- {id:'carve',cat:'vehicle',img:1,mp:3,max:8,isNew:1,name:'Carve',genre:'雪山スノーボード',tag:'雪崩から逃げ、跳んで、回って、滑りおりる。',unit:'点'},
- {id:'wake',cat:'vehicle',img:1,isNew:1,name:'Wake',genre:'水上バイクレース',tag:'波に乗り、ブイを抜けて、首位で帰る。',unit:'星'},
- {id:'rotor',cat:'vehicle',img:1,isNew:1,name:'Rotor',genre:'救助ヘリ',tag:'風の中で機体を止め、取り残された人を運ぶ。',unit:'星'},
- {id:'tumble',cat:'puzzle',img:1,isNew:1,name:'Tumble',genre:'転がる立体パズル',tag:'箱を転がし、落とさずに穴へ立てる。30 面。',unit:'星'},
- {id:'shade',cat:'puzzle',img:1,isNew:1,name:'Shade',genre:'潜入パズル',tag:'見回りの目をぬすんで、宝石を持ちかえる。',unit:'星'},
- {id:'quarry',cat:'puzzle',img:1,isNew:1,name:'Quarry',genre:'地下採掘',tag:'掘って、売って、機械を強くして、さらに深くへ。',unit:'m'},
- {id:'sweep',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Sweep',genre:'回る腕よけ',tag:'回る腕を跳びこえて、最後まで立っている。',unit:'勝'},
- {id:'charge',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Charge',genre:'旗とり合戦',tag:'相手の陣から旗をうばい、自陣へ駆けもどる。',unit:'勝'},
- {id:'wings',cat:'vehicle',d3:1,max:4,mp:2,isNew:1,name:'Wings',genre:'複葉機の空中戦',tag:'雲にかくれ、宙返りで後ろを取る。',unit:'勝'},
- {id:'beacon',cat:'action',d3:1,max:4,mp:2,co:1,isNew:1,name:'Beacon',genre:'協力ディフェンス',tag:'みんなで灯台を守り、嵐の夜をのりきる。',unit:'勝'}
+ {id:'flux',cat:'vehicle',img:1,mp:3,max:8,name:'Flux',genre:'光の回廊',tag:'光の筒を駆けぬけ、壁のすき間へ滑りこむ。',unit:'点'},
+ {id:'soar',cat:'vehicle',img:1,mp:3,max:8,name:'Soar',genre:'空の滑空',tag:'上昇気流をつかんで、島から島へ。',unit:'点'},
+ {id:'carve',cat:'vehicle',img:1,mp:3,max:8,name:'Carve',genre:'雪山スノーボード',tag:'雪崩から逃げ、跳んで、回って、滑りおりる。',unit:'点'},
+ {id:'wake',cat:'vehicle',img:1,name:'Wake',genre:'水上バイクレース',tag:'波に乗り、ブイを抜けて、首位で帰る。',unit:'星'},
+ {id:'rotor',cat:'vehicle',img:1,name:'Rotor',genre:'救助ヘリ',tag:'風の中で機体を止め、取り残された人を運ぶ。',unit:'星'},
+ {id:'tumble',cat:'puzzle',img:1,name:'Tumble',genre:'転がる立体パズル',tag:'箱を転がし、落とさずに穴へ立てる。30 面。',unit:'星'},
+ {id:'shade',cat:'puzzle',img:1,name:'Shade',genre:'潜入パズル',tag:'見回りの目をぬすんで、宝石を持ちかえる。',unit:'星'},
+ {id:'quarry',cat:'puzzle',img:1,name:'Quarry',genre:'地下採掘',tag:'掘って、売って、機械を強くして、さらに深くへ。',unit:'m'},
+ {id:'sweep',cat:'action',d3:1,max:4,mp:2,name:'Sweep',genre:'回る腕よけ',tag:'回る腕を跳びこえて、最後まで立っている。',unit:'勝'},
+ {id:'charge',cat:'action',d3:1,max:4,mp:2,name:'Charge',genre:'旗とり合戦',tag:'相手の陣から旗をうばい、自陣へ駆けもどる。',unit:'勝'},
+ {id:'wings',cat:'vehicle',d3:1,max:4,mp:2,name:'Wings',genre:'複葉機の空中戦',tag:'雲にかくれ、宙返りで後ろを取る。',unit:'勝'},
+ {id:'beacon',cat:'action',d3:1,max:4,mp:2,co:1,name:'Beacon',genre:'協力ディフェンス',tag:'みんなで灯台を守り、嵐の夜をのりきる。',unit:'勝'},
+ {id:'dimple',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Dimple',genre:'3D ミニゴルフ',tag:'坂と池と風車をこえて、空の島をまわる。',unit:'点'},
+ {id:'tenpin',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Tenpin',genre:'3D ボウリング',tag:'転がる球を、指で曲げてストライク。',unit:'点'},
+ {id:'swish',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Swish',genre:'3D シュート',tag:'きれいに決めて、連続の倍率をのばす。',unit:'点'},
+ {id:'tilt',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Tilt',genre:'3D ピンボール',tag:'的をそろえて、光の盤に 3 球を放つ。',unit:'点'},
+ {id:'gravel',cat:'vehicle',img:1,isNew:1,name:'Gravel',genre:'土の道のラリー',tag:'昨日の自分の影と競う、土の道の 1 分。',unit:'星'},
+ {id:'haul',cat:'vehicle',img:1,isNew:1,name:'Haul',genre:'荷運びトラック',tag:'跳ねる木箱を落とさず、山のむこうへ。',unit:'星'},
+ {id:'shaft',cat:'vehicle',img:1,mp:3,max:8,isNew:1,name:'Shaft',genre:'トロッコ下り',tag:'利きのあまいブレーキで、暗い坑道を下る。',unit:'点'},
+ {id:'junction',cat:'puzzle',img:1,isNew:1,name:'Junction',genre:'鉄道の分岐',tag:'分岐を切り替え、列車を同じ色の駅へ。',unit:'星'}
 ];
 const ico=(g,k)=>g.d3||g.img?`<svg viewBox="0 0 100 100" aria-hidden="true"><image href="assets/${g.id}.jpg" x="-17" y="0" width="134" height="100" preserveAspectRatio="xMidYMid slice"/></svg>`:`<svg viewBox="0 0 100 100" aria-hidden="true">${g.art.replace(/id="(\w+)"/g,`id="$1${k}"`).replace(/url\(#(\w+)\)/g,`url(#$1${k})`)}</svg>`;
 
