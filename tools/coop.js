@@ -1,0 +1,2 @@
+const fs=require('fs');let G;global.Versus={run:g=>G=g,COLORS:['a','b','c','d']};global.Kit=new Proxy({},{get:()=>()=>{}});new Function(fs.readFileSync(process.argv[2]+'.js','utf8'))();
+for(const n of [2,3,4])for(const lv of [0,1,2]){let r=[];for(let m=0;m<4;m++){const S=G.init(n,{lv}),f={};S.fx=[];let i=0;for(;i<60*400&&!G.result(S);i++)G.step(S,S.p.map((_,k)=>G.cpu(S,k,lv,Math.random)),1/60,q=>f[q]=(f[q]||0)+1);const q=G.result(S);r.push(q?(q.win?'○':'×')+q.text:'未決');if(!m)r.push(JSON.stringify(f))}console.log(n,lv,r.join(' | '))}

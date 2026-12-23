@@ -22,4 +22,4 @@
 - [x] 3 組目 公開済み：rack treads rampart galley medley（122 本）
 - [x] 4 組目 公開済み：gulp riposte ascend decoy gallop（127 本）
 - [x] 間伐 14 本（113 本）
-- [ ] 全起動確認、2 台対戦の確認（rack medley rampart treads galley は済）、公開サイトの照合、報告、予定の削除
+- [x] 全起動（113 本）、2 台対戦（新作 10 本）、開始→決着→もう一度、公開サイトの照合：完了
