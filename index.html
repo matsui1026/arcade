@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Arcade</title>
-<meta name="description" content="スマートフォンで遊べるミニゲーム 127 本。友だちやオンラインの相手と同時に対戦できます。">
+<meta name="description" content="スマートフォンで遊べるミニゲーム 113 本。友だちやオンラインの相手と同時に対戦できます。">
 <meta name="theme-color" content="#efeaff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d0b1c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icon-180.png"><link rel="icon" type="image/png" href="assets/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Arcade"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="shared/apple.css">
@@ -140,7 +140,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
     <section id="recentSec" hidden><h2>続けて遊ぶ</h2><div class="recent" id="recent"></div></section>
     <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 24 本</h2><p class="sub2">ひとり用 14 本、対戦 9 本、協力 1 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="新着の 24 本"></div></section>
-    <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 32 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
+    <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 31 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="3D 対戦アリーナ"></div></section>
     <section class="shelf-sec" data-shelf="mp"><div class="shelf-head"><div><h2>みんなで遊ぶ</h2><p class="sub2">同時対戦、対局、スコア勝負</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="みんなで遊ぶ"></div></section>
@@ -219,36 +219,11 @@ const G=[
   <g transform="rotate(-10 40 55)"><rect x="20" y="26" width="38" height="54" rx="6" fill="url(#kg)"/><rect x="24" y="30" width="30" height="46" rx="3" fill="none" stroke="#fff" stroke-width="1" opacity=".5"/></g>
   <g transform="rotate(8 62 50)"><rect x="42" y="22" width="38" height="54" rx="6" fill="#fff" stroke="#d1d1d6" stroke-width=".8"/><text x="48" y="36" font-family="-apple-system,system-ui,sans-serif" font-weight="700" font-size="11" fill="#ff3b30">A</text>
   <path d="M61 46c-3-4-10-2-8 4 1 4 8 8 8 8s7-4 8-8c2-6-5-8-8-4z" fill="#ff3b30"/></g>`},
- {id:'apex',cat:'vehicle',name:'Apex',genre:'サーキットレース',tag:'ドリフトで溜めて、立ち上がりで抜く。',unit:'pt',
-  art:`<rect width="100" height="100" fill="#2f8a4a"/><path d="M20 80C8 60 14 26 40 20S88 22 84 50 60 70 48 62 30 92 20 80Z" fill="none" stroke="#3a3a3c" stroke-width="16" stroke-linejoin="round"/>
-  <path d="M20 80C8 60 14 26 40 20S88 22 84 50 60 70 48 62 30 92 20 80Z" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/>
-  <path d="M84 50C82 40 76 32 66 28" fill="none" stroke="#ff3b30" stroke-width="2.5" stroke-dasharray="3 3" transform="translate(6 0)"/>
-  <g transform="translate(66 52) rotate(150)"><rect x="-4" y="-7" width="8" height="14" rx="3" fill="#ff9500"/><rect x="-3" y="-3" width="6" height="4" rx="1" fill="#1c1c1e" opacity=".7"/></g>
-  <g transform="translate(30 30) rotate(60)"><rect x="-4" y="-7" width="8" height="14" rx="3" fill="#0a84ff"/><rect x="-3" y="-3" width="6" height="4" rx="1" fill="#1c1c1e" opacity=".7"/></g>`},
- {id:'lane',cat:'vehicle',name:'Lane',genre:'ハイウェイ・ラッシュ',tag:'車列のすき間を、全開ですり抜ける。',unit:'点',
-  art:`<rect width="100" height="100" fill="#2c2c2e"/><rect x="14" y="0" width="72" height="100" fill="#3a3a3c"/>
-  ${[32,50,68].map(x=>`<path d="M${x} -4V104" stroke="#fff" stroke-width="1.6" stroke-dasharray="8 8" opacity=".7"/>`).join('')}<path d="M15 0V100M85 0V100" stroke="#ffd60a" stroke-width="1.6"/>
-  <rect x="19" y="14" width="10" height="18" rx="3" fill="#ff453a"/><rect x="54" y="30" width="10" height="26" rx="2" fill="#e5e5ea"/><rect x="72" y="8" width="10" height="18" rx="3" fill="#30d158"/>
-  <rect x="37" y="64" width="10" height="18" rx="3" fill="#0a84ff"/><rect x="38.5" y="68" width="7" height="4" rx="1" fill="#1c1c1e" opacity=".6"/><path d="M38 84l-3 14M46 84l3 14" stroke="#64d2ff" stroke-width="1.2" opacity=".6"/>`},
- {id:'ridge',cat:'vehicle',name:'Ridge',genre:'ヒルクライム',tag:'燃料と相談しながら、次の丘を越える。',unit:'m',
-  art:`<defs><linearGradient id="rg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#e8f7ff"/></linearGradient></defs><rect width="100" height="100" fill="url(#rg)"/>
-  <path d="M0 62C20 50 34 58 50 48S82 30 100 40V100H0Z" fill="#a6d98c"/><path d="M0 78C24 64 40 74 58 62S86 56 100 60V100H0Z" fill="#34c759"/>
-  <g transform="translate(46 52) rotate(-14)"><rect x="-14" y="-10" width="28" height="9" rx="3" fill="#ff9500"/><path d="M-6 -10l3-7h8l3 7" fill="none" stroke="#1c1c1e" stroke-width="2"/><circle cx="-9" cy="0" r="5.5" fill="#1c1c1e"/><circle cx="9" cy="0" r="5.5" fill="#1c1c1e"/><circle cx="-9" cy="0" r="2" fill="#aeaeb2"/><circle cx="9" cy="0" r="2" fill="#aeaeb2"/></g>`},
  {id:'vector',cat:'vehicle',name:'Vector',genre:'シューティング',tag:'弾幕の隙間を縫って、空を切り拓く。',unit:'点',
   art:`<defs><linearGradient id="vg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1a3a"/><stop offset="1" stop-color="#1f4fa8"/></linearGradient></defs><rect width="100" height="100" fill="url(#vg)"/>
   ${[[20,18],[78,24],[50,12],[30,36],[70,40]].map(([x,y],i)=>i<3?`<path d="M${x} ${y+6}l-5-8h10z" fill="#ff375f"/>`:`<circle cx="${x}" cy="${y}" r="2.2" fill="#ffd60a"/>`).join('')}
   <path d="M50 46v-18M44 52v-14M56 52v-14" stroke="#64d2ff" stroke-width="2" stroke-linecap="round"/>
   <path d="M50 54l16 22-16-5-16 5z" fill="#fff"/><path d="M50 54l4 17h-8z" fill="#0a84ff"/><path d="M46 77l4 12 4-12z" fill="#ff9f0a"/>`},
- {id:'sprint',cat:'vehicle',name:'Sprint',genre:'ランナー',tag:'跳んで、滑って、どこまでも走る。',unit:'点',
-  art:`<defs><linearGradient id="spg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb4a2"/><stop offset=".45" stop-color="#ffe0c2"/><stop offset=".46" stop-color="#d1d1d6"/><stop offset="1" stop-color="#8e8e93"/></linearGradient></defs><rect width="100" height="100" fill="url(#spg)"/>
-  <path d="M44 45L6 100H94L56 45Z" fill="#636366"/><path d="M48 45L34 100M52 45L66 100" stroke="#fff" stroke-width="1.2" opacity=".7"/>
-  <rect x="45" y="50" width="10" height="5" rx="1" fill="#ff9500"/>
-  <circle cx="50" cy="66" r="4.2" fill="#0a84ff"/><path d="M50 70l-1 11M49 74l-6 4M49 74l7-2M49 81l-5 8M49 81l6 7" stroke="#0a84ff" stroke-width="3.2" stroke-linecap="round"/>`},
- {id:'metro',cat:'vehicle',name:'Metro',genre:'鉄道パズル',tag:'ポイントを切り替え、色の駅へ導く。',unit:'面',
-  art:`<rect width="100" height="100" fill="#fff"/><path d="M8 30H40L60 50V92" fill="none" stroke="#ff3b30" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M8 70H34L50 54H92" fill="none" stroke="#007aff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M40 30H92" fill="none" stroke="#34c759" stroke-width="7" stroke-linecap="round"/>
-  ${[[92,30,'#34c759'],[92,54,'#007aff'],[60,92,'#ff3b30']].map(([x,y,c])=>`<circle cx="${x-4}" cy="${y}" r="6" fill="#fff" stroke="${c}" stroke-width="3"/>`).join('')}
-  <rect x="16" y="64" width="14" height="12" rx="3" fill="#007aff" stroke="#fff" stroke-width="1.5"/>`},
  {id:'valet',cat:'vehicle',name:'Valet',genre:'駐車パズル',tag:'ぶつけずに、全員を枠の中へ。',unit:'星',
   art:`<rect width="100" height="100" fill="#48484a"/>${[18,38,58,78].map(x=>`<path d="M${x} 8V36" stroke="#fff" stroke-width="1.6"/>`).join('')}<path d="M18 36H78" stroke="#fff" stroke-width="1.6"/>
   <rect x="42" y="13" width="12" height="20" rx="2" fill="none" stroke="#ff9f0a" stroke-width="2" stroke-dasharray="3 2"/>
@@ -288,27 +263,11 @@ const G=[
   <g stroke="#000" stroke-opacity=".22" stroke-width="1"><path d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100"/></g>
   <circle cx="37.5" cy="37.5" r="10" fill="url(#flw)"/><circle cx="62.5" cy="62.5" r="10" fill="url(#flw)"/><circle cx="62.5" cy="37.5" r="10" fill="url(#flb)"/><circle cx="37.5" cy="62.5" r="10" fill="url(#flb)"/>
   <ellipse cx="87.5" cy="37.5" rx="3.5" ry="10" fill="url(#flw)"/><circle cx="12.5" cy="87.5" r="2.5" fill="#fff" opacity=".45"/>`},
- {id:'bastion',cat:'other',name:'Bastion',genre:'タワーディフェンス',tag:'道の脇に塔を建て、波を食い止める。',unit:'星',
-  art:`<defs><linearGradient id="bsg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8f0e4"/><stop offset="1" stop-color="#c9d8c2"/></linearGradient></defs><rect width="100" height="100" fill="url(#bsg)"/>
-  <path d="M-4 28H66V62H30V104" fill="none" stroke="#d7c7a6" stroke-width="14" stroke-linejoin="round"/>
-  <circle cx="78" cy="40" r="22" fill="#0a84ff" opacity=".1"/><g transform="translate(78 40)"><rect x="-9" y="-9" width="18" height="18" rx="4" fill="#fff"/><circle r="5.5" fill="#0a84ff"/><rect x="-1.6" y="-14" width="3.2" height="10" rx="1.6" fill="#0a84ff" transform="rotate(-50)"/></g>
-  <g transform="translate(52 82)"><rect x="-8" y="-8" width="16" height="16" rx="4" fill="#fff"/><circle r="4.5" fill="#bf5af2"/></g>
-  <path d="M30 22l6 6-6 6-6-6z" fill="#ff453a"/><polygon points="52,24 58,32 46,32" fill="#ff9f0a"/><path d="M36 28L64 32" stroke="#64d2ff" stroke-width="1.4" opacity=".8"/>`},
  {id:'beat',cat:'other',name:'Beat',genre:'リズムゲーム',tag:'鳴っている音に、指を重ねる。',unit:'点',
   art:`<defs><linearGradient id="btg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b0a3d"/><stop offset="1" stop-color="#0a0a1f"/></linearGradient><linearGradient id="btl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff375f" stop-opacity="0"/><stop offset="1" stop-color="#ff375f" stop-opacity=".55"/></linearGradient></defs><rect width="100" height="100" fill="url(#btg)"/>
   <g stroke="#fff" stroke-opacity=".12"><path d="M30 0V100M50 0V100M70 0V100"/></g><rect x="50" y="20" width="20" height="58" fill="url(#btl)"/>
   <rect x="13" y="30" width="14" height="6" rx="3" fill="#64d2ff"/><rect x="33" y="52" width="14" height="6" rx="3" fill="#ffd60a"/><rect x="73" y="14" width="14" height="6" rx="3" fill="#64d2ff"/><rect x="53" y="40" width="14" height="38" rx="3" fill="#ff375f" opacity=".85"/>
   <rect x="8" y="76" width="84" height="3" rx="1.5" fill="#fff"/><circle cx="60" cy="77.5" r="9" fill="none" stroke="#ff375f" stroke-width="2"/>`},
- {id:'putt',cat:'sports',max:8,mp:3,name:'Putt',genre:'ミニゴルフ',tag:'壁を使って、ひと打ちでカップへ。',unit:'点',
-  art:`<defs><linearGradient id="ptg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd47a"/><stop offset="1" stop-color="#2a9d4b"/></linearGradient></defs><rect width="100" height="100" fill="#e9e3d3"/>
-  <path d="M14 14H86V54H54V86H14Z" fill="url(#ptg)" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M14 14H86V54H54V86H14Z" fill="none" stroke="#000" stroke-opacity=".12" stroke-width="1" transform="translate(0 2)"/>
-  <circle cx="70" cy="32" r="6" fill="#0f3d1f"/><path d="M71 32V12" stroke="#fff" stroke-width="1.6"/><path d="M71 12l12 4-12 4z" fill="#ff453a"/>
-  <path d="M32 70L50 50 70 34" fill="none" stroke="#fff" stroke-width="1.6" stroke-dasharray="3 3" opacity=".8"/><circle cx="32" cy="70" r="4.5" fill="#fff"/>`},
- {id:'flipper',cat:'sports',name:'Flipper',genre:'ピンボール',tag:'弾いて、当てて、光らせる。',unit:'点',
-  art:`<defs><linearGradient id="fpg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14213d"/><stop offset="1" stop-color="#050a18"/></linearGradient><radialGradient id="fpb" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#8e8e93"/></radialGradient></defs><rect width="100" height="100" fill="url(#fpg)"/>
-  <path d="M10 100V30A40 40 0 0 1 90 30V100" fill="none" stroke="#aeaeb2" stroke-width="2.4"/>
-  <circle cx="36" cy="34" r="8" fill="#ff375f"/><circle cx="64" cy="34" r="8" fill="#0a84ff"/><circle cx="50" cy="52" r="8" fill="#ffd60a"/><g fill="#fff" opacity=".9"><circle cx="36" cy="34" r="3"/><circle cx="64" cy="34" r="3"/><circle cx="50" cy="52" r="3"/></g>
-  <path d="M22 80L44 90" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M78 80L56 90" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="58" cy="70" r="5" fill="url(#fpb)"/>`},
  {id:'tide',cat:'sports',name:'Tide',genre:'釣り',tag:'水面の揺れを待ち、静かに合わせる。',unit:'種',
   art:`<defs><linearGradient id="tdg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb37a"/><stop offset=".38" stop-color="#ff8f6b"/><stop offset=".38" stop-color="#1f7fb8"/><stop offset="1" stop-color="#0b2e52"/></linearGradient></defs><rect width="100" height="100" fill="url(#tdg)"/>
   <circle cx="74" cy="30" r="9" fill="#fff4d6" opacity=".9"/><path d="M0 38Q12 35 25 38T50 38T75 38T100 38" fill="none" stroke="#fff" stroke-width="1.4" opacity=".7"/>
@@ -342,32 +301,12 @@ const G=[
   <circle cx="50" cy="50" r="6.5" fill="#0a84ff" stroke="#fff" stroke-width="2"/>
   <circle cx="68" cy="32" r="5.5" fill="#30d158"/><circle cx="66.3" cy="31" r="1" fill="#1c1c1e"/><circle cx="69.7" cy="31" r="1" fill="#1c1c1e"/>
   <circle cx="32" cy="68" r="5" fill="#ff453a" opacity=".9"/><path d="M30 34l5 5M35 34l-5 5" stroke="#ffd60a" stroke-width="2" stroke-linecap="round"/>`},
- {id:'swarm',cat:'action',name:'Swarm',genre:'サバイバル',tag:'押し寄せる群れを、15 分くぐり抜けろ。',unit:'秒',
-  art:`<defs><radialGradient id="swg" cx="50%" cy="50%" r="70%"><stop offset="0" stop-color="#1c2340"/><stop offset="1" stop-color="#05060d"/></radialGradient></defs><rect width="100" height="100" fill="url(#swg)"/>
-  <circle cx="50" cy="52" r="20" fill="none" stroke="#64d2ff" stroke-width="1.2" opacity=".45"/><circle cx="50" cy="52" r="30" fill="none" stroke="#bf5af2" stroke-width="1" opacity=".3"/>
-  <path d="M38 40q8-6 12 0M62 60q-8 6-12 0" stroke="#30d158" stroke-width="3" fill="none" stroke-linecap="round"/>
-  <path d="M50 44l7 14-7-3-7 3z" fill="#fff"/><path d="M50 44l2 9h-4z" fill="#0a84ff"/>
-  ${[[14,18,'#ff453a'],[86,22,'#ff9f0a'],[18,84,'#bf5af2'],[84,80,'#ff453a'],[30,12,'#ff9f0a'],[90,50,'#bf5af2'],[10,52,'#ff375f'],[64,90,'#ff9f0a']].map(([x,y,c],i)=>i%2?`<path d="M${x} ${y-4}l4 7h-8z" fill="${c}"/>`:`<rect x="${x-3.5}" y="${y-3.5}" width="7" height="7" rx="1.5" fill="${c}" transform="rotate(45 ${x} ${y})"/>`).join('')}
-  <circle cx="62" cy="30" r="1.8" fill="#64d2ff"/><circle cx="34" cy="70" r="1.8" fill="#64d2ff"/>`},
  {id:'fuse',cat:'puzzle',name:'Fuse',genre:'落ちものマージ',tag:'同じ光が触れたら、ひとつ大きく。',unit:'点',
   art:`<defs><linearGradient id="fug" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1ff"/><stop offset="1" stop-color="#dcd6ff"/></linearGradient><radialGradient id="fur" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ff9a8a"/><stop offset="1" stop-color="#d70015"/></radialGradient><radialGradient id="fuo" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff7a00"/></radialGradient><radialGradient id="fub" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#8ed1ff"/><stop offset="1" stop-color="#0060df"/></radialGradient><radialGradient id="fug2" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#9df0a8"/><stop offset="1" stop-color="#1f9d3a"/></radialGradient></defs><rect width="100" height="100" fill="url(#fug)"/>
   <path d="M14 22V80Q14 90 24 90H76Q86 90 86 80V22" fill="#fff" fill-opacity=".55" stroke="#c7c2e8" stroke-width="3"/><path d="M18 34H82" stroke="#ff453a" stroke-width="1" stroke-dasharray="3 3" opacity=".5"/>
   <circle cx="34" cy="72" r="15" fill="url(#fur)"/><circle cx="64" cy="74" r="13" fill="url(#fuo)"/><circle cx="56" cy="52" r="9" fill="url(#fug2)"/><circle cx="72" cy="52" r="6" fill="url(#fub)"/>
   ${[[34,72,15],[64,74,13],[56,52,9],[72,52,6]].map(([x,y,r])=>`<circle cx="${x-r*.35}" cy="${y-r*.4}" r="${r*.28}" fill="#fff" opacity=".5"/>`).join('')}
   <circle cx="50" cy="14" r="5" fill="url(#fub)"/><path d="M50 20V30" stroke="#5e5ce6" stroke-width="1" stroke-dasharray="1.5 2"/>`},
- {id:'strike',cat:'sports',max:8,mp:3,name:'Strike',genre:'ボウリング',tag:'曲がりを読んで、ポケットへ。',unit:'点',
-  art:`<defs><linearGradient id="skg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8c48a"/><stop offset="1" stop-color="#f6e2bd"/></linearGradient><radialGradient id="skb" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#6ab8ff"/><stop offset="1" stop-color="#0a3d91"/></radialGradient></defs><rect width="100" height="100" fill="#2c2c3e"/>
-  <path d="M38 8H62L92 100H8Z" fill="url(#skg)"/><path d="M38 8L8 100M62 8l30 92" stroke="#8e8e93" stroke-width="3"/>
-  ${[0,1,2,3].map(r=>Array.from({length:r+1},(_,i)=>{const x=50+(i-r/2)*6,y=14+(3-r)*4.5;return `<path d="M${x} ${y-6}c-2 0-2 2-1.6 3.5-.8 1.4-1.8 3-1.4 6h6c.4-3-.6-4.6-1.4-6 .4-1.5.4-3.5-1.6-3.5z" fill="#fff" stroke="#c7c7cc" stroke-width=".4"/><rect x="${x-1.2}" y="${y-3.4}" width="2.4" height=".9" fill="#ff3b30"/>`}).join('')).join('')}
-  <path d="M46 82Q40 60 50 36" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="2 3" opacity=".8"/>
-  <circle cx="46" cy="82" r="10" fill="url(#skb)"/><circle cx="43" cy="78" r="1.3" fill="#05132e"/><circle cx="47" cy="77" r="1.3" fill="#05132e"/><circle cx="45" cy="81.5" r="1.5" fill="#05132e"/>`},
- {id:'hoop',cat:'sports',max:8,mp:3,name:'Hoop',genre:'シュート',tag:'弾いて、描いて、スウィッシュ。',unit:'点',
-  art:`<defs><linearGradient id="hpg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f2937"/><stop offset="1" stop-color="#3a3f4b"/></linearGradient><radialGradient id="hpb" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffb35c"/><stop offset="1" stop-color="#d95a00"/></radialGradient></defs><rect width="100" height="100" fill="url(#hpg)"/>
-  <rect x="0" y="80" width="100" height="20" fill="#c98a4b"/><path d="M0 80H100" stroke="#e0a466" stroke-width="1"/>
-  <rect x="62" y="14" width="30" height="22" rx="2" fill="#fff" opacity=".92"/><rect x="72" y="22" width="10" height="9" fill="none" stroke="#ff3b30" stroke-width="1.4"/>
-  <ellipse cx="70" cy="40" rx="11" ry="3" fill="none" stroke="#ff6b1a" stroke-width="2.6"/><path d="M60 41l4 12M66 42l2 11M74 42l-2 11M80 41l-4 12M62 46h16M64 51h12" stroke="#fff" stroke-width=".9" opacity=".85"/>
-  <path d="M18 72Q32 14 64 34" fill="none" stroke="#ffd60a" stroke-width="2" stroke-dasharray="2 3" stroke-linecap="round" opacity=".8"/>
-  <g transform="translate(26 56)"><circle r="9" fill="url(#hpb)"/><path d="M-9 0H9M0 -9V9M-6 -6.5Q0 0-6 6.5M6 -6.5Q0 0 6 6.5" stroke="#3a1a00" stroke-width=".9" fill="none" opacity=".7"/></g>`},
  {id:'gem',cat:'puzzle',name:'Gem',genre:'3 つそろえ',tag:'そろえて、連鎖して、きらめかせる。',unit:'星',
   art:`<defs><linearGradient id="gmg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1f4d"/><stop offset="1" stop-color="#4b2a7a"/></linearGradient><linearGradient id="gmr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a80"/><stop offset="1" stop-color="#d70015"/></linearGradient><linearGradient id="gmb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ed1ff"/><stop offset="1" stop-color="#0060df"/></linearGradient><linearGradient id="gmy" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff07a"/><stop offset="1" stop-color="#ffb300"/></linearGradient><linearGradient id="gmn" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9df0a8"/><stop offset="1" stop-color="#1f9d3a"/></linearGradient></defs><rect width="100" height="100" fill="url(#gmg)"/>
   <rect x="10" y="10" width="80" height="80" rx="10" fill="#fff" opacity=".08"/>
@@ -474,13 +413,6 @@ const G=[
   <path d="M64 78A13 13 0 0 1 90 78Z" fill="#ff9f0a"/><circle cx="72" cy="70" r="2.6" fill="#fff"/><circle cx="71" cy="70" r="1.2" fill="#1c1c1e"/>
   <path d="M26 62Q46 16 66 40" stroke="#fff" stroke-width="1.4" fill="none" stroke-dasharray="2 2.5"/>
   <g transform="translate(58 32)"><circle r="5.4" fill="#fff"/><path d="M0 0L5.4 0A5.4 5.4 0 0 1 -1.7 5.1Z" fill="#ff453a"/><path d="M0 0L-5.4 0A5.4 5.4 0 0 1 1.7 -5.1Z" fill="#0a84ff"/></g>`},
- {id:'tank',cat:'action',max:4,mp:2,name:'Tank',genre:'戦車戦',tag:'壁で跳ねる一発で、物陰を撃ち抜く。',unit:'面',
-  art:`<rect width="100" height="100" fill="#e8e3d6"/>
-  <g stroke="#0a84ff" stroke-opacity=".12">${[10,20,30,40,50,60,70,80,90].map(v=>`<path d="M${v} 0V100M0 ${v}H100"/>`).join('')}</g>
-  ${[[40,30,20,10],[10,60,10,20],[60,60,30,10]].map(([x,y,w,h])=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#b5834a" stroke="#8a5c2c" stroke-width="1"/>`).join('')}
-  <g transform="translate(30 84) rotate(-60)"><rect x="-9" y="-8" width="18" height="3.6" fill="#3a3a3c"/><rect x="-9" y="4.4" width="18" height="3.6" fill="#3a3a3c"/><rect x="-8" y="-6" width="16" height="12" rx="3" fill="#0a84ff"/><rect y="-1.3" width="12" height="2.6" fill="#1c1c1e"/><circle r="4" fill="#0a84ff" stroke="rgba(0,0,0,.25)"/></g>
-  <g transform="translate(74 22) rotate(150)"><rect x="-9" y="-8" width="18" height="3.6" fill="#3a3a3c"/><rect x="-9" y="4.4" width="18" height="3.6" fill="#3a3a3c"/><rect x="-8" y="-6" width="16" height="12" rx="3" fill="#ff453a"/><rect y="-1.3" width="12" height="2.6" fill="#1c1c1e"/><circle r="4" fill="#ff453a"/></g>
-  <path d="M36 74L54 44L74 30" stroke="#0a84ff" stroke-width="1.4" fill="none" stroke-dasharray="2 2"/><circle cx="54" cy="44" r="2" fill="#0a84ff"/>`},
  {id:'slice',cat:'action',name:'Slice',genre:'フルーツ切り',tag:'飛んでくる果物を、ひと振りで切る。',unit:'点',
   art:`<defs><linearGradient id="slb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2410"/><stop offset="1" stop-color="#6b4320"/></linearGradient></defs><rect width="100" height="100" fill="url(#slb)"/>
   <path d="M0 20H100M0 46H100M0 72H100" stroke="#000" stroke-width="1" opacity=".18"/>
@@ -509,10 +441,6 @@ const G=[
   art:`<rect width="100" height="100" fill="#cfe8ff"/><rect y="78" width="100" height="22" fill="#8bc34a"/>
   <path d="M10 78l14-22 14 22z" fill="#8d6e63"/><rect x="20" y="40" width="4" height="34" rx="2" transform="rotate(-35 22 72)" fill="#6d4c41"/><circle cx="44" cy="30" r="5" fill="#636366"/>
   <rect x="64" y="56" width="10" height="22" fill="#c7a26b"/><rect x="78" y="56" width="10" height="22" fill="#c7a26b"/><rect x="62" y="48" width="28" height="8" fill="#a1887f"/><path d="M76 34l8 14H68z" fill="#ff3b30"/>`},
- {id:'marble',cat:'puzzle',name:'Marble',genre:'傾き迷路',tag:'盤を傾けて玉を転がし、穴をよけてゴールへ。',unit:'面',
-  art:`<rect width="100" height="100" fill="#c49a6c"/><rect x="8" y="8" width="84" height="84" rx="6" fill="#e0bd8c"/>
-  <path d="M8 34h50M42 60h50M30 60v32M70 8v26" stroke="#8d6e47" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="78" cy="48" r="6" fill="#3a2a1a"/><circle cx="20" cy="76" r="6" fill="#3a2a1a"/><circle cx="84" cy="82" r="7" fill="#34c759"/><circle cx="20" cy="20" r="7" fill="#8e8e93"/><circle cx="18" cy="18" r="2.5" fill="#fff"/>`},
  {id:'cross',cat:'action',img:1,max:8,mp:3,name:'Cross',genre:'道路横断アクション',tag:'車と川と線路のすき間を読んで、どこまでも前へ跳ぶ。',unit:'歩'},
  {id:'duel',cat:'action',max:2,mp:2,name:'Duel',genre:'対戦ブロック崩し',tag:'上下に分かれて玉を打ち合い、相手の壁を先にこわす。',unit:'連勝',
   art:`<rect width="100" height="100" fill="#141a2e"/><g fill="#ff3b30"><rect x="6" y="6" width="18" height="6" rx="2"/><rect x="28" y="6" width="18" height="6" rx="2"/><rect x="54" y="6" width="18" height="6" rx="2"/><rect x="76" y="6" width="18" height="6" rx="2"/></g>
@@ -547,9 +475,6 @@ const G=[
  {id:'tag',cat:'action',d3:1,max:4,mp:2,name:'Tag',genre:'鬼ごっこ',tag:'さわって鬼を交代。鬼だった時間が短い人の勝ち。',unit:'勝',
   art:`<rect width="100" height="100" fill="#3f8f4f"/><circle cx="30" cy="30" r="7" fill="#8d6e4f"/><circle cx="70" cy="70" r="7" fill="#8d6e4f"/><circle cx="50" cy="50" r="9" fill="#8d6e4f"/>
   <circle cx="34" cy="68" r="14" fill="#ff3b30" fill-opacity=".35"/><circle cx="34" cy="68" r="8" fill="#ff375f"/><text x="34" y="71" font-size="8" text-anchor="middle" fill="#fff" font-weight="700">鬼</text><circle cx="66" cy="32" r="8" fill="#0a84ff"/><circle cx="76" cy="50" r="8" fill="#30d158"/>`},
- {id:'grab',cat:'action',d3:1,max:4,mp:2,name:'Grab',genre:'コイン集め',tag:'集めて、体当たりで落とさせて、横取りする。',unit:'勝',
-  art:`<rect width="100" height="100" fill="#3d2b5a"/><circle cx="28" cy="30" r="5" fill="#ffd60a"/><circle cx="70" cy="24" r="5" fill="#ffd60a"/><circle cx="76" cy="68" r="8" fill="#ffcc00"/><circle cx="50" cy="44" r="5" fill="#ffd60a"/>
-  <circle cx="34" cy="66" r="11" fill="#0a84ff"/><circle cx="58" cy="70" r="11" fill="#ff375f"/><text x="34" y="70" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">3</text>`},
  {id:'tug',cat:'sports',d3:1,max:4,mp:2,name:'Tug',genre:'綱引き',tag:'連打で引き合う。「今！」の合図で力が 2 倍。',unit:'勝',
   art:`<rect width="100" height="100" fill="#87ceeb"/><rect y="58" width="100" height="42" fill="#7cc36a"/><path d="M4 50H96" stroke="#c8a165" stroke-width="5"/><path d="M50 50l-5 12h10z" fill="#ff3b30"/>
   <circle cx="22" cy="36" r="6" fill="#0a84ff"/><path d="M22 42l-3 18M19 60l-5 8M19 60l4 8" stroke="#0a84ff" stroke-width="4" stroke-linecap="round"/><circle cx="78" cy="36" r="6" fill="#ff375f"/><path d="M78 42l3 18M81 60l5 8M81 60l-4 8" stroke="#ff375f" stroke-width="4" stroke-linecap="round"/>`},
