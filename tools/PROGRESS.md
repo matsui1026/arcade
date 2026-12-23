@@ -20,5 +20,5 @@
 - [x] 1 組目 公開済み：dimple tenpin swish tilt gravel haul shaft junction（103 → 111 本）
 - [x] 2 組目 公開済み：onslaught colossus abyss pinfall sluice silho（117 本）
 - [x] 3 組目 公開済み：rack treads rampart galley medley（122 本）
-- [ ] 4 組目：gulp riposte ascend decoy gallop
+- [x] 4 組目 公開済み：gulp riposte ascend decoy gallop（127 本）
 - [ ] 間伐（`reg.py` の THIN）、全起動確認、2 台対戦の確認、公開サイトの照合、報告、予定の削除

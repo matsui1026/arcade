@@ -13,3 +13,10 @@ NEW.update({
 'galley':('other','c',4,'Galley','協力キッチン','切る人、焼く人、運ぶ人。声をかけ合う台所。','勝','ff8a4a 3f8f8a','play',0),
 'medley':('other','v',4,'Medley','小さな競技の連戦','10 秒ごとに競技が変わる、8 種目の大会。','勝','7a5af0 ff7ab8','play',0),
 })
+NEW.update({
+'gulp':('action','v',4,'Gulp','食べて大きくなる','小さいものを、ぱくり。大きいものからは、逃げる。','勝','1f9fd6 ff8a5c','play',0),
+'riposte':('sports','v',2,'Riposte','剣の一騎打ち','間合いをつめ、構えのすきを突く。先に 5 本。','勝','c25a7a ffc48a','night',1),
+'ascend':('action','v',4,'Ascend','登り競争','下から溶岩。仲間の頭も、ふみ台にする。','勝','ff6a2a 6a3a8a','race',1),
+'decoy':('other','v',4,'Decoy','人混みに紛れる','全員が同じ羊の姿。怪しい一頭を見抜け。','勝','5fb84a ffd23f','calm',0),
+'gallop':('vehicle','v',4,'Gallop','障害競馬','体力を配り、柵を跳び、直線で差しきる。','勝','4fae4a 8a4f2a','race',0),
+})
