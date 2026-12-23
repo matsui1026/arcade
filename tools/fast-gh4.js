@@ -1,0 +1,10 @@
+const {chromium}=require('playwright');const fs=require('fs');
+(async()=>{const b=await chromium.launch();const games=fs.readdirSync('/home/user/matsui1026/arcade/games').filter(f=>f.endsWith('.html')&&f[0]!=='_').filter((_,i)=>i%4===+process.argv[2]);
+const bad=[];await Promise.all([0,1,2,3,4,5].map(async k=>{for(let i=k;i<games.length;i+=6){const f=games[i];
+ const p=await b.newPage({viewport:{width:390,height:844},hasTouch:true});const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
+ await p.goto('file:///home/user/matsui1026/arcade/games/'+f);await p.waitForTimeout(500);
+ const vis=await p.evaluate(()=>{const g=document.getElementById('kit-sh-go');if(!g||!g.offsetParent)return 'nosheet';const r=g.getBoundingClientRect();return r.bottom<=innerHeight+1&&r.top>=0?'ok':'below'});
+ const go=await p.$('#kit-sh-go');if(go&&await go.isVisible())await go.click();await p.waitForTimeout(800);
+ const sw=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+ if(errs.length||sw>0||vis==='below')bad.push(f+' '+vis+' sw='+sw+' '+errs.join('|'));await p.close()}}));
+await b.close();console.log(games.length+' games; problems: '+(bad.length?'\n'+bad.join('\n'):'none'))})();

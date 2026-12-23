@@ -1,0 +1,6 @@
+// node w.js outdir id[:stage] sec...  : 早送りして撮る
+const {chromium}=require('playwright');const [,,out,...ids]=process.argv;const R='/home/user/matsui1026/arcade';
+(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--allow-file-access-from-files']});
+await Promise.all(ids.map(async a=>{const [id,stg='0',ts='3,20']=a.split(':');const p=await b.newPage({viewport:{width:390,height:800}});const er=[];p.on('pageerror',e=>er.push(e.message.slice(0,200)));p.on('console',m=>m.type()==='error'&&er.push(m.text().slice(0,200)));
+await p.goto('file://'+R+'/games/'+id+'.html');await p.waitForTimeout(900);await p.evaluate(s=>World.go(+s),stg);let pr=0;for(const t of ts.split(',')){const inf=await p.evaluate(n=>{const t0=performance.now();let i=0;for(;i<n*60&&World.A.state==='play';i++){if(i%6===0)World.g.dbg&&World.g.dbg.auto&&World.g.dbg.auto();World.g.dbg.fol&&World.g.dbg.fol();World.g.step(1/60)}return JSON.stringify([World.A.state,World.g.dbg&&World.g.dbg.info,Math.round((performance.now()-t0)/Math.max(1,i)*1000)+'us/step',World.K.render.length])},+t-pr);pr=+t;await p.waitForTimeout(700);await p.screenshot({path:`${out}/${id}-${stg}-${t}.png`});console.log(id,stg,t,inf)}
+if(er.length)console.log('ERR',id,[...new Set(er)].slice(0,4));await p.close()}));await b.close()})()
