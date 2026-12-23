@@ -20,3 +20,4 @@ NEW.update({
 'decoy':('other','v',4,'Decoy','人混みに紛れる','全員が同じ羊の姿。怪しい一頭を見抜け。','勝','5fb84a ffd23f','calm',0),
 'gallop':('vehicle','v',4,'Gallop','障害競馬','体力を配り、柵を跳び、直線で差しきる。','勝','4fae4a 8a4f2a','race',0),
 })
+THIN='putt strike hoop flipper tank metro swarm bastion apex ridge lane marble grab sprint'.split()

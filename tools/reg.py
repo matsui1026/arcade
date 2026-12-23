@@ -32,7 +32,7 @@ for i,(cat,kind,mx,name,genre,tag,unit,acc,mood,dark) in NEW.items():
     m=re.search(r"const MU=\{.*?\};",k,re.S)[0]
     if mood!='play' and not re.search(r"[ ']%s[ ']"%i,m): k=k.replace(m,m.replace(mood+":'",mood+":'"+i+' ',1),1)
 for i in THIN:
-    s=re.sub(r"\n \{id:'%s',.*?\},?(?=\n)"%i,"",s,1)
+    s=re.sub(r"\n \{id:'%s',.*?(?=\n \{id:'|\n\];)"%i,"",s,1,flags=re.S)
     k=re.sub(r"([{,])%s:'[^']*',"%i,r"\1",k,1)
     m=re.search(r"const MU=\{.*?\};",k,re.S)[0];k=k.replace(m,re.sub(r"(?<=[ '])%s( |(?='))"%i,"",m).replace(" '","'"),1)
     m=re.search(r"const STAGE=\[.*?\]",k)[0];k=k.replace(m,re.sub(r"'%s',?"%i,"",m),1)
