@@ -11,33 +11,72 @@
 (function(){
 'use strict';
 const U=10;
-/* 仕上げの画像処理：明るい所の光をにじませ、四すみを少し落とす */
+/* 仕上げの画像処理：物の接する所の影（SSAO）、明るい所の光のにじみ、フィルム調の階調 */
 function post(T,R){if(!R.capabilities.isWebGL2)return null;try{
   const tri=new T.BufferGeometry();tri.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));tri.setAttribute('uv',new T.Float32BufferAttribute([0,0,2,0,0,2],2));
   const vs='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';const sm=(f,u)=>new T.ShaderMaterial({vertexShader:vs,fragmentShader:'varying vec2 v;'+f,uniforms:u,depthTest:false,depthWrite:false});
-  const half={type:T.HalfFloatType,depthBuffer:false},main=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:4}),b=[0,1,2,3].map(()=>new T.WebGLRenderTarget(4,4,half));
-  const pick=sm('uniform sampler2D t;uniform vec2 p;uniform float h;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 o=vec2(i<2?-1.:1.,mod(float(i),2.)<.5?-1.:1.);vec3 s=min(texture2D(t,v+o*p).rgb,vec3(6.));float m=max(s.r,max(s.g,s.b)),n=min(s.r,min(s.g,s.b)),k=(m-n)/max(m,.01);c+=s*mix(smoothstep(2.4,4.,m)*.5,smoothstep(1.02,1.9,m)+k*.55*smoothstep(.82,1.15,m),h);}gl_FragColor=vec4(c*.25,1.);}',{t:{value:null},p:{value:new T.Vector2()},h:{value:0}});
+  const dt=new T.DepthTexture(4,4,T.UnsignedIntType);const half={type:T.HalfFloatType,depthBuffer:false},main=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:4,depthTexture:dt}),ao=new T.WebGLRenderTarget(4,4,{depthBuffer:false}),b=[0,1,2,3].map(()=>new T.WebGLRenderTarget(4,4,half));
+  const occ=sm(`uniform sampler2D d;uniform vec4 c;uniform vec2 px;uniform float rd;
+    float Z(vec2 u){float k=texture2D(d,u).r;return c.x*c.y/(c.y-k*(c.y-c.x));}vec3 P(vec2 u){float z=Z(u);return vec3((u*2.-1.)*c.zw*z,-z);}
+    void main(){float k=texture2D(d,v).r;if(k>.99999){gl_FragColor=vec4(1.);return;}vec3 p=P(v);vec3 a=P(v+vec2(px.x,0.))-p,b=p-P(v-vec2(px.x,0.)),e=P(v+vec2(0.,px.y))-p,f=p-P(v-vec2(0.,px.y));
+      vec3 n=normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(e.z)<abs(f.z)?e:f));float z=-p.z,r=rd*2.*c.w*z,s=0.;vec2 q=mod(floor(gl_FragCoord.xy),4.);float t=(q.x*4.+q.y)*.3927+mod(q.x+q.y*2.,4.)*1.571;
+      for(int i=0;i<10;i++){float m=(float(i)+.5)/10.,g=t+float(i)*2.4;vec2 o=vec2(cos(g)*c.w/c.z,sin(g))*rd*m;vec3 w=P(v+o)-p;float l=dot(w,w);s+=max(0.,dot(w,n)-.0035*z)*r/(l+r*r*.02)*smoothstep(r*r*2.2,r*r*.5,l);}
+      gl_FragColor=vec4(vec3(clamp(1.-s*.19,0.,1.)),1.);}`,{d:{value:dt},c:{value:new T.Vector4()},px:{value:new T.Vector2()},rd:{value:.03}});
+  const pick=sm('uniform sampler2D t;uniform vec2 p;uniform float h;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 o=vec2(i<2?-1.:1.,mod(float(i),2.)<.5?-1.:1.);vec3 s=min(texture2D(t,v+o*p).rgb,vec3(6.));float m=max(s.r,max(s.g,s.b)),n=min(s.r,min(s.g,s.b)),k=(m-n)/max(m,.01);c+=s*mix(smoothstep(2.6,5.,m)*.4,smoothstep(1.02,1.9,m)+k*.55*smoothstep(.82,1.15,m),h);}gl_FragColor=vec4(c*.25,1.);}',{t:{value:null},p:{value:new T.Vector2()},h:{value:0}});
   const blur=sm('uniform sampler2D t;uniform vec2 p;void main(){vec3 c=texture2D(t,v).rgb*.227;c+=(texture2D(t,v+p*1.385).rgb+texture2D(t,v-p*1.385).rgb)*.316;c+=(texture2D(t,v+p*3.231).rgb+texture2D(t,v-p*3.231).rgb)*.0703;gl_FragColor=vec4(c,1.);}',{t:{value:null},p:{value:new T.Vector2()}});
-  const fin=sm('uniform sampler2D t,a,b;uniform float e,g;vec3 S(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(.41667))-.055,step(.0031308,c));}void main(){vec3 c=texture2D(t,v).rgb+(texture2D(a,v).rgb*.55+texture2D(b,v).rgb*.8)*g;c*=e;float l=max(c.r,max(c.g,c.b));if(l>.9){float k=.9+.1*(1.-exp(-(l-.9)*3.));c=mix(c*k/l,min(c,vec3(1.)),.55);}c=S(clamp(c,0.,1.));vec2 d=v-.5;c*=1.-dot(d,d)*.24;c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;gl_FragColor=vec4(c,1.);}',{t:{value:main.texture},a:{value:b[1].texture},b:{value:b[3].texture},e:{value:1},g:{value:1}});
+  const fin=sm(`uniform sampler2D t,a,b,o;uniform float e,g,k;uniform vec2 q;vec3 S(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(.41667))-.055,step(.0031308,c));}
+    /* 色を保ったまま明るい所だけをなだらかに丸める */
+    vec3 N(vec3 c){float x=min(c.r,min(c.g,c.b)),f=x<.08?x-6.25*x*x:.04;c-=f;float p=max(c.r,max(c.g,c.b));if(p<.72)return c;float d=.28,n=1.-d*d/(p+d-.72);c*=n/p;return mix(c,vec3(n),1.-1./(.15*(p-n)+1.));}
+    void main(){vec3 c=texture2D(t,v).rgb;if(k>0.){float s=0.;for(int i=0;i<4;i++)s+=texture2D(o,v+q*vec2(i<2?-1.:1.,mod(float(i),2.)<.5?-1.:1.)).r;s*=.25;float l=dot(c,vec3(.3,.6,.1));s=mix(s,1.,smoothstep(1.2,3.,l));c*=mix(vec3(1.),mix(vec3(s*s*.12+s*.88)*vec3(1.,1.,1.),vec3(s),.6),k);}
+      c+=(texture2D(a,v).rgb*.5+texture2D(b,v).rgb*.7)*g;c=N(c*e);c=S(clamp(c,0.,1.));c=mix(c,c*c*(3.-2.*c),.16);vec2 d=v-.5;c*=1.-dot(d,d)*.26;c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/200.;gl_FragColor=vec4(c,1.);}`,{t:{value:main.texture},a:{value:b[1].texture},b:{value:b[3].texture},o:{value:ao.texture},q:{value:new T.Vector2()},k:{value:1},e:{value:1},g:{value:1}});
   const sc=new T.Scene(),cm=new T.OrthographicCamera(-1,1,1,-1,0,1),q=new T.Mesh(tri,fin);q.frustumCulled=false;sc.add(q);const sz=new T.Vector2();let w=0,h=0;
   const run=(m,to)=>{q.material=m;R.setRenderTarget(to);R.render(sc,cm)};
-  return{render(S,cam,g){R.getDrawingBufferSize(sz);if(sz.x!==w||sz.y!==h){w=sz.x;h=sz.y;main.setSize(w,h);const a=Math.max(2,w>>2),c=Math.max(2,h>>2);b[0].setSize(a,c);b[1].setSize(a,c);b[2].setSize(a>>1||1,c>>1||1);b[3].setSize(a>>1||1,c>>1||1)}
+  return{render(S,cam,g,ak=1,rd=.03){R.getDrawingBufferSize(sz);if(sz.x!==w||sz.y!==h){w=sz.x;h=sz.y;main.setSize(w,h);ao.setSize(Math.max(2,w>>1),Math.max(2,h>>1));const a=Math.max(2,w>>2),c=Math.max(2,h>>2);b[0].setSize(a,c);b[1].setSize(a,c);b[2].setSize(a>>1||1,c>>1||1);b[3].setSize(a>>1||1,c>>1||1)}
     R.setRenderTarget(main);R.render(S,cam);const sh=R.shadowMap.autoUpdate;R.shadowMap.autoUpdate=false;pick.uniforms.t.value=main.texture;
+    if(ak>0){const t=Math.tan(cam.fov*Math.PI/360);occ.uniforms.c.value.set(cam.near,cam.far,t*cam.aspect,t);occ.uniforms.px.value.set(1/w,1/h);occ.uniforms.rd.value=rd;run(occ,ao)}
     const bl=(from,to,x,y)=>{blur.uniforms.t.value=from.texture;blur.uniforms.p.value.set(x/from.width,y/from.height);run(blur,to)};
     pick.uniforms.p.value.set(1/w,1/h);pick.uniforms.h.value=g;run(pick,b[0]);bl(b[0],b[1],1,0);bl(b[1],b[0],0,1);bl(b[0],b[1],1,0);bl(b[1],b[2],1,0);bl(b[2],b[3],0,1);bl(b[3],b[2],1.6,0);bl(b[2],b[3],0,1.6);bl(b[1],b[0],0,1);
-    fin.uniforms.a.value=b[0].texture;fin.uniforms.e.value=R.toneMappingExposure;fin.uniforms.g.value=1;run(fin,null);R.shadowMap.autoUpdate=sh}}}catch(e){console.warn(e);return null}}
+    const f=fin.uniforms;f.a.value=b[0].texture;f.e.value=R.toneMappingExposure;f.g.value=1;f.k.value=ak;f.q.value.set(1/ao.width,1/ao.height);run(fin,null);R.shadowMap.autoUpdate=sh}}}catch(e){console.warn(e);return null}}
+/* ---- 写真の素材（assets/tex, assets/sky。どれも CC0。出典は assets/CREDITS.md） ---- */
+const BASE=(()=>{const c=document.currentScript;return c&&c.src?c.src.replace(/shared\/stage3d\.js.*$/,''):'../'})();
+const AVG={"grass":[0.0604,0.1091,0.0226],"wild":[0.1269,0.1613,0.0343],"dirt":[0.1048,0.0563,0.0377],"clay":[0.2069,0.1304,0.0693],"mud":[0.1271,0.0876,0.0461],"sand":[0.7056,0.5162,0.313],"gravel":[0.1533,0.1138,0.0761],"snow":[0.7274,0.8552,0.9712],"asphalt":[0.0531,0.0556,0.0647],"concrete":[0.2432,0.2432,0.2432],"plaster":[0.3255,0.3444,0.3683],"brick":[0.2413,0.1776,0.1436],"rock":[0.0706,0.0745,0.0849],"planks":[0.0965,0.0624,0.0379],"floor":[0.3389,0.223,0.1344],"wood":[0.3514,0.2196,0.1234],"dark":[0.077,0.0486,0.0325],"fabric":[0.5474,0.5332,0.5043],"leather":[0.1233,0.0676,0.0301],"metal":[0.2888,0.2992,0.3139],"paving":[0.1152,0.1128,0.0998],"bark":[0.2637,0.2029,0.0901],"facade":[0.2496,0.2716,0.2719]};
+/* 1 枚が覆う長さ（メートル） */const SIZE={grass:1.7,wild:2.6,dirt:2.4,clay:3,mud:3,sand:4,gravel:2.6,snow:5,asphalt:2.2,concrete:3,plaster:3,brick:2.2,rock:4,planks:2.4,floor:2.6,wood:1.6,dark:1.6,fabric:.5,leather:1.2,metal:1.4,paving:2.4,bark:1.2,facade:14};
+/* 空の表：az 太陽の位置, env 環境光の強さ, sun 日ざしの倍率, hemi 補助光の倍率, bg 背景の明るさ */
+const SKYS={day:{az:.5955,env:.52,sun:1.18,hemi:.3,bg:1},dusk:{az:.532,env:.85,sun:1.2,hemi:.45,bg:1.15},night:{az:.6355,env:2,sun:1,hemi:.8,bg:1.3,tint:'#93abff'},snow:{az:.5994,env:.62,sun:1.15,hemi:.35,bg:1.5},sea:{az:.5945,env:.55,sun:1.15,hemi:.3,bg:1},beach:{az:.051,env:.55,sun:1.2,hemi:.35,bg:1},sunset:{az:.5994,env:.9,sun:1.15,hemi:.5,bg:1.25},track:{az:.5999,env:.5,sun:1.2,hemi:.3,bg:1},desert:{az:.6072,env:.4,sun:1.2,hemi:.3,bg:1},hall:{az:.8503,env:.62,sun:1,hemi:.45,bg:.4},room:{az:.6189,env:.5,sun:1,hemi:.5,bg:.6}};
+const TEX={};/* 名前 → {c,n}：読みこむまでは平均の色の 1 画素 */
+function photoTex(T,name){if(TEX[name])return TEX[name];const a=AVG[name],e=v=>Math.round(255*(v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055)),mk=(px,srgb)=>{const t=new T.DataTexture(new Uint8Array([...px,255]),1,1);if(srgb)t.colorSpace=T.SRGBColorSpace;t.needsUpdate=true;return t},o=TEX[name]={c:{value:mk(a.map(e),1)},n:{value:mk([128,128,150])}};
+  const L=new T.TextureLoader(),ld=(f,k,srgb)=>L.load(BASE+'assets/tex/'+f+'.webp',t=>{t.wrapS=t.wrapT=T.RepeatWrapping;if(srgb)t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;o[k].value=t});ld(name,'c',1);ld(name+'_n','n');return o}
+/* 色から素材の種類を推しはかる */
+function guess(T,color,o={}){const h={};new T.Color(color).getHSL(h);const d=h.h*360;if(o.metalness>.45)return'metal';if(h.s<.13)return h.l>.72?(o.snow?'snow':'plaster'):h.l<.3?'asphalt':'concrete';if(d>62&&d<175)return h.s>.18?'wild':'concrete';if(d>=175&&d<300)return o.snow&&h.l>.7?'snow':'plaster';if(d>=14&&d<=62)return h.l>.66?(o.ground?'sand':'plaster'):o.ground?(h.l<.3?'mud':'clay'):h.s>.25&&d<48?'planks':'concrete';return o.ground?'dirt':'plaster'}
+/* 素材に写真の質感を重ねる。色はもとの色のまま、明暗と凹凸だけを写真から取る。
+   s 1 枚の長さ, amt 色の効き, nrm 凹凸の効き, obj 物といっしょに動く, tri 3 方向から貼る, hue 色みも写真に寄せる */
+function photo(T,m,name,{s=SIZE[name],amt=1,nrm=1,obj=0,tri=1,hue=.0,mix2=0,alt=null}={}){const t=photoTex(T,name),u={pC:t.c,pN:t.n},t2=alt&&photoTex(T,alt);if(t2)Object.assign(u,{pC2:t2.c,pN2:t2.n});const a2=alt?AVG[alt].map(v=>(+v).toFixed(4)).join(','):'',f=v=>(+v).toFixed(4),av=AVG[name].map(f).join(',');const prev=m.onBeforeCompile;
+  m.onBeforeCompile=(q,r)=>{prev&&prev(q,r);Object.assign(q.uniforms,u);
+    q.vertexShader=q.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 pP;varying vec3 pW;').replace('#include <project_vertex>',`#include <project_vertex>
+{mat4 pm=modelMatrix;
+#ifdef USE_INSTANCING
+pm=pm*instanceMatrix;
+#endif
+${obj?'pP=position*vec3(length(pm[0].xyz),length(pm[1].xyz),length(pm[2].xyz));pW=normal;':'pP=(pm*vec4(transformed,1.)).xyz;pW=normalize(mat3(pm)*objectNormal);'}}`);
+    const smp=(uv,w)=>alt?`{vec2 u=${uv};pc+=mix(texture2D(pC2,u*.55).rgb/vec3(${a2})*vec3(${av}),texture2D(pC,u).rgb,pG)*${w};pn+=(mix(texture2D(pN2,u*.55).xyz,texture2D(pN,u).xyz,pG)-.5)*${w};}`:mix2?`{vec2 u=${uv};pc+=mix(texture2D(pC,u).rgb,texture2D(pC,u.yx*.31+.37).rgb,.42)*${w};pn+=(mix(texture2D(pN,u).xyz,texture2D(pN,u.yx*.31+.37).xyz,.25)-.5)*${w};}`:`{vec2 u=${uv};pc+=texture2D(pC,u).rgb*${w};pn+=(texture2D(pN,u).xyz-.5)*${w};}`;
+    q.fragmentShader=q.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 pP;varying vec3 pW;uniform sampler2D pC,pN;'+(alt?'uniform sampler2D pC2,pN2;float pG;':'')+(obj?'uniform mat3 normalMatrix;':'')+'vec3 pBump;float pR;').replace('#include <map_fragment>',`#include <map_fragment>
+{${alt?'pG=smoothstep(-.02,.05,diffuseColor.g-max(diffuseColor.r,diffuseColor.b*1.1));':''}vec3 pc=vec3(0.),pn=vec3(0.),q=pP*${f(1/s)};${tri?`vec3 w=pow(abs(normalize(pW)),vec3(5.));w/=w.x+w.y+w.z;if(w.y>.03)${smp('q.xz','w.y')}if(w.x>.03)${smp('q.zy','w.x')}if(w.z>.03)${smp('q.xy','w.z')}pBump=vec3(pn.x*(w.y+w.z),pn.y*(w.x+w.z),-pn.y*w.y+pn.x*w.x);`:`${smp('q.xz','1.')}pBump=vec3(pn.x,0.,-pn.y);`}
+vec3 d=pc/vec3(${av});float l=dot(pc,vec3(.3,.59,.11))/dot(vec3(${av}),vec3(.3,.59,.11));d=mix(vec3(l),d,${f(hue)});diffuseColor.rgb*=mix(vec3(1.),clamp(d,0.,2.6),${f(amt)});pR=pn.z;}`)
+     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*(1.+pR*.55),.04,1.);')
+     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>\nnormal=normalize(normal+(${obj?'vec4(normalMatrix*pBump,0.)':'viewMatrix*vec4(pBump,0.)'}).xyz*${f(1.5*nrm)});`)};
+  const pk=m.customProgramCacheKey?m.customProgramCacheKey.bind(m):null,hp=prev?String(pk&&m.hasOwnProperty('customProgramCacheKey')?pk():''):'';m.customProgramCacheKey=()=>'ph'+[name,s,amt,nrm,obj,tri,hue,mix2,alt].join('_')+hp;m.userData.photo=name;return m}
 function make(host,o){
   const T=window.THREE;const AW=o.aw,AH=o.ah,side=!!o.side;
   const cv=document.createElement('canvas');cv.className='gl';cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block';
   const R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:!!o.alpha,powerPreference:'high-performance'});const POST=o.alpha?null:post(T,R);
-  R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.toneMapping=T.LinearToneMapping;R.toneMappingExposure=(o.exposure||1.12)*.9;
+  R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.toneMapping=T.LinearToneMapping;R.toneMappingExposure=(o.exposure||1.12)*.92;
   host.insertBefore(cv,host.firstChild);
   const S=new T.Scene();
   /* 空：上下のグラデーション */
   const sky=(()=>{const c=document.createElement('canvas');c.width=4;c.height=256;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);(o.sky||['#6db9f7','#dff1ff']).forEach((k,i,a)=>g.addColorStop(i/(a.length-1),k));x.fillStyle=g;x.fillRect(0,0,4,256);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t})();
-  if(!o.alpha)S.background=sky;/* 空は光の設定に影響されない */
+  const sky0=sky;if(!o.alpha)S.background=sky;/* 写真の空を読みこむまでの下地 */
   if(o.fog)S.fog=new T.Fog(o.fog,o.fogNear||26,o.fogFar||60);
-  /* 映り込み */
+  /* 映り込み（写真の空が届くまでの仮のもの） */
   try{const pm=new T.PMREMGenerator(R),es=new T.Scene();es.background=new T.Color('#56657c');
     const pl=(c,i,x,y,z,w,h)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(i),side:T.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);es.add(m)};
     pl('#ffffff',3.2,0,9,2,9,5);pl('#cfe6ff',1.6,-9,4,0,5,8);pl('#ffe2c4',1.4,9,3,3,5,7);pl('#3b4456',1,0,-8,0,30,30);
@@ -48,10 +87,23 @@ function make(host,o){
   const sp=o.shadow||Math.max(AW,AH)*U*.78;const sunOff=sun.position.clone().sub(sun.target.position);Object.assign(sun.shadow.camera,{left:-sp,right:sp,top:sp,bottom:-sp,near:1,far:o.shadow?70:44});S.add(sun,sun.target);
 
   const cam=new T.PerspectiveCamera(o.fov||32,1,o.near||.5,o.far||200);
-  const std=(color,r=.55,m=0,x)=>new T.MeshStandardMaterial(Object.assign({color,roughness:r,metalness:m},x));
+  let K;const std=(color,r=.55,m=0,x)=>{const q=new T.MeshStandardMaterial(Object.assign({color,roughness:r,metalness:m},x));
+    /* 絵のない不透明な面には、色に合う写真の質感を自動で重ねる */
+    if(o.plain||x&&(x.map||x.plain||x.transparent||x.emissive&&x.emissiveIntensity!==0||x.vertexColors)||q.color.r>1||q.color.g>1)return q;const n=guess(T,color,{metalness:m});if(r<.3&&m<.4)return q;return photo(T,q,n,{obj:1,s:SIZE[n]*(K.unit||(o.free||o.far>250?1:1.6)),amt:n==='metal'?.6:n==='plaster'?.55:n==='wild'?.75:.8,nrm:r>.7?.9:.45})};
   const mesh=(g,m,cast=true,recv=true)=>{const q=new T.Mesh(g,m);q.castShadow=cast;q.receiveShadow=recv;return q};
-  const K={T,scene:S,cam,sun,hemi,cv,U,std,mesh,renderer:R,AW,AH};
+  K={T,photo:(m,n,p)=>photo(T,m,n,p),guess:(c,p)=>guess(T,c,Object.assign({snow:K.skyKind==='snow'},p)),scene:S,cam,sun,hemi,cv,U,std,mesh,renderer:R,AW,AH};
   K.glow=o.glow||0;/* 1 で夜の光り方 */K.add=(...a)=>{S.add(...a);return a[0]};
+  /* 写真の空。kind は SKYS の名前。空の写真から環境光も作る。opt {bg 明るさ, env, rot, keep 背景は変えない, sun, hemi} */
+  let dome=null,skN=0;K.env=(kind,p={})=>{if(o.alpha)return;const d=Object.assign({},SKYS[kind],p),my=++skN;K.skyKind=kind;K.skyD=d;const h0=K.hemi.intensity,s0=K.sun.intensity;
+    new T.TextureLoader().load(BASE+'assets/sky/'+kind+'.webp',t=>{if(my!==skN)return;t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping;t.generateMipmaps=false;t.minFilter=T.LinearFilter;
+      const az=(Math.atan2(sun.position.z-sun.target.position.z,sun.position.x-sun.target.position.x)/6.28318+.5),rot=d.rot==null?d.az-az:d.rot,FS='varying vec3 D;uniform sampler2D t;uniform float r,k,mx;uniform vec3 tn;uniform vec4 fg;void main(){vec3 n=normalize(D);vec2 u=vec2(atan(n.z,n.x)/6.28318+.5+r,asin(clamp(n.y,-1.,1.))/3.14159+.5);vec3 e=textureLod(t,u,0.).rgb,c=min(e/(1.004-e),vec3(mx))*k*tn;c=mix(c,fg.rgb,fg.a*smoothstep(.16,-.01,n.y));gl_FragColor=vec4(c,1.);}',U=(k,mx)=>({t:{value:t},r:{value:rot},k:{value:k},mx:{value:mx},tn:{value:new T.Color(d.tint||'#fff')},fg:{value:new T.Vector4(0,0,0,0)}}),VS='varying vec3 D;void main(){D=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position*10.,1.);gl_Position=p.xyww;}';
+      const mk=(k,mx)=>{const m=new T.Mesh(new T.SphereGeometry(1,48,24),new T.ShaderMaterial({vertexShader:VS,fragmentShader:FS,uniforms:U(k,mx),side:T.BackSide,depthWrite:false,fog:false}));m.frustumCulled=false;m.renderOrder=-1000;return m};
+      try{const pm=new T.PMREMGenerator(R),es=new T.Scene(),q=mk(d.env,5);es.add(q);const tm=R.toneMapping;R.toneMapping=T.NoToneMapping;const old=S.environment;S.environment=pm.fromScene(es,0,.1,100).texture;R.toneMapping=tm;pm.dispose();q.geometry.dispose();q.material.dispose();if(old&&old.dispose)old.dispose()}catch(e){console.warn(e)}
+      if(K.hemi.intensity===h0)K.hemi.intensity=h0*d.hemi;if(K.sun.intensity===s0)K.sun.intensity=s0*d.sun;
+      if(dome){S.remove(dome);dome.geometry.dispose();dome.material.uniforms.t.value.dispose();dome.material.dispose();dome=null}
+      if(!d.keep){dome=mk(d.bg,12);S.add(dome);if(!K.ownBg||S.background===K.ownBg)S.background=null}else t.dispose();K.envReady=1})};
+  /* 空の 2〜3 色から、いちばん近い写真を選ぶ */
+  K.guessSky=c=>{const L=c.map(k=>new T.Color(k)),l=q=>q.r*.3+q.g*.59+q.b*.11,a=L[0],b=L[L.length-1],m=(l(a)+l(b))/2;if(m<.1)return a.r>a.b*1.15?'room':'night';if(b.r>b.b*1.25)return l(a)>.45&&a.r>a.b?'desert':'dusk';return a.r>a.b*1.2?'room':'day'};
   /* 位置を決める：上から見るゲーム (x,y,高さ)、横から見るゲーム (x,y,奥行き) */
   K.put=(q,x,y,h=0)=>{if(side)q.position.set(x*U,(AH-y)*U,h*U);else q.position.set(x*U,h*U,y*U);return q};
   K.gy=y=>(AH-y)*U;
@@ -195,8 +247,11 @@ function make(host,o){
   K.render=dt=>{if(!W)return;for(const f of tick)f(dt);stepSparks(dt);
     for(let i=waves.length-1;i>=0;i--){const w=waves[i];w.t+=dt*2.6;const s=w.r*(1-Math.pow(1-Math.min(1,w.t),3))+.2;w.m.scale.set(s,s,s);w.m.material.opacity=Math.max(0,.85*(1-w.t));if(w.t>=1){S.remove(w.m);w.m.geometry.dispose();w.m.material.dispose();waves.splice(i,1)}}
     shake=Math.max(0,shake-dt*1.4);cam.position.copy(base);if(shake>0&&!K.calm){cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake}cam.lookAt(look);if(roll)cam.rotateZ(roll);
-    if(LV[q][1]&&POST)POST.render(S,cam,K.glow);else R.render(S,cam);
+    if(dome){dome.visible=!S.background;const f=dome.material.uniforms.fg.value;if(S.fog){f.set(S.fog.color.r,S.fog.color.g,S.fog.color.b,.85)}else f.w=0}
+    if(LV[q][1]&&POST)POST.render(S,cam,K.glow,q<1&&!o.noAO?(K.ao==null?.9:K.ao):0,K.aoR||.03);else R.render(S,cam);
     if(dt>0)adapt()};
+  /* 空の指定があり、光る世界（宇宙・水中など）でなければ写真の空にする */
+  if(!o.alpha&&o.env!==null){const k=o.env||(o.sky?K.guessSky(o.sky):null);if(k)K.env(k,(o.glow||0)>=.55&&!o.env?{keep:1,hemi:.8,sun:1}:{})}
   try{K.calm=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
   return K}
 window.Stage3D={make,supported(){try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}}};
