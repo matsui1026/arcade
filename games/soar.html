@@ -41,7 +41,7 @@ World.run({id:'soar',title:'Soar',unit:'点',net:1,lead:'下りで速さをた�
  help:[['操る','押した所から引いた向きへ機体が傾く。上へ引けば上昇、下へ引けば急降下'],['速さ','下ると速くなり、上ると遅くなる。遅すぎると機首が落ちる'],['輪','くぐると加速。続けてくぐるほど得点が増える'],['低空飛行','地面すれすれを飛ぶと加速し、得点も入る'],['上昇気流','光の柱に入ると高く舞い上がる'],['機体','3 機。ぶつかると 1 機失う']],
  stage:{fov:58,far:420,near:.2,fog:'#cfe9fb',fogNear:90,fogFar:330,noFloor:1,shadow:26,sunI:2.5,hemiI:.85},
  make(K,A){const T=K.T;let p,R,TH,BL,rnd,nz,score,life,chain,best,zone=-1,skim,dead,sk=World.stick(A,64),t=0,calls=0,boost;
-  const tree=[];const TN=900,tr1=many(K,new T.ConeGeometry(1,2.6,6),K.std('#fff',.9,0,{flatShading:true}),TN),chunkT={};
+  const tree=[];const TN=900,tr1=many(K,K.leaf('pine',1.15,2.8,4),K.leafMat('pine'),TN),chunkT={};
   const land=World.land(K,{w:190,cols:46,len:48,rows:12,n:9,h:H,cx,paint(c,x,z,y,up){const q=ZN[zi(z)%4][3];if(y<-.3)c.set(q[3]);else if(up<.72)c.set(q[2]).offsetHSL(0,0,(noise(x*.3,z*.3)-.5)*.09);else c.set(noise(x*.09,z*.09)>.5?q[0]:q[1]).offsetHSL(0,0,(noise(x*.4,z*.4)-.5)*.06)},
    built(k,z0,z1){const L=[];const r=Kit.rng(k*77+5);for(let i=0;i<72;i++){const z=lerp(z0,z1,r()),x=cx(z)+(r()-.5)*130,y=H(x,z);if(y<.3||y>26||Math.abs(H(x+1,z)-y)>1.1)continue;L.push([x,y,z,.8+r()*1.1])}chunkT[k]=L}});
   const wat=new T.Mesh(new T.PlaneGeometry(500,900),K.std('#2f8fd8',.08,.35));wat.rotation.x=-Math.PI/2;wat.position.y=-.55;wat.receiveShadow=true;K.scene.add(wat);
