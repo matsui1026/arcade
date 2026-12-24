@@ -34,6 +34,9 @@ https://matsui1026.github.io/arcade/
 | `shared/kit.js` | 共通の部品：シート、音（残響・打撃音）、振動、粒・紙吹雪、記録、ゲームごとの色 `ACC` |
 | `shared/stage3d.js` | 3D の舞台（three.js）。人形・玉・影・粒・カメラの自動調整 |
 | `shared/versus.js` | 2〜4 人の同時対戦エンジン。CPU 戦・1 台で 2 人・オンラインを共通で扱う |
+| `shared/human.js` | スポーツ用の人体。骨格・走り・投げる／打つ／跳ぶなどの動作 |
+| `shared/arena.js` | 競技場の部品：観客席、空、芝や水、カメラ、看板、得点表示 |
+| `shared/court.js` / `race.js` / `oval.js` / `diamond.js` / `bike.js` | 球技のコート、直線の競走、周回の競走、野球場、自転車 |
 | `shared/avatar.js` / `cup.js` | 着せかえの画面と顔画像、大会の進行と順位表 |
 | `shared/world.js` | 一人用 3D ゲームの土台。進行・ステージと星・指とキーの入力・重ね書き |
 | `shared/party.js` | パーティー（ゲームをまたいで続く部屋）と相手探し |

@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../shared/apple.css">
 <style>
 .board .chip{background:rgba(255,255,255,.14);color:#fff}
-.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
 .stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
 </style>
@@ -59,8 +59,8 @@ Versus.run({id:'kick',title:'Kick',min:2,max:2,cpuDef:1,split:true,
     /* 守る人が跳ぶ */
     if(S.gt<0&&(S.st==='run'&&S.t>.35||S.st==='fly')){const m=Math.hypot(+g.x||0,+g.y||0);if(g.p&&m>.3||pg.arm){pg.arm=(pg.arm||0)+dt;if(pg.arm>.07){pg.arm=0;S.gt=0;S.gd=[cl((+g.x||0)*3.5,-3.3,3.3),cl(.35+Math.max(0,-(+g.y||0))*2.5,.3,2.35)];fx('jump')}}}
     else if(S.gt>=0)S.gt+=dt;
-    if(S.st==='run'){if(press&&S.tap<0&&S.t>.3)S.tap=S.t;S.hint=S.t>RUN-.34?cl(S.ax/3,-1,1):0;
-      if(S.t>=RUN+.09){const e=S.tap<0?.2:Math.abs(S.tap-RUN),q=e<.055?0:cl((e-.055)/.16,0,1);S.just=e<.055?1:0;const ang=Math.random()*6.283,sc=q*(.35+Math.random()*.75);const tx=S.ax+Math.cos(ang)*sc,ty=Math.max(.13,S.ay+Math.sin(ang)*sc*.9+q*.12);const sp=S.just?29:mix(26,20,q);
+    if(S.st==='run'){if(press&&S.tap<0&&S.t>.3)S.tap=S.t-Versus.lag(S,a);S.hint=S.t>RUN-.34?cl(S.ax/3,-1,1):0;
+      if(S.t>=RUN+.09+(S.tap<0?Versus.lag(S,a):0)){const e=S.tap<0?.2:Math.abs(S.tap-RUN),q=e<.055?0:cl((e-.055)/.16,0,1);S.just=e<.055?1:0;const ang=Math.random()*6.283,sc=q*(.35+Math.random()*.75);const tx=S.ax+Math.cos(ang)*sc,ty=Math.max(.13,S.ay+Math.sin(ang)*sc*.9+q*.12);const sp=S.just?29:mix(26,20,q);
         const T=Math.hypot(BZ,tx)/sp;S.v=[tx/T,(ty-R)/T+4.6*T,-BZ/T];S.b=[0,R,BZ];S.st='fly';S.t=0;S.tx=tx;S.ty=ty;S.cv=cl(S.ax,-2,2)*.0;fx(S.just?'shot2':'shot')}return}
     if(S.st==='fly'){const b=S.b,v=S.v;for(let k=0;k<3;k++){const h=dt/3,z0=b[2];b[0]+=v[0]*h;v[1]-=9.2*h;b[1]+=v[1]*h;b[2]+=v[2]*h;if(b[1]<R){b[1]=R;v[1]=Math.abs(v[1])*.55;v[0]*=.9;v[2]*=.93}
         if(!S.out&&z0>.45&&b[2]<=.45){const d=S.gd||[0,1.1],q=keeper(S.gt<0?0:S.gt,S.gt<0?[0,1.15]:d);const ds=Math.min(segD(b[0],b[1],q.bx,q.by,q.hx,q.hy),Math.hypot(b[0]-q.hx,b[1]-q.hy)-.06,S.gt<0||Math.abs(d[0])<.7?segD(b[0],b[1],q.bx,.1,q.bx,1.75)-.02:9);if(ds<.31){S.out='save';v[2]=Math.abs(v[2])*(.12+Math.random()*.2);v[0]=v[0]*.3+Math.sign(b[0]-q.bx||1)*(2+Math.random()*3);v[1]=1.5+Math.random()*3;fx('save')}}

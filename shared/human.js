@@ -135,16 +135,16 @@ H.make=(K,o)=>{T=K.T;o=Object.assign({skin:0,hair:'#2a1d16',style:'short'},o);o.
     base(p,k){Tg.set(p);if(k!=null)stiff=k;return h},target(){return Tg},snap(p){Tg.set(p);P.set(p);act=null;return h},
     act(c,{sp=1,hold=false,from=0,mix=.09}={}){act={c,t:from,sp,hold,mix};return h},stop(){act=null},setT(t){if(act)act.t=t},
     /* 走る：vx,vz は世界での速さ(m/s)、yw は体の向き */
-    run(dt,vx,vz,yw,{ready,lean=1,arms=1}={}){if(yw!=null){let d=yw-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));yaw+=d*Math.min(1,dt*12)}const v=Math.hypot(vx,vz)/s,c=Math.cos(yaw),n=Math.sin(yaw),fz=(vx*n+vz*c)/s,fx=(vx*c-vz*n)/s;gait+=(Math.min(1,v/2.2)-gait)*Math.min(1,dt*10);
+    run(dt,vx,vz,yw,{ready,lean=1,arms=1}={}){dt=Math.max(0,Math.min(.1,dt||0));vx=vx||0;vz=vz||0;if(yw!=null&&yw-yw===0){let d=yw-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));yaw+=d*Math.min(1,dt*12)}const v=Math.hypot(vx,vz)/s,c=Math.cos(yaw),n=Math.sin(yaw),fz=(vx*n+vz*c)/s,fx=(vx*c-vz*n)/s;gait+=(Math.min(1,v/2.2)-gait)*Math.min(1,dt*10);
       const base=ready||REST;Tg.set(base);if(gait<.02)return h;const run=Math.min(1,Math.max(0,(v-1.6)/3.5)),st=.34+v*.085+run*.1,fr=Math.min(3.6,Math.max(1.5,v/(st*2.15)));ph+=dt*fr*Math.PI*2;const G=gait,ux=v>.1?fx/v:0,uz=v>.1?fz/v:1;
       const foot=(p,i,sd)=>{const u=((p/(Math.PI*2))%1+1)%1,sw=.42+.16*run;let a,y;if(u<1-sw){a=1-2*u/(1-sw);y=0}else{const k=(u-1+sw)/sw;a=-1+2*sm(k);y=Math.sin(k*Math.PI)*(.09+.27*run)*(1+.35*run*(k<.5?1:0));}const L=st*(.62+.2*run);Tg[i]+=(sd*(.075-.02*run)+ux*a*L-Tg[i])*G;Tg[i+1]+=(y-Tg[i+1])*G;Tg[i+2]+=(uz*(a*L-.04*run)-Tg[i+2])*G;return{a,y,u}};
       const l=foot(ph,23,1),r=foot(ph+Math.PI,26,-1);Tg[29]+=((l.y>.02?.55*run+.25:0)*(l.a<0?1:-.3)-Tg[29])*G;Tg[30]+=((r.y>.02?.55*run+.25:0)*(r.a<0?1:-.3)-Tg[30])*G;
       Tg[1]+=(-.035-.03*run+Math.abs(Math.sin(ph))*.05*(.4+run)-Tg[1])*G;Tg[3]+=(.05+.16*run*Math.max(0,uz)*lean)*G;Tg[4]+=Math.sin(ph)*-.13*G*uz;Tg[6]+=.07*run*G*lean;Tg[7]+=Math.sin(ph)*.27*G*uz;Tg[5]+=Math.cos(ph)*.03*G;Tg[9]-=.02;
       if(arms){const w=G*arms*(.45+.55*run),sL=-l.a,sR=-r.a,by=-.42+.2*run;const arm=(i,sd,q)=>{const fw=q>0;Tg[i]+=(sd*(.25-.09*Math.max(0,q)*run)-Tg[i])*w;Tg[i+1]+=(by+(fw?.16*q*run:.03)-Tg[i+1])*w;Tg[i+2]+=((.1+.05*run)+q*(.2+.12*run)-Tg[i+2])*w};arm(11,1,sL);arm(14,-1,sR)}
       return h},
-    update(dt){clock+=dt;const k=1-Math.exp(-dt*stiff);
+    update(dt){dt=Math.max(0,Math.min(.1,dt||0));clock+=dt;const k=1-Math.exp(-dt*stiff);
       if(act){act.t+=dt*act.sp;aw=Math.min(1,aw+dt/act.mix);H.at(act.c,act.t,A);if(act.t>=act.c.d&&!act.hold)act=null}else aw=Math.max(0,aw-dt/.16);
-      const w=sm(aw);for(let i=0;i<N;i++){const t=Tg[i]+(A[i]-Tg[i])*w;P[i]+=(t-P[i])*(act?Math.max(k,1-Math.exp(-dt*60)):k)}
+      const w=sm(aw);for(let i=0;i<N;i++){const t=Tg[i]+(w?(A[i]-Tg[i])*w:0);/* 値が壊れた姿勢は使わない */if(t-t!==0)continue;P[i]+=(t-P[i])*(act?Math.max(k,1-Math.exp(-dt*60)):k)}
       const br=Math.sin(clock*1.9+idle)*.006,b=bones,p=P;
       B.position.y=HIP+p[43];B.rotation.set(p[39],p[40],p[41],'YXZ');g.rotation.y=yaw;
       b[0].position.set(p[0],HIP+p[1]+br*.4,p[2]);b[0].quaternion.setFromEuler(e1.set(p[3],p[4],p[5],'YXZ'));
@@ -170,7 +170,7 @@ H.dress=(K,h,code)=>{code=String(code||'0.0.0');if(h.av===code)return;h.av=code;
 H.LOOK=[{skin:0,hair:'#1d1512',style:'short'},{skin:3,hair:'#120d0b',style:'buzz',beard:1},{skin:1,hair:'#6a4526',style:'pony'},{skin:4,hair:'#0e0b0a',style:'short'},{skin:0,hair:'#c79a52',style:'bun'},{skin:2,hair:'#1a1310',style:'short',beard:1},{skin:1,hair:'#8a3f1f',style:'short'},{skin:2,hair:'#231814',style:'pony'}];
 H.look=(i,x)=>Object.assign({},H.LOOK[((i%8)+8)%8],x);
 /* 対戦ゲーム用：着せかえを席に合わせて更新する */
-H.seat=(K,h,i)=>{const a=K.seatAv&&K.seatAv[i];if(a&&h.av!==a)H.dress(K,h,a)};
+H.seat=(K,h,i)=>{const a=K.seatAv&&K.seatAv[i];if(a&&h.av!==a&&!(K.seatAv.solo&&i>0)/* 相手がコンピューターなら競技らしい姿のまま */)H.dress(K,h,a)};
 })();
 /* どの競技でも使う動作 */
 (()=>{const H=window.Human,P=H.pose,C=H.clip,M=H.M={};
@@ -186,7 +186,7 @@ M.clap=C([[0,{lh:[.1,-.12,.38],rh:[-.1,-.12,.38]}],[.13,{lh:[.025,-.1,.38],rh:[-
 /* 右足で蹴る（当たるのは .3 秒） */
 M.kick=C([[0,{lf:[.12,.1,.2],rf:[-.1,.02,-.38],fp:[-.2,.6],hip:[0,-.06,-.02],hr:[-.08,-.25,0],lh:[.5,-.05,.05],rh:[-.42,-.28,-.12],sp:[0,.2,0]}],[.14,{lf:[.13,0,.02],rf:[-.16,.42,-.5],fp:[0,.9],hr:[-.12,-.42,.1],sp:[-.08,.5,0],lh:[.52,.04,.15],rh:[-.4,-.25,-.25],hip:[0,-.1,-.12]}],[.3,{rf:[-.07,.08,.34],fp:[0,.75],hr:[.05,.18,.08],sp:[.22,-.2,0],hip:[0,-.07,-.02],lh:[.4,-.1,-.12],rh:[-.4,-.12,.22],look:[.25,0]}],[.46,{rf:[.1,.72,.72],fp:[.35,.6],hr:[-.05,.45,.1],sp:[.35,-.5,0],hip:[0,.02,.05],lh:[.35,-.2,-.25],rh:[-.3,-.02,.35],look:[0,0]}],[.75,{rf:[-.02,.2,.45],fp:[.2,.1],hr:[.05,.2,0],hip:[0,-.04,.1],sp:[.15,-.2,0]}],[1,P({rf:[-.13,0,.2],lf:[.12,0,0]})]]);
 /* 跳びつく：side=+1 は自分の左。高さ y。t=0..0.45 で伸びきる */
-M.dive=(side,y,far)=>{const s=side,lo=y<.75,hi=y>1.55,an=lo?1.42:hi?.72:1.08,ex=Math.min(1,far);const base={hip:[0,-.24,0],hr:[.25,0,0],sp:[.2,0,0],lf:[.24,0,.05],rf:[-.24,0,.05],lh:[.3,-.25,.3],rh:[-.3,-.25,.3]};const c=C([[0,base],[.12,{hip:[.12,-.36,0],hr:[.2,0,-.3],lf:[.34,0,.05],rf:[-.26,0,0],lh:[.35,-.05,.25],rh:[-.05,-.05,.35]}],[.34,{all:[0,0,-an*ex],lift:lo?-.3:hi?.42:.12,hip:[0,0,0],hr:[0,0,0],sp:[.02,.15,-.12],lf:[.16,.16,-.12],rf:[-.02,.34,-.3],fp:[.7,.8],lh:[.16,.52,.14],rh:[-.02,.5,.2],le:[.8,.1,.2],re:[-.6,.2,.4],look:[-.1,.2]}],[.5,{}],[.78,{all:[0,0,-1.5*ex],lift:-.78,lh:[.18,.46,.2],rh:[0,.42,.25]}],[1.6,{lh:[.2,.2,.3],rh:[-.05,.15,.32],rf:[-.05,.2,-.1]}]]);return s>0?c:H.flipClip(c)};
+M.dive=(side,y=.8,far=1)=>{const s=side,lo=y<.75,hi=y>1.55,an=lo?1.42:hi?.72:1.08,ex=Math.min(1,far);const base={hip:[0,-.24,0],hr:[.25,0,0],sp:[.2,0,0],lf:[.24,0,.05],rf:[-.24,0,.05],lh:[.3,-.25,.3],rh:[-.3,-.25,.3]};const c=C([[0,base],[.12,{hip:[.12,-.36,0],hr:[.2,0,-.3],lf:[.34,0,.05],rf:[-.26,0,0],lh:[.35,-.05,.25],rh:[-.05,-.05,.35]}],[.34,{all:[0,0,-an*ex],lift:lo?-.3:hi?.42:.12,hip:[0,0,0],hr:[0,0,0],sp:[.02,.15,-.12],lf:[.16,.16,-.12],rf:[-.02,.34,-.3],fp:[.7,.8],lh:[.16,.52,.14],rh:[-.02,.5,.2],le:[.8,.1,.2],re:[-.6,.2,.4],look:[-.1,.2]}],[.5,{}],[.78,{all:[0,0,-1.5*ex],lift:-.78,lh:[.18,.46,.2],rh:[0,.42,.25]}],[1.6,{lh:[.2,.2,.3],rh:[-.05,.15,.32],rf:[-.05,.2,-.1]}]]);return s>0?c:H.flipClip(c)};
 /* 右手で投げる（離すのは .42 秒） */
 M.throw=C([[0,{hr:[0,-.9,0],sp:[0,-.5,0],look:[0,0],rh:[-.3,-.05,-.1],lh:[.3,.05,.3],lf:[.1,.12,.25],rf:[-.12,0,-.12]}],[.18,{hr:[0,-.95,0],sp:[-.05,-.6,0],rh:[-.42,.2,-.2],re:[-1,-.2,-.6],lf:[.12,.03,.5],hip:[0,-.1,.08],lh:[.4,.1,.32]}],[.34,{hr:[.05,-.1,0],sp:[-.1,-.35,.1],rh:[-.38,.36,-.06],lf:[.12,0,.55],hip:[0,-.14,.24],lh:[.32,-.15,.15]}],[.42,{hr:[.12,.25,0],sp:[.15,.3,.1],rh:[-.25,.42,.36],hip:[0,-.12,.34]}],[.58,{hr:[.3,.6,0],sp:[.4,.7,0],rh:[.18,-.35,.4],lh:[.3,-.25,-.1],hip:[0,-.12,.42],rf:[-.1,.2,-.1],fp:[0,.8]}],[.95,P({hip:[0,-.06,.45],lf:[.14,0,.5],rf:[-.14,0,.4]})]]);
 /* 両手を上げて取る */

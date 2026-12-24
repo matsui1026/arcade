@@ -37,7 +37,7 @@ function lerp(a,b,k){
   if(a&&b&&typeof a==='object'&&typeof b==='object'&&!Array.isArray(a)&&!Array.isArray(b)){const r={};for(const k2 in b)r[k2]=(k2 in a)?lerp(a[k2],b[k2],k):b[k2];return r}
   return b}
 
-const V={COLORS,lerp,pack};window.Versus=V;
+/* 通信の遅れ（秒）：離れた端末の人が見ていた時刻と、いまの時刻との差。打つ間合いの判定から引く */const lag=(S,I)=>I&&I.z>0?Math.max(0,Math.min(.35,S.tt-I.z)):0;const V={COLORS,lerp,pack,lag};window.Versus=V;
 V.run=function(G){
   const $=id=>document.getElementById(id);
   const ID=G.id,AW=G.aw||1,AH=G.ah||1,MIN=G.min||2,MAX=G.max||4;
@@ -114,7 +114,7 @@ V.run=function(G){
     const a=mk(myIn,local?0:null);a.id='vsA';ctlBox.appendChild(a);
     if(local){const b2=mk(in2,1,SIDE?'':'vsA2');if(SIDE)ctlBox.appendChild(b2);else board.appendChild(b2)}}
   controls();
-  function inOut(){return{k:myIn.k,x:r3(myIn.x),y:r3(myIn.y),a:myIn.a,c:myIn.c,px:r3(myIn.px),py:r3(myIn.py),p:myIn.p}}
+  function inOut(){return{k:myIn.k,x:r3(myIn.x),y:r3(myIn.y),a:myIn.a,c:myIn.c,px:r3(myIn.px),py:r3(myIn.py),p:myIn.p,z:online&&info&&!info.host&&shownS&&shownS.tt>0?r3(shownS.tt):undefined}}
   function sendIn(){if(online&&info&&!info.host&&me>=0)Net.input(inOut())}
   const NONE={k:0,x:0,y:0,a:0,c:0,px:AW/2,py:AH/2,p:0};
 
@@ -137,7 +137,7 @@ V.run=function(G){
       else ins.push(i===0?inOut():local&&i===1?Object.assign({},in2):NONE)}
     G.step(S,ins,dt,fx);
     const res=G.result(S);if(res){S.ph='end';S.res=res}}
-  function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  function frame(now){const dt=Math.max(0,Math.min(.05,(now-last)/1000||0));last=now;
     keyPoint(dt);
     const sim=S&&!paused&&phase==='run'&&(!online||(info&&info.host));
     if(sim){acc+=dt;let k=0;while(acc>=1/60&&k<5){hostTick(1/60);acc-=1/60;k++}if(k===5)acc=0;
