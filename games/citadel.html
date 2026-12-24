@@ -49,7 +49,7 @@ const EN=[{n:'歩兵',h:26,v:1.15,g:5,s:.26,c:'#ff7a6b'},{n:'疾風',h:18,v:2.1,
 const MAP=[['草原のとりで',[[2,4],[6,4],[4,7],[2,9],[6,9]],'#7cc75f','#6fba53'],['砂の谷',[[0,3],[1,3],[2,3],[6,3],[7,3],[8,3],[3,7],[4,7],[5,7],[0,10],[8,10]],'#e6bd78','#dcb06a'],['雪の関所',[[4,2],[4,3],[1,5],[2,5],[6,5],[7,5],[4,8],[4,9],[1,10],[7,10]],'#e9f2fb','#d9e6f4']];
 World.run({id:'citadel',title:'Citadel',unit:'星',lead:'砲台を並べて迷路を作り、20 の波からとりでを守り抜く。',
  help:[['建てる','下の砲台を選び、ます目をタップ。砲台は壁にもなる'],['育てる','建てた砲台をタップすると、強化と売却ができる'],['道','敵は最短の道を選び直す。完全にふさぐことはできない'],['早送り','「次の波」を早く押すほど、資金のおまけが多い']],
- stages:{n:3,label:'地図',name:i=>MAP[i][0]},stage:{fov:34,far:120,sky:['#5fb2ff','#e6f6ff'],shadow:9.5,noFloor:1,sunI:2.6},
+ stages:{n:3,label:'地図',name:i=>MAP[i][0]},stage:{fov:34,far:160,lawn:1.2,sky:['#5fb2ff','#e6f6ff'],shadow:9.5,noFloor:1,sunI:2.6},
  make(K,A){const T=K.T;const cx=c=>c-(CW-1)/2,cz=r=>r-(CH-1)/2;const ctl=document.getElementById('controls');
   let g,dist,es,sh,tw,gold,life,wave,gap,q,qt,sel,pick,spd=1,t,map,grp,fxs=[],over,kills,paid=1,hov=null,lastUI='';
   const std=K.std;

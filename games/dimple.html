@@ -56,7 +56,7 @@ const HO=[
 const TH=[['#7ad06b','#6cc45e','#8fd8ff','#e8f8ff','#f6efe0'],['#f0a94f','#e89c40','#ff9f7a','#ffe4c0','#fff4df'],['#5b7cf0','#4f6ee2','#0f1440','#5a3f9a','#cfd6ff']];
 World.run({id:'dimple',title:'Dimple',unit:'点',net:1,lead:'空にうかぶ 9 つの島を、少ない打数でまわる。坂、池、風車が行く手をはばむ。',
  help:[['打つ','画面を引いて、はなす。引いた長さが強さ、点線が向き'],['坂','上りでは遅く、下りでは速くなる。強く打てば段から飛べる'],['砂と氷','砂では止まりやすく、氷では止まらない'],['池','落ちると、打つ前の場所へもどって 1 打ふえる'],['点','規定打数ちょうどで 100 点。1 打少ないごとに 25 点増える'],['ホールインワン','さらに 50 点']],
- stage:{fov:36,far:160,noFloor:1,shadow:11,sunI:2.3,hemiI:.85,sky:[TH[0][2],TH[0][3]]},
+ stage:{fov:36,far:160,lawn:3,noFloor:1,shadow:11,sunI:2.3,hemiI:.85,sky:[TH[0][2],TH[0][3]]},
  make(K,A){const T=K.T;let L,hi,ho,M,HT,b,st,score,t,rnd,aim,grp=null,obj=[],ph,wt,cam={x:0,y:9,z:9,lx:0,lz:0},res,shots,C,R,flag;
   const V=(c,r)=>r<0||c<0||r>=R||c>=C?' ':M[r][c]||' ';
   /* 坂の低い側の高さを先に求める */
