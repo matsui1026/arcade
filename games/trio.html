@@ -314,14 +314,14 @@ function draw(now,dt){const ctx=view.ctx,W=view.w,H=view.h;ctx.clearRect(0,0,W,H
     drawSpr(ctx,sprite(t.type,!isFree(id)),cx,cy-(1-ap)*14,w*(.85+.15*ap),Math.max(.04,sx),ap)}
   /* 脇の棚 */
   const sy=geo.shelfY+geo.shelfH/2;
-  if(!vshelf.length&&picks===0&&state==='play'){ctx.fillStyle=C.ink2;ctx.font='500 13px -apple-system,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  if(!vshelf.length&&picks===0&&state==='play'){ctx.fillStyle='rgba(255,255,255,.9)';ctx.font='600 13px -apple-system,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillText('明るいタイルをタップしてトレイへ',W/2,sy)}
   step(vshelf,shelfC,now,dt);for(const v of vshelf)drawSpr(ctx,sprite(v.type,false),v.cx,v.cy,v.cw);
   /* トレイ */
   const tw=Math.min(W-24,SLOTS*geo.slot+10),tx=(W-tw)/2,ty=geo.trayY,warn=tray.length>=SLOTS-2&&state!=='clear';
-  ctx.fillStyle=C.card;ctx.beginPath();ctx.roundRect(tx,ty,tw,geo.trayH,16);ctx.fill();
+  ctx.fillStyle=Kit.Tex.paint(ctx,'wood',260,'#8a5a34',C.card);ctx.beginPath();ctx.roundRect(tx,ty,tw,geo.trayH,12);ctx.fill();
   if(warn){const a=RM?.8:.45+.45*Math.sin(now/140);ctx.strokeStyle=rgba(C.red,a);ctx.lineWidth=2.5;ctx.stroke();ctx.fillStyle=rgba(C.red,.06*a);ctx.fill()}
-  for(let i=0;i<SLOTS;i++){const [cx,cy,w]=trayC(i,SLOTS),h=w*AR;ctx.fillStyle=i>=SLOTS-2&&warn?rgba(C.red,.12):C.fill;ctx.beginPath();ctx.roundRect(cx-w/2,cy-h/2,w,h,w*.22);ctx.fill()}
+  for(let i=0;i<SLOTS;i++){const [cx,cy,w]=trayC(i,SLOTS),h=w*AR;ctx.fillStyle=i>=SLOTS-2&&warn?rgba(C.red,.4):'rgba(40,20,8,.34)';ctx.beginPath();ctx.roundRect(cx-w/2,cy-h/2,w,h,w*.22);ctx.fill()}
   step(vtray,trayC,now,dt);
   for(const v of vtray){if(v.gone&&now>=v.gone){const u=(now-v.gone)/(RM?120:260);
       if(u>=1){if(!v.dead){v.dead=1;if(v===v.mid){burst(v.cx,v.cy,C[ICONS[v.type][1]],RM?6:22,170);burst(v.cx,v.cy,C.yellow,RM?0:8,90);Kit.chord([659.25,783.99,1046.5],.1,'sine',.06,.04);Kit.buzz(10)}}continue}

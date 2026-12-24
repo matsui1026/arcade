@@ -337,7 +337,7 @@ function build(){if(!G.cs)return;const cs=G.cs,r=cs*.41,dark=isDark();spr.r=r;
   /* ガラスの盤（穴あき） */
   const bw=G.w,bh=G.h,R=cs*.36,hr=cs*.385,[c,g]=mkc(bw,bh);const holes=()=>{for(let cc=0;cc<7;cc++)for(let rr=0;rr<6;rr++){const x=G.m+(cc+.5)*cs,y=G.m+(rr+.5)*cs;g.moveTo(x+hr,y);g.arc(x,y,hr,0,7)}};
   const plate=()=>{g.beginPath();g.roundRect(0,0,bw,bh,R);holes()};
-  const blue=C.blue;let gr=g.createLinearGradient(0,0,bw*.3,bh);gr.addColorStop(0,rgba(mix(blue,C.cyan,.35),dark?.62:.6));gr.addColorStop(1,rgba(mix(blue,C.indigo,.3),dark?.58:.52));
+  const blue=C.blue;let gr=g.createLinearGradient(0,0,bw*.3,bh);gr.addColorStop(0,rgba(mix(blue,C.cyan,.18),.96));gr.addColorStop(1,rgba(mix(blue,'rgb(10,20,70)',.45),.98));
   plate();g.fillStyle=gr;g.fill('evenodd');
   g.save();plate();g.clip('evenodd');gr=g.createLinearGradient(0,0,0,bh);gr.addColorStop(0,'rgba(255,255,255,.32)');gr.addColorStop(.35,'rgba(255,255,255,.04)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,bw,bh);
   g.beginPath();g.moveTo(bw*.55,0);g.lineTo(bw*.75,0);g.lineTo(bw*.35,bh);g.lineTo(bw*.15,bh);g.closePath();g.fillStyle='rgba(255,255,255,.07)';g.fill();g.restore();
@@ -346,7 +346,7 @@ function build(){if(!G.cs)return;const cs=G.cs,r=cs*.41,dark=isDark();spr.r=r;
     g.lineWidth=Math.max(1,cs*.03);g.strokeStyle='rgba(255,255,255,.55)';g.beginPath();g.arc(x,y,hr,Math.PI*.1,Math.PI*.9);g.stroke()}
   g.lineWidth=1.2;g.strokeStyle='rgba(255,255,255,.55)';g.beginPath();g.roundRect(.6,.6,bw-1.2,bh-1.2,R);g.stroke();
   g.strokeStyle='rgba(0,0,0,.18)';g.beginPath();g.roundRect(0,1.5,bw,bh-1.5,R);g.stroke();
-  spr.plate=c;spr.back=mix(C.card,dark?'rgb(0,0,0)':C.blue,dark?.35:.07)}
+  spr.plate=c;spr.back='rgb(58,38,25)'}
 function drawDisc(g,x,y,t,a=1,sc=1){const S=spr.S*sc;g.globalAlpha=a;g.drawImage(spr[t],x-S/2,y-S/2,S,S);g.globalAlpha=1}
 let lastT=performance.now();
 function frame(t){const dt=Math.min(.05,(t-lastT)/1000);lastT=t;draw(t,dt);requestAnimationFrame(frame)}

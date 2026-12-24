@@ -308,25 +308,25 @@ function burst(x,y,cols,n,up){for(let i=0;i<n;i++){const a=up?-Math.PI/2+(Math.r
 function rr(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)}
 const ease=u=>1-(1-u)*(1-u);
 function drawFloor(c){const g=cs*.03;for(let i=0;i<L.t.length;i++){if(L.t[i]!==T.FLOOR)continue;const x=ox+(i%L.w)*cs,y=oy+(i/L.w|0)*cs;
-    c.fillStyle=A(C.ink,.06);c.fillRect(x,y,cs,cs);rr(c,x+g,y+g,cs-2*g,cs-2*g,cs*.12);c.fillStyle=C.card2;c.fill()}
+    c.fillStyle=A(C.ink,.06);c.fillRect(x,y,cs,cs);c.fillStyle=Kit.Tex.paint(c,'floor',cs*4,'#a08a70',C.card2);c.fillRect(x,y,cs,cs);c.strokeStyle='rgba(0,0,0,.18)';c.lineWidth=1;c.strokeRect(x,y,cs,cs)}
   c.fillStyle=A(C.ink,.09);for(let i=0;i<L.t.length;i++)if(L.t[i]===T.FLOOR){const x=ox+(i%L.w+.5)*cs,y=oy+((i/L.w|0)+.5)*cs;c.beginPath();c.arc(x,y,Math.max(1,cs*.025),0,TAU);c.fill()}}
 function drawGoal(c,i,now,lit){const x=cx(i),y=cy(i),pu=RM?.5:.5+.5*Math.sin(now/420+i);
   const gr=c.createRadialGradient(x,y,0,x,y,cs*.46);gr.addColorStop(0,A(C.yellow,lit?.65:.38+pu*.12));gr.addColorStop(1,A(C.yellow,0));c.fillStyle=gr;c.fillRect(x-cs/2,y-cs/2,cs,cs);
   c.beginPath();c.arc(x,y,cs*.27,0,TAU);c.strokeStyle=A(C.orange,.75+pu*.25);c.lineWidth=Math.max(1.5,cs*.05);c.stroke();
   c.beginPath();c.arc(x,y,cs*.09,0,TAU);c.fillStyle=C.orange;c.fill()}
 function drawWall(c,i){const x=ox+(i%L.w)*cs,y=oy+(i/L.w|0)*cs,g=cs*.03,dep=cs*.16;
-  c.save();c.shadowColor='rgba(0,0,0,.18)';c.shadowBlur=cs*.12;c.shadowOffsetY=cs*.05;rr(c,x+g,y+g,cs-2*g,cs-2*g,cs*.2);c.fillStyle=C.grey;c.fill();c.restore();
-  rr(c,x+g,y+g,cs-2*g,cs-2*g-dep,cs*.2);c.fillStyle=C.card;c.fill();c.fillStyle=A(C.grey,.35);c.fill();
+  c.save();c.shadowColor='rgba(0,0,0,.18)';c.shadowBlur=cs*.12;c.shadowOffsetY=cs*.05;rr(c,x,y,cs,cs,cs*.05);c.fillStyle=Kit.Tex.paint(c,'brick',cs*3,'#7a4a38',C.grey);c.fill();c.restore();c.fillStyle='rgba(0,0,0,.42)';rr(c,x,y,cs,cs,cs*.05);c.fill();
+  rr(c,x,y,cs,cs-dep,cs*.05);c.fillStyle=Kit.Tex.paint(c,'brick',cs*3,'#a86a52',C.card);c.fill();
   const hl=c.createLinearGradient(x,y,x,y+cs*.6);hl.addColorStop(0,'rgba(255,255,255,.35)');hl.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=hl;c.fill()}
 const HUES=()=>[C.blue,C.purple,C.teal,C.pink];
 function drawBox(c,x,y,k,b,now){const s=cs*.84,dep=cs*.13,x0=x-s/2,y0=y-s/2+dep*.35,on=L.g[b],dd=deadSet.has(b);
   const col=dd?C.red:HUES()[k%4];
   c.save();c.shadowColor=on?A(C.yellow,.9):'rgba(0,0,0,.25)';c.shadowBlur=on?cs*(.35+(RM?0:.1*Math.sin(now/300))):cs*.16;c.shadowOffsetY=on?0:cs*.06;
-  rr(c,x0,y0,s,s,cs*.18);c.fillStyle=A(col,.92);c.fill();c.restore();
-  rr(c,x0,y0,s,s-dep,cs*.18);c.fillStyle=A(col,.62);c.fill();
-  const gl=c.createLinearGradient(x0,y0,x0+s,y0+s);gl.addColorStop(0,'rgba(255,255,255,.55)');gl.addColorStop(.45,'rgba(255,255,255,.08)');gl.addColorStop(1,'rgba(255,255,255,.22)');c.fillStyle=gl;c.fill();
-  c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=Math.max(1,cs*.025);rr(c,x0+cs*.08,y0+cs*.08,s-cs*.16,s-dep-cs*.16,cs*.12);c.stroke();
-  c.beginPath();c.moveTo(x0+s*.24,y0+s*.2);c.lineTo(x0+s*.5,y0+s*.2);c.strokeStyle='rgba(255,255,255,.85)';c.lineWidth=cs*.06;c.lineCap='round';c.stroke();
+  rr(c,x0,y0,s,s,cs*.05);c.fillStyle='#4a2f1c';c.fill();c.restore();
+  c.save();c.translate(x0,y0);rr(c,0,0,s,s-dep,cs*.05);c.fillStyle=Kit.Tex.paint(c,'planks',s*1.6,dd?'#b04a3a':'#b98650',A(col,.62));c.fill();c.strokeStyle='#5d3c22';c.lineWidth=cs*.07;c.strokeRect(cs*.05,cs*.05,s-cs*.1,s-dep-cs*.1);c.lineWidth=cs*.055;c.beginPath();c.moveTo(cs*.06,cs*.06);c.lineTo(s-cs*.06,s-dep-cs*.06);c.stroke();c.fillStyle=A(col,.9);c.fillRect(s*.34,(s-dep)*.4,s*.32,(s-dep)*.2);c.restore();rr(c,x0,y0,s,s-dep,cs*.05);
+  const gl=c.createLinearGradient(x0,y0,x0+s,y0+s);gl.addColorStop(0,'rgba(255,240,210,.28)');gl.addColorStop(.5,'rgba(255,255,255,0)');gl.addColorStop(1,'rgba(0,0,0,.22)');c.fillStyle=gl;c.fill();
+  c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=Math.max(1,cs*.025);c.beginPath();
+  c.beginPath();c.moveTo(x0+s*.24,y0+s*.2);c.lineTo(x0+s*.5,y0+s*.2);c.lineCap='round';
   if(on){const gr=c.createRadialGradient(x,y-dep*.3,0,x,y-dep*.3,s*.42);gr.addColorStop(0,'rgba(255,255,255,.9)');gr.addColorStop(.35,A(C.yellow,.75));gr.addColorStop(1,A(C.yellow,0));c.fillStyle=gr;c.beginPath();c.arc(x,y-dep*.3,s*.42,0,TAU);c.fill()}
   if(dd){c.beginPath();const r=s*.15,yy=y-dep*.3;c.moveTo(x-r,yy-r);c.lineTo(x+r,yy+r);c.moveTo(x+r,yy-r);c.lineTo(x-r,yy+r);c.strokeStyle='rgba(255,255,255,.95)';c.lineWidth=cs*.07;c.stroke()}}
 function drawBot(c,x,y,d,now,moving){const r=cs*.33,bob=moving&&!RM?Math.sin(now/45)*cs*.015:0,ang=[-Math.PI/2,0,Math.PI/2,Math.PI][d];

@@ -383,9 +383,9 @@ function drawCar(c,x,y,a,col,o={}){const l=CL*k,w=CWD*k,dark=isDark();c.save();c
     c.fillStyle='rgba(255,170,20,.25)';for(const sx of [-1,1])for(const sy of [-1,1]){c.beginPath();c.arc(sx*l*.46,sy*w*.44,k*1.6,0,TAU);c.fill()}}
   c.restore()}
 function paintBg(){const w=view.w,h=view.h,d=view.dpr;bgC.width=Math.round(w*d);bgC.height=Math.round(h*d);const c=bgC.getContext('2d');c.setTransform(d,0,0,d,0,0);
-  const dark=isDark(),R=Kit.rng('lot-'+stage),asp=dark?mix(C.card2,C.bg,.35):mix(C.grey,C.card,.4),line=dark?'rgba(255,255,255,.62)':'rgba(255,255,255,.98)';
-  c.fillStyle=dark?C.card:mix(C.card,C.bg,.6);c.fillRect(0,0,w,h);
-  c.fillStyle=asp;rr(c,X(0),Y(0),W*k,H*k,10);c.fill();
+  const dark=isDark(),R=Kit.rng('lot-'+stage),asp=dark?mix(C.card2,C.bg,.35):mix(C.grey,C.card,.4),line='rgba(255,255,255,.86)';
+  c.fillStyle=Kit.Tex.paint(c,'concrete',190,'#8f8c86',mix(C.card,C.bg,.6));c.fillRect(0,0,w,h);
+  c.fillStyle=Kit.Tex.paint(c,'asphalt',170,'#4d4f54',asp);rr(c,X(0),Y(0),W*k,H*k,10);c.fill();
   for(let i=0;i<W*H/6;i++){c.fillStyle=R()<.5?'rgba(0,0,0,'+(dark?.25:.05)+')':'rgba(255,255,255,'+(dark?.04:.18)+')';c.fillRect(X(R()*W),Y(R()*H),.9,.9)}
   c.strokeStyle=dark?'rgba(255,255,255,.12)':'rgba(0,0,0,.1)';c.lineWidth=2;rr(c,X(0),Y(0),W*k,H*k,10);c.stroke();
   if(!L){bgKey='x';return}

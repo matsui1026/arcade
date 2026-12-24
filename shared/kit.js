@@ -62,7 +62,7 @@ const FX=(()=>{let cv=null,cx=null,ps=[],raf=0,last=0,full=false;
   function run(){if(raf)return;ensure();const d=Math.min(2,devicePixelRatio||1);cv.width=innerWidth*d;cv.height=innerHeight*d;cx.setTransform(d,0,0,d,0,0);last=performance.now();raf=requestAnimationFrame(tick)}
   function tick(t){const dt=Math.min(.04,(t-last)/1000);last=t;cx.clearRect(0,0,innerWidth,innerHeight);
     ps=ps.filter(p=>(p.t+=dt)<p.l);
-    for(const p of ps){const k=p.t/p.l;
+    for(const p of ps){if(p.t<0)continue;const k=p.t/p.l;
       if(p.k==='ring'){cx.globalAlpha=(1-k)*p.a;cx.strokeStyle=p.c;cx.lineWidth=2.5*(1-k)+.5;cx.beginPath();cx.arc(p.x,p.y,p.r0+(p.r1-p.r0)*(1-Math.pow(1-k,3)),0,7);cx.stroke();continue}
       p.vy+=p.g*dt;p.vx*=1-p.f*dt;p.vy*=1-p.f*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=p.vr*dt;
       cx.globalAlpha=Math.min(1,(1-k)*2.2);cx.fillStyle=p.c;
@@ -101,6 +101,15 @@ const Music=(()=>{let on=store.get('arcade-music','1')!=='0',m=null,tm=0,st=0,nx
 const MU={calm:'kiln kite truss topple vector final carrom scope fairway arrow curl swell plunge regatta tactic bank caddy decoy silho sluice junction haul dimple soar tumble strata bloom orbit hexa pixel trio deck nine sonar flip five checkers fuse gem crate grove tide beam valet terra chess works span cake dress scoop',race:'whip futsal spin shuttle swat tryline halfpipe telemark dunk skate keirin crawl hurdle dash rally sling scram spike gallop ascend gravel swish wake carve charge turbo lap slope derby cross',night:'drone dart haunt riposte abyss tilt tenpin flux shade bumper nova vault coil beam raid ace orbit',brave:'wreck digger slice draw pitch kick clamber javelin bend spar horde flock breach claim rampart treads rack colossus onslaught shaft beacon wings rotor crypt citadel armada delve crown boom flag'};
 
 let CR=null;/* 客席の音 */
+/* 写真の素地：平面で描くゲームの盤に、木・布・石・芝などの写真を敷く。Tex.paint(ctx,名前,1 枚の大きさ,色,代わりの塗り) */
+const TXB=((document.currentScript&&document.currentScript.src)||'').replace(/shared\/[^/]*$/,'')+'assets/tex/';
+const Tex=(()=>{const I={},T={};const load=n=>I[n]||(I[n]=(()=>{const o={ok:0},i=new Image();i.onload=()=>{o.ok=1;o.i=i;clearTimeout(load.t);load.t=setTimeout(()=>dispatchEvent(new Event('resize')),60)};i.src=TXB+n+'.webp';return o})());
+  const rgb=c=>{if(!c)return null;if(c[0]==='#'){c=c.length<5?'#'+[...c.slice(1)].map(x=>x+x).join(''):c;return[1,3,5].map(k=>parseInt(c.substr(k,2),16))}return c.match(/[\d.]+/g).slice(0,3).map(Number)};
+  const tile=(n,tint,h=.3,con=1)=>{const o=load(n);if(!o.ok)return null;const t=rgb(tint),k=n+(t?t.map(v=>v>>2):'')+h+con;if(T[k])return T[k];const N=512,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(o.i,0,0,N,N);if(t){let d;try{d=g.getImageData(0,0,N,N)}catch(e){return T[k]=c}const a=d.data;let r=0,q=0,b=0;for(let i=0;i<a.length;i+=16){r+=a[i];q+=a[i+1];b+=a[i+2]}const m=a.length/16;r=r/m||1;q=q/m||1;b=b/m||1;const L=r*.3+q*.59+b*.11;for(let i=0;i<a.length;i+=4){const l=(a[i]*.3+a[i+1]*.59+a[i+2]*.11)/L*(1-h);a[i]=t[0]*(1+(l+a[i]/r*h-1)*con);a[i+1]=t[1]*(1+(l+a[i+1]/q*h-1)*con);a[i+2]=t[2]*(1+(l+a[i+2]/b*h-1)*con)}g.putImageData(d,0,0)}return T[k]=c};
+  return{load,tile,paint(ctx,n,size,tint,alt,con){const t=tile(n,tint,.3,con);if(!t)return alt||tint||'#888';const k='p'+size,m=t[k]||(t[k]=ctx.createPattern(t,'repeat'));m.setTransform(new DOMMatrix([size/512,0,0,size/512,0,0]));return m}}})();
+/* 盤の下に敷く台の素材：[写真, 色, 1 枚の大きさ, 明暗の強さ] */
+const SURF={five:['floor','#8a5f3c',300],flip:['wood','#6b4427',330],checkers:['wood','#7a4e2e',330],drop:['wood','#8c6240',330],deck:['fabric','#1f5a3a',150,.8],trio:['fabric','#23614a',150,.8],fuse:['wood','#7d563a',330],hexa:['metal','#23272f',260,.7],gem:['leather','#2b2233',240],pop:['dark','#3a2a24',300],bloom:['wild','#55723a',240],beam:['metal','#1b1d22',260,.7],nine:['plaster','#f1ece0',300,.35],pixel:['plaster','#f1ece0',300,.35],cue:['wood','#3b271b',330],crate:['concrete','#8d8a84',280],yacht:['fabric','#1f5a3a',150,.8],sonar:['metal','#2b3a4a',260,.6],crown:['wild','#3f5a2c',220]};
+function surf(id){const s=SURF[id],b=s&&document.querySelector('.board');if(!b)return;Tex.load(s[0]);let tries=0;const go=()=>{const t=Tex.tile(s[0],s[1],.3,s[3]||1);if(!t){if(tries++<80)setTimeout(go,120);return}b.style.backgroundImage='radial-gradient(110% 80% at 50% 0%,rgba(255,250,235,.26),rgba(255,250,235,0) 60%),radial-gradient(120% 100% at 50% 45%,rgba(0,0,0,0) 55%,rgba(0,0,0,.38)),url('+t.toDataURL('image/jpeg',.86)+')';b.style.backgroundSize='auto,auto,'+s[2]+'px';b.setAttribute('data-surf','')};go()}
 const Kit={
   inFrame,store,esc,
   get sound(){return sound},
@@ -168,7 +177,7 @@ const Kit={
 };
 /* 作り直して点の付け方が変わったゲームは、古いベストを一度だけ消す */if(!store.get('arcade-rv3',0)){for(const i of 'kick pitch swat spin curl arrow dart fairway draw scope slice carrom'.split())try{localStorage.removeItem('arcade-'+i+'-best')}catch(e){}store.set('arcade-rv3',1)}
 document.addEventListener('visibilitychange',()=>{if(CR)Kit.crowd(CR.l)});
-window.Kit=Kit;
+Kit.Tex=Tex;window.Kit=Kit;
 const fireHide=()=>hideCbs.forEach(f=>{try{f()}catch(e){}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)fireHide()});
 window.addEventListener('message',e=>{if(e.data==='arcade:hide')fireHide()});
@@ -176,6 +185,7 @@ window.addEventListener('message',e=>{if(e.data==='arcade:hide')fireHide()});
 function dress(){const id=(location.pathname.match(/([\w-]+)\.html$/)||[])[1],r=document.documentElement;const a=ACC[id];
   if(a){const [x,y]=a.split(' ');r.style.setProperty('--acc','#'+x);r.style.setProperty('--acc2','#'+y);r.classList.add('game');if(STAGE.includes(id)){r.setAttribute('data-theme','dark');r.setAttribute('data-stage','')}}
   if(a&&id!=='beat'&&id!=='tempo'){const k=Object.keys(MU).find(k=>(' '+MU[k]+' ').includes(' '+id+' '))||'play';const go=()=>{Music.play(k);removeEventListener('pointerup',go);removeEventListener('keydown',go)};addEventListener('pointerup',go);addEventListener('keydown',go);document.addEventListener('visibilitychange',()=>document.hidden?Music.stop():Music.start())}
+  surf(id);
   const st=document.querySelector('.stats');
   if(st){const prev=new Map();new MutationObserver(()=>{[...st.querySelectorAll('.stat')].forEach((el,i)=>{const b=el.querySelector('b');if(!b)return;const lab=(el.querySelector('span')||{}).textContent||'';const v=parseFloat(b.textContent.replace(/[^\d.-]/g,''));const o=prev.get(i);prev.set(i,{v,t:o?o.t:0});
       if(!o||isNaN(v)||isNaN(o.v)||v<=o.v||/タイム|時|距離|秒|速|km|燃料|ベスト|高さ|サイズ/.test(lab+b.textContent))return;const t=Date.now();if(t-o.t<160){return}prev.get(i).t=t;
