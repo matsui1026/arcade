@@ -29,13 +29,13 @@ function post(T,R){if(!R.capabilities.isWebGL2)return null;try{
 function make(host,o){
   const T=window.THREE;const AW=o.aw,AH=o.ah,side=!!o.side;
   const cv=document.createElement('canvas');cv.className='gl';cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block';
-  const R=new T.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});const POST=post(T,R);
+  const R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:!!o.alpha,powerPreference:'high-performance'});const POST=o.alpha?null:post(T,R);
   R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.toneMapping=T.LinearToneMapping;R.toneMappingExposure=(o.exposure||1.12)*.9;
   host.insertBefore(cv,host.firstChild);
   const S=new T.Scene();
   /* 空：上下のグラデーション */
   const sky=(()=>{const c=document.createElement('canvas');c.width=4;c.height=256;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);(o.sky||['#6db9f7','#dff1ff']).forEach((k,i,a)=>g.addColorStop(i/(a.length-1),k));x.fillStyle=g;x.fillRect(0,0,4,256);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t})();
-  S.background=sky;/* 空は光の設定に影響されない */
+  if(!o.alpha)S.background=sky;/* 空は光の設定に影響されない */
   if(o.fog)S.fog=new T.Fog(o.fog,o.fogNear||26,o.fogFar||60);
   /* 映り込み */
   try{const pm=new T.PMREMGenerator(R),es=new T.Scene();es.background=new T.Color('#56657c');
@@ -83,14 +83,43 @@ function make(host,o){
         const up=extra.arms||0;arms[0].position.set(-.94,1.05+up*.7,.2+Math.sin(ph)*-.3*w+up*.3);arms[1].position.set(.94,1.05+up*.7,.2+Math.sin(ph)*.3*w+up*.3)},
       squash(k=.3){sq=-k},jump(){hop=1},get yaw(){return yaw},
       ghost(on){g.traverse(q=>{if(q.isMesh){if(!q.userData.m)q.userData.m=q.material;if(on){if(!q.userData.gm){q.userData.gm=q.material.clone();q.userData.gm.transparent=true;q.userData.gm.opacity=.28}q.material=q.userData.gm;q.castShadow=false}else{q.material=q.userData.m;q.castShadow=true}}})}};
+    if(opt.me)setTimeout(()=>K.dress(me,K.myAv()));
     return me};
+  /* 着せかえ：Kit.AV の番号 'ぼうし.顔.背中' を人形に付ける。付けかえも可 */
+  K.dress=(w,code)=>{code=String(code||'0.0.0');if(w.av===code)return;w.av=code;if(w.gear)w.body.remove(w.gear);const [h,f,k]=code.split('.').map(Number),g=w.gear=new T.Group(),M=(c,r=.5,m=0,x)=>std(c,r,m,x),
+    P=(geo,mat,x=0,y=0,z=0,rx=0,ry=0,rz=0,s)=>{const q=mesh(geo,mat);q.position.set(x,y,z);q.rotation.set(rx,ry,rz);if(s)q.scale.set(...s);g.add(q);return q},cyl=(a,b,c,n=24)=>new T.CylinderGeometry(a,b,c,n),sph=(r,a=18,b=14)=>new T.SphereGeometry(r,a,b),dome=r=>new T.SphereGeometry(r,24,12,0,6.284,0,1.571),tor=(r,t)=>new T.TorusGeometry(r,t,8,28);
+    const gold=M('#ffc62e',.25,.7),blk=M('#20222c',.5),wh=M('#ffffff',.7);
+    if(h===1){P(dome(.8),M('#ff4a5c',.6),0,1.72,0,-.12);P(cyl(.62,.66,.07),M('#d92f44',.6),0,1.78,.62,.08,0,0,[1,1,.8]);P(sph(.09),wh,0,2.5,-.06)}
+    if(h===2){P(dome(.83),M('#2fa9d6',.9),0,1.74,0,-.1,0,0,[1,1.05,1]);P(tor(.78,.16),wh,0,1.8,0,1.47);P(sph(.24),wh,0,2.68,-.08)}
+    if(h===3){P(new T.ConeGeometry(.48,1.15,24),M('#ff5fa0',.5),.12,2.62,0,0,0,-.16);for(let i=0;i<7;i++){const a=i*2.1,y=2.2+i*.12,r=.4-(i*.045);P(sph(.075,8,6),[gold,wh,M('#5fe0ff')][i%3],.08+Math.cos(a)*r+(y-2.1)*.13,y,Math.sin(a)*r)}P(sph(.18),gold,.24,3.2,0)}
+    if(h===4)for(const x of [-.5,.5]){P(new T.ConeGeometry(.3,.6,4),w.mat,x,2.2,0,0,.78,-x*.5);P(new T.ConeGeometry(.17,.4,4),M('#ffb0c4',.7),x,2.18,.12,0,.78,-x*.5)}
+    if(h===5){P(cyl(1.28,1.32,.07,32),M('#f0cf7a',.95),0,1.94,0,-.08);P(cyl(.6,.74,.46,28),M('#f0cf7a',.95),0,2.16,-.02,-.08);P(cyl(.75,.77,.13,28),M('#e04a4a',.7),0,2.02,-.01,-.08)}
+    if(h===6){P(cyl(1.02,1.02,.08,32),blk,0,1.98,0,-.06);P(cyl(.66,.6,1,28),blk,0,2.5,-.03,-.06);P(cyl(.63,.62,.18,28),M('#b03a5a',.5),0,2.14,-.01,-.06)}
+    if(h===7){P(cyl(.6,.6,.5,28),wh,0,2.2,0);for(let i=0;i<6;i++)P(sph(.36),wh,Math.cos(i*1.047)*.42,2.62,Math.sin(i*1.047)*.42);P(sph(.45),wh,0,2.72,0)}
+    if(h===8)for(const x of [-.32,.32]){P(new T.CapsuleGeometry(.17,.85,6,14),w.mat,x,2.72,-.05,-.1,0,-x*.5);P(new T.CapsuleGeometry(.09,.65,5,10),M('#ffb0c4',.7),x,2.72,.07,-.1,0,-x*.5)}
+    if(h===9){P(cyl(1.2,1.24,.07,32),M('#5a3fd0',.7),0,1.95,0,-.06);P(new T.ConeGeometry(.68,1.6,28),M('#5a3fd0',.7),0,2.72,-.12,-.16);P(cyl(.7,.72,.15,28),gold,0,2.06,-.01,-.06);P(new T.OctahedronGeometry(.18),gold,0,2.55,.42)}
+    if(h===10)for(const x of [-1,1]){P(new T.TorusGeometry(.42,.15,10,16,2),M('#f4ead2',.5),x*.98,2.2,0,0,0,x>0?-1.9:3.05)}
+    if(h===11){const v=mesh(sph(1.02,28,20),M('#cfeaff',.05,.1,{transparent:true,opacity:.28}),false,false);v.position.set(0,1.55,.02);g.add(v);P(tor(.86,.13),wh,0,.86,.02,1.57);P(cyl(.05,.05,.4,8),wh,.5,2.55,0,0,0,-.3);P(sph(.12),M('#ff5a4a',.4,0,{emissive:'#ff3a2a',emissiveIntensity:.8}),.57,2.78,0)}
+    if(h===12)P(tor(.56,.09),M('#ffe58a',.3,0,{emissive:'#ffcf4a',emissiveIntensity:1}),0,2.66,-.05,1.45);
+    if(h===13){P(cyl(.66,.6,.36,28,1),gold,0,2.16,0,-.05);for(let i=0;i<6;i++){const a=i*1.047,x=Math.cos(a)*.6,z=Math.sin(a)*.6;P(new T.ConeGeometry(.2,.42,4),gold,x,2.5,z);P(sph(.09),M(['#ff4a6a','#4ab4ff','#5fe08a'][i%3],.15,.2),x,2.75,z)}}
+    if(f===1||f===2||f===5){const c=f===1?blk:f===2?blk:M('#ff8a2a',.4),l=f===1?M('#dff3ff',.05,.1,{transparent:true,opacity:.35}):f===2?M('#14151c',.08,.4):M('#6fe0ff',.05,.5);for(const x of [-.33,.33]){P(tor(.29,f===5?.09:.05),c,x,1.5,.8,0,x*.55);const q=P(cyl(.27,.27,.04,20),l,x,1.5,.81,1.571,0,-x*.55);if(f===1)q.castShadow=false}P(cyl(.04,.04,.16,8),c,0,1.53,.86,0,0,1.571);if(f===5)P(tor(.9,.08),blk,0,1.52,-.02,1.571)}
+    if(f===3)for(const x of [-1,1])P(sph(.2),M('#5a3826',.9),x*.2,1.14,.88,0,0,x*-.35,[1.25,.5,.5]);
+    if(f===4){const q=P(sph(.92,28,16),blk,0,1.5,.055,0,0,0,[1,.3,.92]);q.castShadow=false}
+    if(f===6){P(tor(.3,.05),gold,.33,1.5,.82,0,.18);P(cyl(.012,.012,.7,6),gold,.6,1.15,.75,0,0,.1)}
+    if(k===1){const t=new T.CylinderGeometry(.62,1.12,1.65,24,1,true,Math.PI*.62,Math.PI*.76);P(t,M('#e0304a',.7,0,{side:T.DoubleSide}),0,1.02,-.2);P(tor(.62,.09),gold,0,1.78,-.08,1.4)}
+    if(k===2){P(new T.CapsuleGeometry(.42,.5,6,14),M('#ff9a2e',.7),0,1.2,-.98,0,0,0,[1.1,1,.7]);P(sph(.3),M('#e07f1a',.7),0,.98,-1.25,0,0,0,[1,.7,.5]);for(const x of [-.5,.5])P(tor(.4,.07),M('#8a5a2a',.7),x,1.35,-.35,0,1.571)}
+    if(k===3||k===6)for(const x of [-1,1]){const c=k===3?wh:M('#b06aff',.4,0,{emissive:'#6a2ad0',emissiveIntensity:.35});for(let i=0;i<3;i++)P(sph(.42),k===6&&i===2?M('#ffcf4a',.4):c,x*(.78+i*.26),1.62-i*.3,-.86-i*.04,0,x*.35,x*(-.7+i*.35),k===3?[1.25-i*.2,.36,.2]:[1-i*.12,.85-i*.12,.14])}
+    if(k===4){let x=0,y=.6,z=-.85;for(let i=0;i<7;i++){P(sph(.2-i*.008),i>4?wh:w.mat,x,y,z);z-=.2-i*.03;y+=.03+i*.05;x+=Math.sin(i*.8)*.05}}
+    if(k===5){for(const x of [-.32,.32]){P(new T.CapsuleGeometry(.24,.75,6,14),M('#c9d3e2',.25,.6),x,1.2,-.98);P(new T.ConeGeometry(.24,.34,16),M('#ff5a3a',.4),x,1.88,-.98);P(new T.ConeGeometry(.16,.5,12),M('#ffb02e',.4,0,{emissive:'#ff7a1a',emissiveIntensity:1.6}),x,.38,-.98,Math.PI)}}
+    w.body.add(g)};
+  K.myAv=()=>window.Kit&&Kit.AV?Kit.AV.mine():'0.0.0';
   /* 頭の上の文字（versus.js が重ねて描く） */
   K.labels=[];K.label=(x,y,h,text,color,size)=>K.labels.push({x,y,h,text,color,size});
   /* 参加者の人形をまとめて動かす。each(人形, p, i, 速さ, dt) が追加のしぐさを返す */
   K.team=(colors,scale,each,opt={})=>{const L=[];let me0=null;return(S,me,dt,local)=>{
     if(!me0)me0=K.ring(scale*1.5,'#ffffff');
     while(L.length<S.p.length){const i=L.length,w=K.pawn(colors[i%4],scale,{band:opt.band?opt.band(i):null,yaw:side?(i%2?-1:1)*1.15:(i%2?0:Math.PI)});L.push({w,x:null,y:null,v:0,gone:0})}
-    L.forEach((q,i)=>{const p=S.p[i];q.w.g.visible=!!p;if(!p)return;const px=opt.pos?opt.pos(p,i,S):[p.x,p.y];const [x,y]=px;
+    L.forEach((q,i)=>{const p=S.p[i];q.w.g.visible=!!p;if(!p)return;if(K.seatAv&&K.seatAv[i]!==q.w.av)K.dress(q.w,K.seatAv[i]);const px=opt.pos?opt.pos(p,i,S):[p.x,p.y];const [x,y]=px;
       if(q.x==null){q.x=x;q.y=y}const dx=x-q.x,dy=y-q.y,d=Math.hypot(dx,dy);q.x=x;q.y=y;const jump=d>.2;const sp=jump||dt<=0?0:d/dt/.5;q.v+=(Math.min(1.4,sp)-q.v)*Math.min(1,dt*14);
       const ex=each?each(q.w,p,i,q.v,dt,S,q)||{}:{};let dir=ex.dir;if(dir==null&&!side&&q.v>.12&&d>1e-5&&!jump)dir=Math.atan2(dx,dy);
       if(!ex.hold)K.put(q.w.g,x,y,ex.h||0);q.w.pose(dt,ex.v==null?q.v:ex.v,dir==null?null:dir,ex);
@@ -139,6 +168,7 @@ function make(host,o){
       /* 上下の中央に寄せる */
       let a=9,b=-9;for(const q of cs){v.copy(q).project(cam);a=Math.min(a,v.y);b=Math.max(b,v.y)}const mid=(a+b)/2-(o.shiftY||0);const dy=mid*hi*Math.tan(cam.fov*Math.PI/360);const up=new T.Vector3(0,1,0).applyQuaternion(cam.quaternion);c.addScaledVector(up,dy)}
     cam.position.copy(c).addScaledVector(d,hi);look.copy(c);cam.lookAt(c);base.copy(cam.position)}
+  K.zoom=k=>{const f=(o.fov||32)*k;if(Math.abs(cam.fov-f)<.01)return;cam.fov=f;cam.updateProjectionMatrix()};
   K.view=(r,f)=>{if(r===rot&&f===flat)return;rot=r;flat=f;fit()};
   /* free:true のときはゲームがカメラを決める（座標は 3D の実寸）。太陽の影は sunAt の周りだけ計算する */
   K.setCam=(px,py,pz,lx,ly,lz,r=0)=>{base.set(px,py,pz);look.set(lx,ly,lz);roll=r;cam.position.copy(base);cam.lookAt(look);if(roll)cam.rotateZ(roll);cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert()};

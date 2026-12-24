@@ -60,6 +60,9 @@ const CSS=`
 .nrow button{height:34px;padding:0 14px;border:0;border-radius:17px;background:var(--blue);color:#fff;font-weight:600;font-size:14px;cursor:pointer}
 .nbar{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2);margin:-4px 0 -2px;min-height:22px;flex-wrap:wrap}
 .nbar[hidden]{display:none}.nbar b{color:var(--ink)}.nbar .pd{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:11px;background:var(--fill)}
+#nstK{position:absolute;left:10px;bottom:10px;z-index:4;width:44px;height:44px;border:0;border-radius:50%;background:rgba(16,18,30,.46);color:#fff;display:grid;place-items:center;cursor:pointer;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}#nstK[hidden],#nstP[hidden]{display:none}#nstK svg{width:24px;height:24px}
+#nstP{position:absolute;left:10px;bottom:62px;z-index:5;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border-radius:20px;background:rgba(16,18,30,.72);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}#nstP button{height:44px;padding:0 14px;border:0;border-radius:14px;background:rgba(255,255,255,.16);color:#fff;font:700 14px var(--font);cursor:pointer}
+#nstB{position:absolute;left:10px;top:46px;z-index:4;display:grid;gap:6px;justify-items:start;pointer-events:none}.nst{padding:8px 14px;border-radius:16px 16px 16px 5px;background:var(--c);color:#fff;font:800 15px var(--font);box-shadow:0 8px 20px -8px rgba(0,0,0,.6);text-shadow:0 1px 2px rgba(0,0,0,.35);animation:nst 2.6s both}.nst b{display:block;font-size:11px;opacity:.9}@keyframes nst{0%{transform:translateX(-30px) scale(.6);opacity:0}10%{transform:none;opacity:1}85%{opacity:1}100%{opacity:0}}
 .nbar .pd i{width:8px;height:8px;border-radius:50%;display:inline-block}.nbar .pd.off{opacity:.45}
 .nnote{font-size:13px;color:var(--ink2);margin:-6px 4px 16px;line-height:1.5}
 .nseg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--fill);border-radius:9px;padding:2px;margin-bottom:16px}
@@ -98,6 +101,8 @@ let PT=null,ptT=0;
 N.open=()=>{if(!PT){const h=hub();if(h&&!R){h.open(cfg&&cfg.game);return}}if(window.Kit)Kit.hideSheet();show()};
 N.win=seat=>{if(PT&&iAmHost&&started)PT.win(started.seats[seat])};
 Object.defineProperty(N,'party',{get:()=>!!PT});
+Object.defineProperty(N,'cup',{get:()=>!!(PT&&PT.cup)});
+N.rank=r=>{if(PT&&iAmHost&&started)PT.rank(r.map(i=>started.seats[i]).filter(Boolean))};
 N.change=()=>{if(PT)PT.toLobby()};
 function joinParty(P){PT=P;ME=P.me;nick=P.nick||nick;lobby={onPeers(){},presence:()=>Promise.resolve(),join(){return Promise.reject(new Error('party'))}};avail='yes';
   R=P.room();code=P.code;joinAt=P.j;started=null;log=[];applied=0;H=null;hostId=null;myH=null;iAmHost=false;pend={};view='joining';
@@ -217,7 +222,7 @@ async function join(c,asHost){if(R)await N.leave(true);
   setTimeout(()=>{if(R===r&&!H&&view==='joining'){toast('その部屋は見つかりませんでした');N.leave()}},9000);
   update()}
 function defaults(){const o={};for(const x of (cfg.options||[]))o[x.k]=String(x.d);return o}
-function pubP(){pub({p:{id:ME,n:nick||'プレイヤー',j:joinAt}})}
+function pubP(){pub({p:{id:ME,n:nick||'プレイヤー',j:joinAt,a:window.Kit&&Kit.AV?Kit.AV.mine():''}})}
 function pub(patch){if(!R)return;Object.assign(pend,patch);if(ptimer)return;
   const wait=Math.max(0,33-(now()-plast));ptimer=setTimeout(flush,wait)}
 function flush(){ptimer=0;if(!R){pend={};return}const p=pend;pend={};plast=now();
@@ -225,14 +230,22 @@ function flush(){ptimer=0;if(!R){pend={};return}const p=pend;pend={};plast=now()
   R.presence(p).catch(e=>{if(e&&e.code==='invalid_argument')console.warn('Net: presence too large',e.message)})}
 function setH(h){myH=h;pub({h})}
 
+/* ---------- スタンプ：対戦中の短いひとこと ---------- */
+const SAY=['よろしく！','ナイス！','やられた！','もう一回！','はやい！','ごめん！','ありがとう！','まだまだ！'];
+let stSeen={},stN=0,stBox=null,stAt=0;
+function stamps(list){for(const p of list){const e=p.pres&&p.pres.e;if(p.me||!Array.isArray(e)||typeof e[0]!=='number'||!SAY[e[1]])continue;if(!(p.id in stSeen)){stSeen[p.id]=e[0];if(now()-stAt>4000&&!started)continue}else if(stSeen[p.id]===e[0])continue;stSeen[p.id]=e[0];bubble(p,SAY[e[1]])}}
+function bubble(p,t){const b=document.querySelector('.board')||document.body;let w=document.getElementById('nstB');if(!w){w=document.createElement('div');w.id='nstB';b.appendChild(w)}const si=started?started.seats.indexOf(p.id):0,d=document.createElement('div');d.className='nst';d.style.setProperty('--c',N.color(Math.max(0,si)));d.innerHTML='<b>'+esc(nameOf(p))+'</b>'+esc(t);w.appendChild(d);while(w.children.length>3)w.firstChild.remove();tone(880,.05,'triangle',.05);setTimeout(()=>d.remove(),2600)}
+function sayUI(){const b=document.querySelector('.board');if(!b||document.getElementById('nstK'))return;const k=document.createElement('button');k.id='nstK';k.type='button';k.hidden=true;k.setAttribute('aria-label','ひとことを送る');k.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.5c-5 0-9 3.2-9 7.3 0 2.3 1.3 4.3 3.3 5.7-.1 1.2-.6 2.4-1.6 3.5 1.900-.2 3.500-.9 4.700-1.900.8.2 1.700.3 2.600.3 5 0 9-3.300 9-7.600s-4-7.300-9-7.300z"/></svg>';b.appendChild(k);
+  stBox=document.createElement('div');stBox.id='nstP';stBox.hidden=true;stBox.innerHTML=SAY.map((t,i)=>'<button type="button" data-say="'+i+'">'+t+'</button>').join('');b.appendChild(stBox);
+  k.addEventListener('click',e=>{e.stopPropagation();stBox.hidden=!stBox.hidden});stBox.addEventListener('click',e=>{const q=e.target.closest('[data-say]');if(!q)return;stBox.hidden=true;if(now()-stAt<900)return;stAt=now();const i=+q.dataset.say;pub({e:[++stN,i]});bubble({id:ME,n:nick},SAY[i])})}
 /* ---------- 部屋の状態を読む ---------- */
 function validH(h){return h&&typeof h==='object'&&Array.isArray(h.seats)&&h.seats.length<=8&&h.seats.every(s=>typeof s==='string')&&typeof h.g==='number'&&(h.st==='wait'||h.st==='play')}
 function update(){if(!R)return;const ps=R.peers();const seen={};const list=[];
   for(const p of ps){const pr=p.presence||{};const q=pr.p;if(!q||typeof q.id!=='string'||!/^[a-z0-9]{6,12}$/.test(q.id))continue;
-    const x={id:q.id,n:cleanName(q.n),j:+q.j||0,peer:p.peer,pres:pr,me:!!p.sameTab};
+    const x={id:q.id,n:cleanName(q.n),a:q.a,j:+q.j||0,peer:p.peer,pres:pr,me:!!p.sameTab};
     if(seen[x.id]&&!x.me)continue;seen[x.id]=x;}
   for(const k in seen)list.push(seen[k]);
-  if(!seen[ME])list.push({id:ME,n:nick,j:joinAt,peer:'',pres:Object.assign({},pend,myH?{h:myH}:{}),me:true});
+  if(!seen[ME])list.push({id:ME,n:nick,a:window.Kit&&Kit.AV?Kit.AV.mine():'',j:joinAt,peer:'',pres:Object.assign({},pend,myH?{h:myH}:{}),me:true});
   players=list;
   /* ホスト：h を出している人のうち一番早く入った人 */
   let hosts=list.filter(x=>validH(x.id===ME?myH:x.pres.h)).sort((a,b)=>a.j-b.j||(a.id<b.id?-1:1));
@@ -247,13 +260,14 @@ function update(){if(!R)return;const ps=R.peers();const seen={};const list=[];
     if(H.st==='play'&&(!started||started.g!==H.g)){begin()}
     else if(H.st==='wait'){if(started){started=null;if(cfg.mode==='score'){SC=null;hideRank();Math.random=RND}N.info=info();view='wait';try{cfg.onLobby&&cfg.onLobby()}catch(e){console.error(e)}show()}else if(view==='joining'){view='wait';tone(660,.06);render()}}
   }
+  stamps(list);
   if(started){N.info=info();
     if(cfg.mode==='turn')syncLog();
     else if(!iAmHost){const hp2=list.find(x=>x.id===hostId);const s=hp2&&hp2.pres.s;if(s&&s!==lastS&&s.g===started.g){lastS=s;try{cfg.onState&&cfg.onState(s.d,N.info)}catch(e){console.error(e)}}}
     if(cfg.mode==='score')scoreTick();
     try{cfg.onPeers&&cfg.onPeers(N.info)}catch(e){console.error(e)}}
   lobbyPub();bar();if(sheetOn&&view!=='home')render()}
-function info(){const seats=(started?started.seats:[]).map(id=>{const p=players.find(x=>x.id===id);return{id,n:p?nameOf(p):(started.names&&started.names[id])||'プレイヤー',on:!!p,me:id===ME}});
+function info(){const seats=(started?started.seats:[]).map(id=>{const p=players.find(x=>x.id===id);return{id,n:p?nameOf(p):(started.names&&started.names[id])||'プレイヤー',a:p?p.a:'',on:!!p,me:id===ME}});
   return{code,host:iAmHost,me:started?started.seats.indexOf(ME):-1,seats,n:seats.length,g:started?started.g:0,o:(H&&H.o)||{}}}
 function begin(){const names={};for(const id of H.seats){const p=players.find(x=>x.id===id);if(p)names[id]=nameOf(p)}
   started={g:H.g,seats:H.seats.slice(),names};log=[];applied=0;lastS=null;myInput=null;inSent='';
@@ -333,7 +347,7 @@ N.leave=async(silent)=>{if(PT&&!silent){try{parent.postMessage('arcade:close','*
   if(!silent){render();try{cfg&&cfg.onLeave&&cfg.onLeave(was)}catch(e){console.error(e)}}};
 
 let barK='';
-function bar(){const b=document.getElementById('netBar'),btn=document.getElementById('netBtn');if(!b)return;
+function bar(){const b=document.getElementById('netBar'),btn=document.getElementById('netBtn');if(!b)return;sayUI();const kk=document.getElementById('nstK');if(kk){kk.hidden=!(R&&started&&players.length>1);if(kk.hidden&&stBox)stBox.hidden=true}
   if(!R){b.hidden=true;barK='';btn&&btn.classList.remove('live');return}
   btn&&btn.classList.add('live');b.hidden=false;
   const seats=started?started.seats:null;const conn=R.connected?R.connected():true;
