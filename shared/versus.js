@@ -236,6 +236,7 @@ V.run=function(G){
 
   requestAnimationFrame(frame);
   if(cup()){start();const c=cup();c&&c.first&&Kit.toast(G.lead||'',2600)}else menu();
+  Object.defineProperty(Versus,'me',{get:()=>me,configurable:true});Object.defineProperty(Versus,'local',{get:()=>local,configurable:true});
   window['__'+ID]={get S(){return S},get me(){return me},get local(){return local},start,G,get online(){return online},myIn,end(){if(S){S.ph='end';S.res=G.result(S)||{rank:S.p.map((_,i)=>i),text:''}}},
     auto(){},get s(){return{state:S?S.ph:'menu'}}};
 };
