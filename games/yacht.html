@@ -159,7 +159,7 @@ const dark=()=>{const m=C.bg.match(/\d+/g);return m&&+m[0]<60};
 function makeFelt(){const w=view.w,h=view.h,cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w*view.dpr));cv.height=Math.max(1,Math.round(h*view.dpr));
   const g=cv.getContext('2d');g.scale(view.dpr,view.dpr);const base=mixRGB(C.green,'rgb(0,0,0)',dark()?.72:.58);
   const rg=g.createRadialGradient(w/2,h*.45,10,w/2,h*.5,Math.max(w,h)*.75);rg.addColorStop(0,mixRGB(base,'rgb(255,255,255)',.1));rg.addColorStop(1,mixRGB(base,'rgb(0,0,0)',.35));
-  g.fillStyle=rg;g.fillRect(0,0,w,h);const r=Kit.rng(7);
+  g.fillStyle=Kit.Tex.paint(g,'fabric',120,'#1f6b45',rg,.8);g.fillRect(0,0,w,h);g.globalCompositeOperation='multiply';const rq=g.createRadialGradient(w/2,h*.35,10,w/2,h*.5,Math.max(w,h)*.75);rq.addColorStop(0,'#fff');rq.addColorStop(1,'#666');g.fillStyle=rq;g.fillRect(0,0,w,h);g.globalCompositeOperation='source-over';const r=Kit.rng(7);
   for(let i=0;i<w*h/9;i++){g.fillStyle=r()<.5?'rgba(255,255,255,.035)':'rgba(0,0,0,.05)';g.fillRect(r()*w,r()*h,1+r(),1+r())}
   g.strokeStyle='rgba(255,255,255,.08)';g.lineWidth=1;g.setLineDash([4,5]);g.beginPath();g.roundRect(10,10,w-20,h-20,20);g.stroke();felt=cv}
 function shadeRGB(b,kept){const w=dark()?[236,236,232]:[252,252,249];let c=w.map(x=>x*b);

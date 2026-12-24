@@ -1,6 +1,6 @@
 # Arcade
 
-スマートフォン向けのミニゲーム 134 本。GitHub Pages だけで動く静的サイトで、ビルドは要りません。
+スマートフォン向けのミニゲーム 144 本。GitHub Pages だけで動く静的サイトで、ビルドは要りません。
 https://matsui1026.github.io/arcade/
 
 ## みんなで遊ぶ
@@ -9,9 +9,9 @@ https://matsui1026.github.io/arcade/
 
 - **部屋を作る**：QR コード・招待リンク（`#join=CODE`）・4 文字のコードで集まる。部屋はホームが持つので、ゲームを変えても同じ顔ぶれのまま続けられる
 - **オンラインで相手を探す**：公開の待合室に入り、2 人以上になると自動で始まる
-- **1 台で 2 人**：3D 対戦アリーナの 47 本は、同じ画面を 2 人で同時に操作できる
+- **1 台で 2 人**：3D 対戦アリーナの 55 本は、同じ画面を 2 人で同時に操作できる
 
-`index.html` の `mp` が遊び方を表します：`2` 同時対戦（52 本。うち Beacon・Galley・Breach・Flock は全員が味方の協力プレイ）、`1` 交互の対局（8 本）、`3` 同じ条件でのスコア勝負（35 本）。
+`index.html` の `mp` が遊び方を表します：`2` 同時対戦（56 本。うち Beacon・Galley・Breach・Flock は全員が味方の協力プレイ）、`1` 交互の対局（8 本）、`3` 同じ条件でのスコア勝負（39 本）。
 
 つづけて遊ぶ「大会」もあります。3 種目または 5 種目を順に遊び、順位の点を足して優勝を決めます。CPU 相手、1 台で 2 人、部屋の全員のどれでも開けます。全員が同じ種目になる「今日の大会」は毎日変わります。
 
@@ -35,13 +35,15 @@ https://matsui1026.github.io/arcade/
 | `shared/stage3d.js` | 3D の舞台（three.js）。人形・玉・影・粒・カメラの自動調整 |
 | `shared/versus.js` | 2〜4 人の同時対戦エンジン。CPU 戦・1 台で 2 人・オンラインを共通で扱う |
 | `shared/human.js` | スポーツ用の人体。骨格・走り・投げる／打つ／跳ぶなどの動作 |
+| `shared/body.js` | 実際の人体から作った体の形（素材の出典は `assets/CREDITS.md`） |
+| `assets/tex/` `assets/sky/` | 地面・壁・布などの写真と、全天の空の写真 |
 | `shared/arena.js` | 競技場の部品：観客席、空、芝や水、カメラ、看板、得点表示 |
 | `shared/court.js` / `race.js` / `oval.js` / `diamond.js` / `bike.js` | 球技のコート、直線の競走、周回の競走、野球場、自転車 |
 | `shared/avatar.js` / `cup.js` | 着せかえの画面と顔画像、大会の進行と順位表 |
 | `shared/world.js` | 一人用 3D ゲームの土台。進行・ステージと星・指とキーの入力・重ね書き |
 | `shared/party.js` | パーティー（ゲームをまたいで続く部屋）と相手探し |
 | `shared/net.js` / `room.js` / `link.js` / `duo.js` | ゲーム内の同期、WebRTC の部屋、1 対 1 の通信 |
-| `shared/vendor/` | three.js r160、PeerJS 1.5.5、qrcode-generator（すべて MIT） |
+| `shared/vendor/` | three.js r160、PeerJS 1.5.5、qrcode-generator、cannon-es（すべて MIT） |
 
 3D が使えない端末では、対戦ゲームは自動で平面の表示に切り替わります。
 

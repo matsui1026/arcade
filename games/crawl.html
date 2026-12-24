@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Crawl</title>
-<meta name="description" content="かく、伸びる、息をつぐ。ターンまで競り合う 100 m の競泳。最大 4 人が同時に泳ぐ。">
+<meta name="description" content="左右の指で水をかき、伸び、息をつぐ 100 m の競泳。最大 4 人が同時に泳ぐ。">
 <link rel="stylesheet" href="../shared/apple.css">
 <style>
 .board .chip{background:rgba(255,255,255,.14);color:#fff}
@@ -29,6 +29,7 @@
 <script src="../shared/net.js"></script>
 <script src="../shared/vendor/three.min.js"></script>
 <script src="../shared/stage3d.js"></script>
+<script src="../shared/body.js"></script>
 <script src="../shared/human.js"></script>
 <script src="../shared/arena.js"></script>
 <script src="../shared/versus.js"></script>
@@ -38,8 +39,8 @@
 let SP;const V3=new THREE.Vector3(),{cl,mix,sm}=Arena,P=Human.pose,L0=25;
 const DIVE=P({hip:[0,-.18,0],hr:[1.25,0,0],sp:[.4,0,0],look:[.1,0],lh:[.12,-.62,.25],rh:[-.12,-.62,.25],lf:[.1,0,.14],rf:[-.1,0,-.24]});
 const lapPos=d=>{const n=Math.floor(d/L0),r=d-n*L0;return n%2?[-(L0-r),1]:[-r,-1]};
-const FL=[];let SH=null,FM=null;Race.run({id:'crawl',title:'Crawl',len:100,mode:'hold',lane:2.2,pool:25,vmax:2.2,v0:3.2,vmin:.7,pow:.62,drag:.29,drive:.52,rec:.34,cost:.052,regen:.062,breath:1,out:0,brake:1.6,wait:12,lead:'押して水をかき、緑の所で離して伸びる。息つぎとターンで差がつく。',
-  help:[['かく','押している間、水をかく。緑の所で離すといちばん進む'],['戻す','輪が満ちて青くなったら次をかく。急ぐほど体力（緑の棒）が減る'],['息つぎ','横へはらいながら離す。青い棒が切れると力が半分になる'],['ターン','壁の手前 1.5 m で押すと、強くけり出せる'],['飛びこみ','号砲で押す。早すぎると出おくれる']],
+const FL=[];let SH=null,FM=null;Race.run({id:'crawl',title:'Crawl',len:100,mode:'arms',lane:2.2,pool:25,foot:3.7,v0:3.2,vmin:.7,kick:.72,drag:.29,cost:.062,regen:.072,out:0,brake:1.6,wait:12,lead:'左右の指を交互に下へはらい、水をかく。大きくかいて、伸びて、次をかく。',
+  help:[['かく','左、右と交互に下へはらう。長く、鋭くはらうほど水をつかむ'],['伸びる','かいた腕が戻る前に次をかくと空回りし、体力（緑の棒）だけが減る'],['息つぎ','横へはらう。青い棒が切れると力が半分になる'],['ターン','壁の手前 1 m ほどで上へはらうと、強くけり出せる'],['飛びこみ','号砲と同時に下へはらう。早すぎると出おくれる']],
   look:(i,c)=>({hat:'swim',hatC:c,kit:{bare:1,shorts:c,tight:1,socks:null,shoes:null,num:null}}),
   anim(h,p,i,S,dt,x,K){const k=h.st;if(S.st==='set'||!p.go){h.yaw=Math.PI;h.g.position.set(x,.72,.35);h.run(dt,0,0,Math.PI,{ready:S.t>S.gun-1.1||S.st==='go'?DIVE:Human.M.stand});h.update(dt);return}
     let [z,dir]=lapPos(Math.min(p.d,99.4));const a=(S.t-(k.t0==null?k.t0=S.t:k.t0))/.75;const yaw=dir<0?Math.PI:0;if(k.d!==dir){k.d=dir;h.yaw=yaw}

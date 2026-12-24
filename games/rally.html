@@ -5,11 +5,11 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Rally</title>
-<meta name="description" content="ためて、はらって、コースを突く 3D テニス。選手の後ろから見る視点で、2 人が同時に打ち合う。">
+<meta name="description" content="左手で走り、右手で振り抜く 3D テニス。球は回転と空気抵抗で曲がり、落ち、はずむ。">
 <link rel="stylesheet" href="../shared/apple.css">
 <style>
 .board .chip{background:rgba(255,255,255,.14);color:#fff}
-.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
 .stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
 </style>
@@ -29,13 +29,14 @@
 <script src="../shared/net.js"></script>
 <script src="../shared/vendor/three.min.js"></script>
 <script src="../shared/stage3d.js"></script>
+<script src="../shared/body.js"></script>
 <script src="../shared/human.js"></script>
 <script src="../shared/arena.js"></script>
 <script src="../shared/versus.js"></script>
 <script src="../shared/court.js"></script>
 <script>
 {
-Court.run({id:'rally',kind:'ten',title:'Rally',L:11.885,W:4.115,N:.95,R:.035,spd:6.4,to:2,dust:'#cfe0ff',lead:'コースと緩急で相手を走らせるテニス。輪が重なった瞬間に、はらって離す。',win:'4 点で 1 ゲーム。先に 2 ゲーム取った方',
+Court.run({id:'rally',kind:'ten',title:'Rally',L:11.885,W:4.115,N:.95,R:.035,spd:5.6,to:2,dust:'#cfe0ff',lead:'左手で走り、右手ではらって打つ。はらう向きがコース、速さが強さになる。',help:[['走る','左側に指を置いてすべらせる。止まれば、足もとは自動で微調整'],['強く打つ','右側を上へはらう。はらう向きがコース、速さが球の速さ。緑の輪に立つと芯に当たる'],['スライスとドロップ','右側を下へはらう。弱いほど網ぎわへ落ちる'],['ロブ','右側を軽く触れる。高く深く上がり、体勢を立て直せる'],['無理をすると','走りながら、遠い球、低い球を強く打つと外れやすい']],win:'4 点で 1 ゲーム。先に 2 ゲーム取った方',
   kit:(i,c)=>({shirt:i?'#f4f5f8':c,shorts:i?'#c22d48':'#ffffff',trim:i?'#c22d48':'#ffffff',socks:'#ffffff',shoes:'#ffffff'}),
   scene(K,V,T){Arena.sky(K,'day');K.sun.position.set(-9,17,7);K.sunAt(0,0,0);Arena.turf(K,{w:36,d:44,stripe:60,cols:['#2f7d6a'],edge:'#2a6f5e',grain:22,amt:.12,paint(c){c.fillStyle='#2b62a8';c.fillRect(-5.485,-11.885,10.97,23.77);c.strokeStyle='#fff';c.lineWidth=.06;c.strokeRect(-5.485,-11.885,10.97,23.77);c.strokeRect(-4.115,-11.885,8.23,23.77);c.strokeRect(-4.115,-6.4,8.23,12.8);c.beginPath();c.moveTo(0,-6.4);c.lineTo(0,6.4);c.moveTo(0,-11.885);c.lineTo(0,-11.7);c.moveTo(0,11.885);c.lineTo(0,11.7);c.stroke()}});
     const cr=Arena.bowl(K,{w:34,d:50,r:7,rows:14,y:1.6,wall:'#123a5c'});cr.level=.1;const nt=new T.Mesh(new T.PlaneGeometry(12.8,.98),new T.MeshBasicMaterial({map:Arena.netTex(K,130,10,.9,3),color:'#10151f',transparent:true,side:T.DoubleSide,depthWrite:false}));nt.position.y=.49;K.scene.add(nt);const tp=K.mesh(new T.BoxGeometry(12.8,.07,.03),K.std('#fff',.7));tp.position.y=.97;K.scene.add(tp);for(const x of [-6.4,6.4]){const p=K.mesh(new T.CylinderGeometry(.05,.05,1.07,10),K.std('#1a2230',.5));p.position.set(x,.53,0);K.scene.add(p)}

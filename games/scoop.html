@@ -87,17 +87,17 @@ function poiD(x,y,R,d,under,dk){ctx.save();ctx.strokeStyle=dk?'#ff9fc4':'#ff6fa3
   ctx.strokeStyle=dk?'#ff9fc4':'#ff6fa3';ctx.lineWidth=R*.12;ctx.beginPath();ctx.arc(x,y,R,0,7);ctx.stroke();ctx.restore()}
 function draw(){const L=lay(),{w,h}=L,dk=isDark();ctx.clearRect(0,0,w,h);
   ctx.fillStyle=dk?'#1f1420':'#ffe9e0';ctx.fillRect(0,0,w,h);for(let x=0;x<w;x+=36){ctx.fillStyle=(x/36)%2?(dk?'#2a1a2a':'#ffd2c2'):(dk?'#241725':'#fff1ea');ctx.fillRect(x,0,36,L.y0-6)}
-  const wg=ctx.createLinearGradient(0,L.y0,0,L.y1);wg.addColorStop(0,dk?'#123a5c':'#6fc6f2');wg.addColorStop(1,dk?'#0b2742':'#3c97d6');ctx.fillStyle=wg;ctx.beginPath();ctx.roundRect?ctx.roundRect(L.x0,L.y0,L.x1-L.x0,L.y1-L.y0,18):ctx.rect(L.x0,L.y0,L.x1-L.x0,L.y1-L.y0);ctx.fill();
-  ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=2;for(let i=0;i<7;i++){const yy=L.y0+20+i*(L.y1-L.y0)/7;ctx.beginPath();for(let x=L.x0+10;x<L.x1-10;x+=8)ctx.lineTo(x,yy+Math.sin(x*.04+t*1.5+i)*3);ctx.stroke()}
+  const wg=ctx.createLinearGradient(0,L.y0,0,L.y1);wg.addColorStop(0,dk?'#123a5c':'#6fc6f2');wg.addColorStop(1,dk?'#0b2742':'#3c97d6');ctx.fillStyle=wg;ctx.beginPath();ctx.roundRect?ctx.roundRect(L.x0,L.y0,L.x1-L.x0,L.y1-L.y0,18):ctx.rect(L.x0,L.y0,L.x1-L.x0,L.y1-L.y0);ctx.fill();ctx.globalAlpha=.62;ctx.fillStyle=Kit.Tex.paint(ctx,'gravel',170,'#4b9cc4','rgba(0,0,0,0)');ctx.fill();ctx.globalAlpha=1;{const vg=ctx.createRadialGradient(w*.45,L.y0+(L.y1-L.y0)*.35,10,w/2,(L.y0+L.y1)/2,(L.y1-L.y0)*.62);vg.addColorStop(0,'rgba(220,250,255,.25)');vg.addColorStop(1,'rgba(0,30,60,.42)');ctx.fillStyle=vg;ctx.fill()}
+  ctx.strokeStyle='rgba(255,255,255,.16)';ctx.lineWidth=2;for(let i=0;i<7;i++){const yy=L.y0+20+i*(L.y1-L.y0)/7;ctx.beginPath();for(let x=L.x0+10;x<L.x1-10;x+=8)ctx.lineTo(x,yy+Math.sin(x*.04+t*1.5+i)*3);ctx.stroke()}
   const sorted=fish.slice().sort((a,b)=>a.sz-b.sz);for(const f of sorted){ctx.fillStyle='rgba(0,30,60,.18)';ctx.beginPath();ctx.ellipse(f.x+4,f.y+6,f.sz,f.sz*.5,f.a,0,7);ctx.fill()}for(const f of sorted)fishD(f.x,f.y,f.a,f.sz,f.k,f.tw);
   for(const r of ripples){ctx.strokeStyle='rgba(255,255,255,'+r.l*.7+')';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(r.x,r.y,L.R*(1.6-r.l),0,7);ctx.stroke()}
   if(poi)poiD(poi.x,poi.y,L.R,dur,true,dk);
   for(const f of fx){if(f.k==='fly'){const k=1-f.l/.6;fishD(f.x+(w-60-f.x)*k,f.y+(h-34-f.y)*k-Math.sin(k*Math.PI)*60,-1,10,f.kk,t*10)}if(f.k==='tear'){ctx.strokeStyle='rgba(255,255,255,'+f.l+')';ctx.lineWidth=2;for(let k=0;k<6;k++){const a=k;ctx.beginPath();ctx.moveTo(f.x,f.y);ctx.lineTo(f.x+Math.cos(a)*L.R*(1.4-f.l*.4),f.y+Math.sin(a)*L.R*(1.4-f.l*.4));ctx.stroke()}}}
-  /* 下の段 */const by=L.y1+8;ctx.fillStyle=dk?'#1c1c1e':'#fff';ctx.fillRect(0,by,w,h-by);
+  /* 下の段 */const by=L.y1+8;ctx.fillStyle=Kit.Tex.paint(ctx,'planks',220,'#a9794c',dk?'#1c1c1e':'#fff');ctx.fillRect(0,by,w,h-by);
   for(let i=0;i<POI;i++){const on=i<pois;ctx.globalAlpha=on?1:.25;poiD(22+i*42,by+26,13,i===POI-pois?dur:1,false,dk);ctx.globalAlpha=1}
   ctx.fillStyle=dk?'rgba(120,200,255,.18)':'rgba(111,198,242,.35)';ctx.beginPath();ctx.ellipse(w-60,by+30,48,22,0,0,7);ctx.fill();ctx.strokeStyle=dk?'#8ad3ff':'#3c97d6';ctx.lineWidth=2;ctx.stroke();
   caught.slice(-8).forEach((k,i)=>fishD(w-92+(i%4)*18,by+22+Math.floor(i/4)*14,Math.sin(t*2+i)*.5,6,k,t*8+i));
-  ctx.fillStyle=dk?'#ebebf5':'#3c3c43';ctx.font=FONT(700,12);ctx.textAlign='center';ctx.fillText(caught.length+' ひき',w-60,by+64>h-4?h-4:by+64);
+  ctx.fillStyle='#fff';ctx.font=FONT(700,12);ctx.textAlign='center';ctx.fillText(caught.length+' ひき',w-60,by+64>h-4?h-4:by+64);
   ctx.textAlign='left';ctx.font=FONT(700,13);ctx.fillStyle=dk?'#ebebf5':'#3c3c43';ctx.fillText('のこり '+Math.ceil(time)+' 秒',14,24);
   if(poi){const bw=w*.35,bx=w-bw-14;ctx.fillStyle=dk?'rgba(255,255,255,.15)':'rgba(0,0,0,.1)';ctx.fillRect(bx,14,bw,7);ctx.fillStyle=dur>.5?'#34c759':dur>.25?'#ff9f0a':'#ff3b30';ctx.fillRect(bx,14,bw*dur,7);ctx.textAlign='right';ctx.font=FONT(600,10);ctx.fillText('ポイの強さ',bx-6,22)}
   if(msg){ctx.globalAlpha=Math.min(1,msg.l*2);ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=4;ctx.font=FONT(800,21);ctx.textAlign='center';ctx.strokeText(msg.t,w/2,L.y0+40);ctx.fillText(msg.t,w/2,L.y0+40);ctx.globalAlpha=1}}

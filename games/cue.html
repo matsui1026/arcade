@@ -443,7 +443,7 @@ function buildBG(){bgDirty=false;const d=cvo.dpr;if(!bg)bg=document.createElemen
   // 影と木の縁
   g.save();g.shadowColor='rgba(0,0,0,.35)';g.shadowBlur=18;g.shadowOffsetY=8;rr(g,-RAIL,-RAIL,W+2*RAIL,H+2*RAIL,RAIL*.8);g.fillStyle='#3d2413';g.fill();g.restore();
   let gr=g.createLinearGradient(-RAIL,0,W+RAIL,0);gr.addColorStop(0,'#4a2a16');gr.addColorStop(.12,'#7a4a28');gr.addColorStop(.5,'#6a3d20');gr.addColorStop(.88,'#7a4a28');gr.addColorStop(1,'#4a2a16');
-  rr(g,-RAIL,-RAIL,W+2*RAIL,H+2*RAIL,RAIL*.8);g.fillStyle=gr;g.fill();
+  rr(g,-RAIL,-RAIL,W+2*RAIL,H+2*RAIL,RAIL*.8);g.fillStyle=Kit.Tex.paint(g,'wood',W*1.4,'#6e3f22',gr);g.fill();
   g.strokeStyle='rgba(255,220,180,.18)';g.lineWidth=.25;rr(g,-RAIL+.3,-RAIL+.3,W+2*RAIL-.6,H+2*RAIL-.6,RAIL*.7);g.stroke();
   // 木目
   g.save();rr(g,-RAIL,-RAIL,W+2*RAIL,H+2*RAIL,RAIL*.8);g.clip();g.strokeStyle='rgba(30,12,4,.18)';g.lineWidth=.12;
@@ -452,7 +452,7 @@ function buildBG(){bgDirty=false;const d=cvo.dpr;if(!bg)bg=document.createElemen
   g.fillStyle=F[1];g.fillRect(-CW,-CW,W+2*CW,H+2*CW);
   // ベッド
   gr=g.createRadialGradient(W/2,H*.45,4,W/2,H*.5,H*.62);gr.addColorStop(0,F[0]);gr.addColorStop(1,F[1]);g.fillStyle=gr;g.fillRect(0,0,W,H);
-  const pat=g.createPattern&&g.createPattern(noise,'repeat');if(pat){g.save();g.scale(1/S,1/S);g.fillStyle=pat;g.fillRect(0,0,W*S,H*S);g.restore()}
+  const pat=g.createPattern&&g.createPattern(noise,'repeat');g.globalAlpha=1;g.fillStyle=Kit.Tex.paint(g,'fabric',W*.42,F[0],F[0],.75);g.fillRect(-CW,-CW,W+2*CW,H+2*CW);{const v=g.createRadialGradient(W/2,H*.4,4,W/2,H*.5,H*.68);v.addColorStop(0,'rgba(255,255,230,.14)');v.addColorStop(1,'rgba(0,0,0,.42)');g.fillStyle=v;g.fillRect(-CW,-CW,W+2*CW,H+2*CW)}if(0){g.save();g.scale(1/S,1/S);g.fillStyle=pat;g.fillRect(0,0,W*S,H*S);g.restore()}
   // ポケット
   for(const p of POCK){const r=p.r+.15;gr=g.createRadialGradient(p.x+p.ix*.5,p.y+p.iy*.5,.2,p.x,p.y,r);gr.addColorStop(0,'#000');gr.addColorStop(.75,'#0b0b0c');gr.addColorStop(1,'#2a2a2c');
     g.beginPath();g.arc(p.x,p.y,r,0,TAU);g.fillStyle=gr;g.fill();g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=.35;g.stroke()}

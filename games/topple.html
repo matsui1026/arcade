@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Topple</title>
+<meta name="description" content="指でなぞって牌を並べ、最初の 1 枚を押す。枝分かれ、段差、転がる球を越えて、すべての鐘を鳴らす 12 の机。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">ドミノ倒し</div><h1>Topple</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>使った枚数</span></div><div class="stat"><b id="s1">0</b><span>残り</span></div><div class="stat"><b id="s2">0</b><span>鐘</span></div></div>
+  <div class="board" id="board" aria-label="Topple の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+  <div class="controls" id="controls"><button class="ctl big" id="b_undo" data-act="undo">もどす<small>ひと筆</small></button><button class="ctl big" id="b_clr" data-act="clr">消す<small>すべて</small></button><button class="ctl big" id="b_go" data-act="go">押す<small>はじめの 1 枚</small></button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/body.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/arena.js"></script>
+<script src="../shared/world.js"></script>
+<script>
+{
+const {cl,mix,sm}=Arena,U=Arena.ui,SP=.58,TH=.15,HW=.25;
+/* s:[x,z,向き] g:鐘 o: b 本 [x,z,幅,奥,回転,厚み] c コップ [x,z,半径] w こぼれた水 [x,z,rx,rz] p 段 [x,z,幅,奥,高さ] r 球の道 [x,z,x2,z2] sol: 解き方の一例 */
+const LV=[
+{n:'まっすぐ',s:[0,6,0],g:[[0,-5]],o:[],sol:[[0,-5]]},
+{n:'本をよける',s:[0,6,0],g:[[0,-5.4]],o:[['b',0,0,4,1.4,.12,.7]],sol:[[-.4,4.6,-2.7,1.6,-2.9,-1.4,-.8,-3.8,0,-5.4]]},
+{n:'ふたまた',s:[0,6.4,0],g:[[-3.2,-3],[3.2,-3]],o:[],sol:[[0,2.6],[0,2.6,-1.4,1,-3,-.8,-3.2,-3],[0,2.6,1.4,1,3,-.8,3.2,-3]]},
+{n:'階段',s:[-3,6.2,0],g:[[2.8,-4.8]],o:[['p',0,-1,9.6,3,.3],['p',0,-4.6,9.6,4.2,.6]],sol:[[-2.7,4,-.6,1,1.8,-2,2.8,-4.8]]},
+{n:'こぼれた珈琲',s:[-3.4,6,.3],g:[[3.4,-5.6],[-3.4,-5]],o:[['w',0,.4,2.6,2.3],['c',-1.7,3.6,.8]],sol:[[-3.4,3,-3.6,0,-3.4,-5],[-3.55,-.3,-3,-2.2,-1,-3.6,1.6,-4.2,3.4,-5.6]]},
+{n:'転がる球',s:[0,6.6,0],g:[[0,-6]],o:[['w',0,0,6,2.5],['r',0,3.3,0,-3.2]],sol:[[0,4],[0,-3.8,0,-6]]},
+{n:'三つの鐘',s:[0,6.6,0],g:[[-3.5,.4],[3.5,.4],[0,-5.6]],o:[['c',-1.4,-1.4,.9],['c',1.4,-1.4,.9]],sol:[[0,-5.6],[0,4.4,-1.4,3,-3.2,2,-3.5,.4],[0,4.4,1.4,3,3.2,2,3.5,.4]]},
+{n:'本の迷路',s:[-3.8,6.6,0],g:[[3.8,-6.2]],o:[['b',-1.6,3.4,6.2,.9,0,.6],['b',1.6,0,6.2,.9,0,.8],['b',-1.6,-3.4,6.2,.9,0,.6]],sol:[[-3.7,5.6,-2,5,1.8,5,3.7,3.4,1.8,1.7,-1.6,1.7,-3.7,0,-1.8,-1.7,1.6,-1.7,3.6,-3.2,3.8,-6.2]]},
+{n:'球の乗りつぎ',s:[-3.6,6.4,0],g:[[3.4,-6]],o:[['w',0,.2,2.7,8],['r',-2.6,2.6,2.4,2.6],['r',3.4,1.3,3.4,-3.4]],sol:[[-3.6,4.6,-3.4,3.7,-2.6,2.7],[3,2.6,3.4,1.5],[3.4,-4,3.4,-6]]},
+{n:'山の鐘',s:[-3.8,6.2,0],g:[[0,-1],[3.8,-6]],o:[['p',0,-1,5.6,5.6,.3],['p',0,-1,3,3,.6],['c',3.6,3.4,.9]],sol:[[-3.6,4,-2,1.6,0,-1],[0,-1,1.8,-3,3.8,-6]]},
+{n:'四方の鐘',s:[0,6.8,0],g:[[-3.6,2.4],[3.6,2.4],[-3.6,-5],[3.6,-5]],o:[['b',0,-1.6,3.2,3.2,.78,.5]],sol:[[0,4.6],[0,4.6,-1.4,3.4,-3.2,3.4,-3.6,2.4],[0,4.6,1.4,3.4,3.2,3.4,3.6,2.4],[-3.6,2.4,-3.6,-5],[3.6,2.4,3.6,-5]]},
+{n:'大仕掛け',s:[-3.8,6.6,0],g:[[-3.8,-1.2],[0,-6.2],[3.8,2]],o:[['w',0,.6,2.8,2.6],['r',-2.8,4.2,2.6,4.2],['p',0,-5.4,5,3,.3],['c',-3.7,-4.2,.8],['b',2.8,-1.6,1.2,1.6,.4,.5]],sol:[[-3.8,-1.2],[-3.8,5.1,-3.4,4.4,-2.8,4.2],[3.1,4.2,3.8,3.4,3.8,2],[-3.8,-1.2,-3.3,-2.4,-1.6,-3.4,0,-6.2]]}];
+World.run({id:'topple',title:'Topple',lead:'指でなぞると牌が並ぶ。はじめの 1 枚からすべての鐘までつなぎ、少ない枚数で鳴らす。',
+  help:[['並べる','牌や鐘のそばから指でなぞる。曲がりは自動でなめらかになる'],['枝分かれ','並んだ牌の横からなぞり始めると、そこで道が分かれる'],['鐘','倒れた鐘も次の牌を押せる。鐘から先へつなげる'],['球','道の端の球を押すと、転がって先の牌を倒す'],['置けない所','本、コップ、こぼれた珈琲、球の道の上'],['星','少ない枚数で鳴らすほど増える。足りなければ並べ直せる']],
+  stages:{n:LV.length,name:i=>LV[i].n,label:'机'},stage:{shadow:14,far:120,near:.3,fov:32},
+  make(K,A){const T=K.T,cam=Arena.cam(K),pop=Arena.pop(),N=170,q=new T.Quaternion(),q2=new T.Quaternion(),M4=new T.Matrix4(),v=new T.Vector3(),one=new T.Vector3(1,1,1),X=new T.Vector3(1,0,0),Yv=new T.Vector3(0,1,0),co=new T.Color();Arena.sky(K,'hall',{ex:1.1,sun:['#fff0d8',2.9]});K.sun.position.set(-9,15,6);
+    const R=Kit.rng('desk');const wd=K.tex(1024,1536,(c,w,h)=>{const P=['#a8743f','#9c6a38','#b37f49','#a57042'];for(let i=0;i<6;i++){c.fillStyle=P[i%4];c.fillRect(i*171,0,171,h);for(let k=0;k<90;k++){c.strokeStyle='rgba(70,35,10,'+(.04+R()*.1)+')';c.lineWidth=1+R()*3;const x=i*171+R()*171;c.beginPath();c.moveTo(x,0);c.bezierCurveTo(x+R()*24-12,h*.3,x+R()*24-12,h*.6,x,h);c.stroke()}c.fillStyle='rgba(50,25,8,.55)';c.fillRect(i*171,0,3,h)}});const top=K.mesh(new T.BoxGeometry(11.4,.6,17),[0,0,1,0,0,0].map(i=>i?K.std('#fff',.42,0,{map:wd,envMapIntensity:.6}):K.std('#7d5228',.6)));top.position.y=-.3;K.scene.add(top);const fl=K.mesh(new T.PlaneGeometry(120,120),K.std('#2a2f3b',.9),false,true);fl.rotation.x=-Math.PI/2;fl.position.y=-9;K.scene.add(fl);
+    const bg=(()=>{const s=new T.Shape(),w=HW-.03,h=1-.06;s.moveTo(-w,.03);s.lineTo(w,.03);s.quadraticCurveTo(HW,.03,HW,.06);s.lineTo(HW,h);s.quadraticCurveTo(HW,1,w,1);s.lineTo(-w,1);s.quadraticCurveTo(-HW,1,-HW,h);s.lineTo(-HW,.06);s.quadraticCurveTo(-HW,.03,-w,.03);const g=new T.ExtrudeGeometry(s,{depth:TH-.04,bevelEnabled:true,bevelSize:.02,bevelThickness:.02,bevelSegments:2,curveSegments:3});g.translate(0,-.01,-(TH-.04)/2);return g})();const im=new T.InstancedMesh(bg,K.std('#fff',.32,0,{envMapIntensity:.8}),N);im.castShadow=im.receiveShadow=true;im.frustumCulled=false;K.scene.add(im);im.setColorAt(0,co.set('#fff'));
+    const LG=new T.Group();K.scene.add(LG);let L=LV[0],nd=[],bells=[],balls=[],st=[],s={st:'x'},cur=null,par=3,tt=0,hint3=[];
+    const inBox=(o,x,z,m)=>{const a=o[5]||0,dx=x-o[1],dz=z-o[2],c=Math.cos(a),n=Math.sin(a);return Math.abs(dx*c-dz*n)<o[3]/2+m&&Math.abs(dx*n+dz*c)<o[4]/2+m};
+    const hAt=(x,z)=>{let h=0;for(const o of L.o)if(o[0]==='p'&&Math.abs(x-o[1])<o[3]/2&&Math.abs(z-o[2])<o[4]/2)h=Math.max(h,o[5]);return h};
+    const block=(x,z)=>{if(Math.abs(x)>5.2||Math.abs(z)>8)return 1;for(const o of L.o){if(o[0]==='b'&&inBox(o,x,z,.2)||o[0]==='c'&&Math.hypot(x-o[1],z-o[2])<o[3]+.22||o[0]==='w'&&Math.hypot((x-o[1])/o[3],(z-o[2])/o[4])<1)return 1;if(o[0]==='r'){const dx=o[3]-o[1],dz=o[4]-o[2],l=Math.hypot(dx,dz),u=((x-o[1])*dx+(z-o[2])*dz)/l,k=Math.abs((x-o[1])*-dz+(z-o[2])*dx)/l;if(u>-.18&&u<l+.1&&k<.34)return 1}}return 0};
+    const used=()=>nd.filter(n=>n.k==='d').length;
+    const add=(k,x,z,a,sk)=>{const n={k,x,z,y:hAt(x,z),a,t:0,w:0,f:0,sk};nd.push(n);return n};
+    const near=(x,z,r,ex)=>{let b=null,bd=r;for(const n of nd){if(n===ex)continue;const d=Math.hypot(n.x-x,n.z-z);if(d<bd){bd=d;b=n}}return b};
+    const begin=(x,z)=>{const p=near(x,z,.95);cur={p,dx:x,dz:z,l:p?{x:p.x,z:p.z}:null,a:null,id:Math.random(),n:0};if(!p){if(block(x,z)||used()>=s.bud)return void(cur=null);cur.l={x,z};cur.free=1}};
+    /* 先に続きがある牌からは、重ならない角度まで開いて分かれる */const brn=(n,b,e)=>{const c=cl(e,-.62,.62),x=n.x+Math.sin(b+c)*SP,z=n.z-Math.cos(b+c)*SP;return near(x,z,.42,n)?.93*(e<0?-1:1):c};
+    const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+    const drag=(x,z)=>{for(let g=0;cur&&g<60;g++){const l=cur.l,d=Math.hypot(x-l.x,z-l.z);if(d<SP*1.02)return;let a=Math.atan2(x-l.x,-(z-l.z));if(cur.a!=null)a=cur.a+cl(wrap(a-cur.a),-.44,.44);else if(cur.p&&!cur.free){/* 枝の付け根は、引いた向きに無理なく続く牌を選ぶ */let B=null,bs=9;for(const n of nd){const D=Math.hypot(n.x-cur.p.x,n.z-cur.p.z);if(D>1)continue;const a0=Math.atan2(x-n.x,-(z-n.z));let b=n.a;if(n.k==='g'&&n.fr==null)b=a0;else if(n.k!=='s'&&Math.abs(wrap(a0-b))>Math.PI/2)b+=Math.PI;const e=wrap(a0-b),a1=b+brn(n,b,e),px=n.x+Math.sin(a1)*SP,pz=n.z-Math.cos(a1)*SP,sc=Math.max(0,Math.abs(e)-.9)*1.2+Math.hypot(n.x-cur.dx,n.z-cur.dz)*.5+(near(px,pz,.42,n)||block(px,pz)?5:0);if(sc<bs){bs=sc;B=n}}if(B&&B!==cur.p){cur.p=B;cur.l={x:B.x,z:B.z};continue}let b=cur.p.a;if(cur.p.k==='g'&&cur.p.fr==null)b=a;else if(cur.p.k!=='s'&&cur.p.k!=='g0'&&Math.abs(wrap(a-b))>Math.PI/2)b+=Math.PI;a=b+brn(cur.p,b,wrap(a-b))}
+        if(cur.free){if(used()>=s.bud)return;add('d',l.x,l.z,a,cur.id);cur.free=0;cur.a=a;cur.n++;continue}
+        const nx=l.x+Math.sin(a)*SP,nz=l.z-Math.cos(a)*SP;if(Math.hypot(x-nx,z-nz)>d-SP*.2)return;/* 回りこめない */if(block(nx,nz)){if(!cur.bz||tt-cur.bz>.3){cur.bz=tt;Kit.tone(180,.04,'triangle',.04)}return}if(hAt(nx,nz)-hAt(l.x,l.z)>.45)return;const h=near(nx,nz,.42,cur.lastN||cur.p);if(h){if(h.k==='g'&&h.fr==null){h.a=a;h.fr=1}cur=null;Kit.tone(760,.06,'triangle',.06);return}
+        if(used()>=s.bud){if(!s.lo||tt-s.lo>1){s.lo=tt;pop.show('牌が足りない','#ffb199',1,26);Kit.tone(200,.1,'triangle',.05)}return}cur.lastN=add('d',nx,nz,a,cur.id);cur.l={x:nx,z:nz};cur.a=a;cur.n++;Kit.tone(900+used()*5,.018,'square',.025)}};
+    const solve=()=>{for(const pt of L.sol){const P=[];for(let i=0;i<pt.length;i+=2)P.push([pt[i],pt[i+1]]);let i=0;if(P.length>1||near(P[0][0],P[0][1],.4)){const p0=P[0],n=near(p0[0],p0[1],.95);if(n&&P.length>1){begin(p0[0],p0[1]);i=1}else if(P.length>1&&L.sol.indexOf(pt)>0&&!n){begin(p0[0],p0[1]);i=1}else begin(L.s[0],L.s[1])}else begin(L.s[0],L.s[1]);let o=i?P[0]:[L.s[0],L.s[1]];for(;i<P.length&&cur;i++){const e=P[i],m=Math.ceil(Math.hypot(e[0]-o[0],e[1]-o[1])/.15);for(let k=1;k<=m&&cur;k++)drag(mix(o[0],e[0],k/m),mix(o[1],e[1],k/m));o=e}cur=null}};
+    const clr=()=>{nd=nd.filter(n=>n.k!=='d');for(const n of nd){n.t=n.w=n.f=0;if(n.k==='g')n.fr=null,n.a=n.a0}};
+    const reset=()=>{s.st='set';for(const n of nd){n.t=n.w=0;n.f=0}for(const b of balls){b.u=0;b.go=0;b.hit=0}for(const b of bells)b.on=0;A.stat(2,'0/'+bells.length)};
+    const push=()=>{if(s.st!=='set')return;s.st='run';s.t=0;s.q=0;s.fx=null;const n=nd[0];n.f=1;n.w=2.2;Kit.thump(.3);cur=null;A.hint('')};
+    /* 見た目 */const cup=(x,z,r,y)=>{const g=new T.Group(),m=K.std(['#e9eef4','#e0533f','#2f6fb0'][Math.floor(Math.abs(x*7))%3],.25);const pr=[[r*.55,0],[r*.8,.08],[r*.93,.6],[r*.98,1.35],[r*.9,1.37],[r*.84,.7],[r*.7,.16],[0,.14]].map(p=>new T.Vector2(...p));g.add(K.mesh(new T.LatheGeometry(pr,30),m));const c=K.mesh(new T.CircleGeometry(r*.86,28),K.std('#4a2c17',.15));c.rotation.x=-Math.PI/2;c.position.y=1;g.add(c);const h=K.mesh(new T.TorusGeometry(.36,.09,10,22,Math.PI*1.15),m);h.position.set(r*.95,.75,0);h.rotation.z=-Math.PI*.58;g.add(h);g.position.set(x,y,z);LG.add(g)};
+    const bellM=(x,z)=>{const g=new T.Group(),p=new T.Group(),gm=K.std('#ffc531',.22,.75),fr=K.std('#8c2f3a',.5);const pl=K.mesh(new T.BoxGeometry(.86,1,.15),fr);pl.position.y=.5;p.add(pl);const b=K.mesh(new T.LatheGeometry([[0,.42],[.1,.42],[.17,.34],[.2,.12],[.27,0],[.2,.02],[0,.05]].map(q=>new T.Vector2(...q)),20),gm);b.position.set(0,1.02,0);p.add(b);g.add(p);const rg=new T.Mesh(new T.RingGeometry(.62,.72,36),new T.MeshBasicMaterial({color:'#ffd23a',transparent:true,opacity:.8,depthWrite:false}));rg.rotation.x=-Math.PI/2;rg.position.y=.02;g.add(rg);LG.add(g);return{g,p,b,rg}};
+    const load=()=>{while(LG.children.length){const o=LG.children.pop();o.traverse(m=>{m.geometry&&m.geometry.dispose()})}nd=[];bells=[];balls=[];
+      for(const o of L.o){const y=o[0]==='p'?0:hAt(o[1],o[2]);if(o[0]==='b'){const c=['#c8433f','#2f6fb0','#2f8f63','#d99a2b'][Math.abs(Math.round(o[1]*3+o[2]*5))%4],g=new T.Group(),cv=K.std(c,.6),pg=K.std('#f3ead6',.9);for(const yy of [.04,o[6]-.04]){const m=K.mesh(new T.BoxGeometry(o[3],.08,o[4]),cv);m.position.y=yy;g.add(m)}const p=K.mesh(new T.BoxGeometry(o[3]-.14,o[6]-.1,o[4]-.12),pg);p.position.set(.05,o[6]/2,0);g.add(p);const sp=K.mesh(new T.BoxGeometry(.08,o[6],o[4]),cv);sp.position.set(-o[3]/2+.04,o[6]/2,0);g.add(sp);const li=K.mesh(new T.BoxGeometry(o[3]*.5,.01,.1),K.std('#ffe9b0',.4,.4));li.position.set(0,o[6]+.004,0);g.add(li);g.position.set(o[1],y,o[2]);g.rotation.y=o[5];LG.add(g)}
+        else if(o[0]==='c')cup(o[1],o[2],o[3],y);else if(o[0]==='w'){const s=new T.Shape();for(let i=0;i<=60;i++){const a=i/60*6.2832,k=1+Math.sin(a*3+1)*.05+Math.sin(a*7)*.025,x=Math.cos(a)*o[3]*k,z=Math.sin(a)*o[4]*k;i?s.lineTo(cl(x,-5.6-o[1],5.6-o[1]),z):s.moveTo(cl(x,-5.6-o[1],5.6-o[1]),z)}const m=K.mesh(new T.ExtrudeGeometry(s,{depth:.02,bevelEnabled:true,bevelSize:.04,bevelThickness:.03,bevelSegments:3}),K.std('#4b2a14',.06,0,{envMapIntensity:1.4}),false,true);m.rotation.x=-Math.PI/2;m.position.set(o[1],y+.005,o[2]);LG.add(m)}
+        else if(o[0]==='p'){const m=K.mesh(new T.BoxGeometry(o[3],o[5],o[4]),K.std(o[5]>.45?'#dfe6ee':'#b9c8d8',.6));m.position.set(o[1],o[5]/2,o[2]);LG.add(m)}
+        else{const dx=o[3]-o[1],dz=o[4]-o[2],l=Math.hypot(dx,dz),g=new T.Group();for(const sd of [-.2,.2]){const m=K.mesh(new T.BoxGeometry(.07,.1,l+.3),K.std('#e8edf3',.3,.5));m.position.set(sd,.1,0);g.add(m)}const bs=K.mesh(new T.BoxGeometry(.5,.05,l+.3),K.std('#3b475a',.6));bs.position.y=.04;g.add(bs);g.position.set((o[1]+o[3])/2,.02,(o[2]+o[4])/2);g.rotation.y=Math.atan2(dx,dz);LG.add(g);const b=K.mesh(new T.SphereGeometry(.27,26,20),K.std('#d8dee8',.12,.95));LG.add(b);balls.push({x:o[1],z:o[2],dx:dx/l,dz:dz/l,l,u:0,go:0,m:b,a:Math.atan2(dx,-dz)})}}
+      add('s',L.s[0],L.s[1],L.s[2]);for(const b of L.g){const n=add('g',b[0],b[1],b[2]||0);n.a0=n.a;n.m=bellM(b[0],b[1]);bells.push(n)}};
+    const g={dbg:{s:()=>({st:s.st,used:used(),t:s.t,on:bells.map(b=>b.on?1:0),d:nd.map(n=>[n.k,+n.x.toFixed(1),+n.z.toFixed(1),n.f].join()).join(' ')}),auto(){if(s.st==='set'&&!s.au){s.au=1;clr();solve();push()}}},score:()=>0,
+      start(i){L=LV[i];load();s={st:'set',t:0,bud:999};solve();par=used();clr();reset();s.bud=par+14;s.au=0;cur=null;st=[];cam.cut();s.i=i;A.hint(i===0?'はじめの 1 枚から鐘まで、指でなぞる':i===2?'並べた牌の横からなぞると枝分かれ':'')},
+      down(t){if(s.st!=='set')return;const p=K.pickY(t.x,t.y,.3);begin(p[0],p[1])},move(t){if(!cur||s.st!=='set')return;const p=K.pickY(t.x,t.y,.3);drag(p[0],p[1])},up(){cur=null},
+      act(n,on){if(!on)return;if(n==='go')push();if(s.st!=='set')return;if(n==='undo'){let id=null;for(const e of nd)if(e.k==='d')id=e.sk;nd=nd.filter(e=>e.k!=='d'||e.sk!==id);Kit.tone(420,.05)}if(n==='clr'){clr();Kit.tone(300,.06)}},key(k,on){if(k===' '&&on)push()},
+      step(dt){tt+=dt;pop.step(dt);s.t+=dt;A.stat(0,used());A.stat(1,Math.max(0,s.bud-used()));if(s.st==='run'){let mv=0;
+          for(const n of nd){if(!n.f)continue;const mx=n.mx||1.42;if(n.t<mx){mv=1;n.w+=15*Math.sin(n.t+.05)*dt;n.t+=n.w*dt;const fx=Math.sin(n.a)*n.f,fz=-Math.cos(n.a)*n.f,tp=Math.sin(n.t);if(!n.fx)n.fx=[fx,fz];
+              for(const m of nd){if(m===n||m.f)continue;const dx=m.x-n.x,dz=m.z-n.z;if(Math.abs(dx)>1.1||Math.abs(dz)>1.1)continue;const f=dx*fx+dz*fz,l=Math.abs(dx*fz-dz*fx),dh=m.y-n.y,rc=Math.sqrt(Math.max(0,1-Math.max(0,dh)**2))*.97;if(f<.1||f>rc||l>HW+(m.k==='g'?.42:HW*.92))continue;const ma=[Math.sin(m.a),-Math.cos(m.a)],c=ma[0]*fx+ma[1]*fz;let fc=Math.abs(c);if(m.k==='g')fc=1;if(fc<.42)continue;if(tp<f-TH)continue;if(m.k==='g'&&fc===1){/* 鐘は押された向きへ倒れる */if(Math.abs(c)<.8){m.a=n.f>0?n.a:n.a+Math.PI;m.f=1}else m.f=c>0?1:-1}else m.f=c>0?1:-1;m.w=Math.max(1.1,n.w*.72*fc);n.w*=.72;n.mx=Math.PI/2-Math.asin(Math.min(.9,TH*1.05/f))-.02+cl(-dh,0,.3)*.4;s.hd=m;Kit.tone(1100+Math.random()*500+(m.k==='g'?400:0),.02,'square',.04);
+                if(m.k==='g'&&!m.on){m.on=1;const k=bells.filter(b=>b.on).length;A.stat(2,k+'/'+bells.length);Kit.chord([880+k*110,1320+k*165],.9,'sine',.12);Kit.buzz(20);K.burst(m.x,m.y+1.2,m.z,['#ffd23a','#fff3b0','#fff'],18,3)}}
+              for(const b of balls){if(b.go)continue;const dx=b.x-n.x,dz=b.z-n.z,f=dx*fx+dz*fz,l=Math.abs(dx*fz-dz*fx);if(f>.05&&f<1.15&&l<.5&&tp>f-.38&&fx*b.dx+fz*b.dz>.2){b.go=1;b.v=1.6;Kit.thump(.4);s.hd=b}}
+              if(n.t>=mx||n.t>=1.5){n.t=Math.min(n.t,n.mx||1.49);n.w=0}}}
+          for(const b of balls){if(b.go!==1)continue;mv=1;b.v=Math.min(5.2,b.v+3.4*dt);b.u+=b.v*dt;s.hd={x:b.x+b.dx*b.u,z:b.z+b.dz*b.u};if(Math.floor(b.u*3)!==b.tk){b.tk=Math.floor(b.u*3);Kit.hiss({f:500,d:.06,v:.04})}const bx=b.x+b.dx*b.u,bz=b.z+b.dz*b.u;for(const m of nd){if(m.f)continue;const dx=m.x-bx,dz=m.z-bz;const f=dx*b.dx+dz*b.dz,l=Math.abs(dx*b.dz-dz*b.dx);if(f>-.1&&f<.38&&l<.5){const c=Math.sin(m.a)*b.dx-Math.cos(m.a)*b.dz;if(m.k==='g'||Math.abs(c)>.3){if(m.k==='g')m.a=b.a,m.f=1;else m.f=c>0?1:-1;m.w=2.6;b.go=2;Kit.thump(.5);if(m.k==='g'&&!m.on){m.on=1;A.stat(2,bells.filter(b=>b.on).length+'/'+bells.length);Kit.chord([880,1320],.9,'sine',.12)}}}}if(b.u>b.l+.9)b.go=2}
+          s.q=mv?0:s.q+dt;if(bells.every(b=>b.on)&&s.q>.35){s.st='win';s.t=0;const u=used(),S=u<=par+1?3:u<=par+6?2:1;s.S=S;pop.show('すべて鳴った！','#ffd23a',1.6,36);Kit.chord([659,784,988,1318],.5,'triangle',.07);for(const b of bells)K.burst(b.x,b.y+1,b.z,['#ff5a7a','#ffd23a','#3ddc84','#3fa8ff'],26,5)}else if(s.q>1){const k=bells.filter(b=>!b.on).length;pop.show('鐘が '+k+' つ残った','#ffb199',1.6,30);reset();s.t=0}}
+        else if(s.st==='win'&&s.t>1.5){s.st='end';A.over({title:s.S===3?'見事な並べ方':'すべて鳴った',text:used()+' 枚で成功',stars:s.S,rows:[['使った枚数',used()+' 枚'],['星 3 つ',(par+1)+' 枚まで']],wait:300})}},
+      frame(dt){let i=0;const D=nd.filter(n=>n.k!=='g');for(const n of D){if(i>=N)break;q.setFromAxisAngle(Yv,-n.a);q2.setFromAxisAngle(X,-n.t*(n.f||1));q.multiply(q2);const e=TH/2*(n.f||0);v.set(n.x+Math.sin(n.a)*e*(1-Math.cos(n.t)),n.y+Math.sin(n.t)*TH*.5,n.z-Math.cos(n.a)*e*(1-Math.cos(n.t)));n.pp=(n.pp==null?0:n.pp)+(1-(n.pp||0))*Math.min(1,dt*16);one.set(1,n.pp,1);im.setMatrixAt(i,M4.compose(v,q,one));im.setColorAt(i,n.k==='s'?co.set('#ffffff'):co.setHSL((i*.017+.55)%1,.78,.56));i++}im.count=i;im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;
+        for(const b of bells){b.m.g.position.set(b.x,b.y,b.z);b.m.g.rotation.y=-b.a;b.m.p.rotation.x=-b.t*(b.f||1);b.m.b.rotation.z=b.on?Math.sin(tt*24)*.25*Math.max(0,1-s.t*.2):0;b.m.rg.material.opacity=b.on?0:.5+Math.sin(tt*4)*.3;b.m.rg.scale.setScalar(1+Math.sin(tt*4)*.05)}
+        for(const b of balls){b.m.position.set(b.x+b.dx*b.u,hAt(b.x,b.z)+.36-(b.u>b.l?Math.min(.09,(b.u-b.l)*.3):0),b.z+b.dz*b.u);b.m.rotation.x=b.u/.27}
+        const h=s.hd,run=s.st==='run'&&h&&s.t>.15;if(run)cam.to([h.x*.6,7.2,h.z+7.4],[h.x*.85,.2,h.z-.6],30,2.6,dt);else cam.to([0,19.4,11.4],[0,0,.35],32,s.st==='win'?1.6:4,dt);K.sunAt(run?h.x:0,0,run?h.z:0)},
+      hud(c,w,h){pop.draw(c,w,h,.2);if(s.st==='set'){U.pill(c,'残り '+Math.max(0,s.bud-used())+' 枚　★3 は '+(par+1)+' 枚まで',w/2,24,{s:12.5});const q=K.xyz(L.s[0],1.3+Math.abs(Math.sin(tt*3))*.3,L.s[1]);U.pill(c,'はじめ',q[0],q[1],{s:11.5,bg:'#1f6fe8'})}}};return g}});
+}
+</script>
+</body>
+</html>

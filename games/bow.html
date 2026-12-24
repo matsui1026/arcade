@@ -29,6 +29,7 @@
 <script src="../shared/net.js"></script>
 <script src="../shared/vendor/three.min.js"></script>
 <script src="../shared/stage3d.js"></script>
+<script src="../shared/body.js"></script>
 <script src="../shared/human.js"></script>
 <script src="../shared/arena.js"></script>
 <script src="../shared/versus.js"></script>
@@ -73,7 +74,7 @@ Versus.run({id:'bow',title:'Bow',min:2,max:4,aw:AW,ah:1,cpuDef:1,cpuFill:true,ui
     return{p:1,px:p.x+dx,py:p.y-.05*K+dy}},
   stage:{side:true,sky:['#3e7fd8','#a9dcff','#ffe9c9'],pad:[.02,.02,0,0],y0:.12,y1:1.02,tilt:.14,shiftY:-.12},
   scene(K,V){const T=K.T;let land=null,key='';
-    /* 遠くの山と雲 */[['#8fb6dd',-14,3.2,2.2],['#7ba7cf',-10,2.2,1.7]].forEach(([c,z,h,r],q)=>{for(let i=0;i<7;i++){const m=K.mesh(new T.ConeGeometry(r*2.2,h*2.1,7),K.std(c,1,0,{flatShading:true}),false,false);m.position.set(-6+i*4.2+q*1.8,.4+((i*37)%5)*.2,z);K.add(m)}});
+    /* 遠くの山と雲 */[['#8a9aa6',-14,2.6,2.6],['#6f7f78',-10,1.5,2.1]].forEach(([c,z,h,r],q)=>{for(let i=0;i<7;i++){const m=K.mesh(new T.ConeGeometry(r*2.2,h*2.1,7),K.std(c,1,0,{flatShading:true}),false,false);m.position.set(-6+i*4.2+q*1.8,.4+((i*37)%5)*.2,z);K.add(m)}});
     const cl=[];for(let i=0;i<6;i++){const g=new T.Group();for(const [x,y,r] of [[0,0,.7],[.7,-.1,.5],[-.7,-.12,.48],[.25,.3,.5]]){const m=K.mesh(new T.SphereGeometry(r,14,10),K.std('#fff',1),false,false);m.position.set(x,y,0);g.add(m)}g.position.set(i*4-4,8.5+(i%3)*1.7,-6-(i%2)*3);K.add(g);cl.push(g)}
     const grass=K.std('#69b84f',.95),dirt=K.std('#8a5f3a',1);
     const build=S=>{if(land)K.scene.remove(land);land=new T.Group();const mk=(off,d,z,m)=>{const s=new T.Shape();s.moveTo(-9,-9);for(let x=-.9;x<=AW+.9;x+=.015)s.lineTo(x*10,(1-ground(S,x)-off)*10);s.lineTo((AW+.9)*10,-9);const g=new T.ExtrudeGeometry(s,{depth:d,bevelEnabled:false});const q=K.mesh(g,m);q.position.z=z;land.add(q)};mk(0,3.4,-2.4,grass);mk(.028,.06,1,dirt);

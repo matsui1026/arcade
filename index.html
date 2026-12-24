@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Arcade</title>
-<meta name="description" content="スマートフォンで遊べるミニゲーム 134 本。友だちやオンラインの相手と同時に対戦できます。">
+<meta name="description" content="スマートフォンで遊べるミニゲーム 144 本。友だちやオンラインの相手と同時に対戦できます。">
 <meta name="theme-color" content="#efeaff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d0b1c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icon-180.png"><link rel="icon" type="image/png" href="assets/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Arcade"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="shared/apple.css">
@@ -144,9 +144,9 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
     <button class="feature" id="feature" aria-label="今日のゲームを開く"></button>
     <section class="goals" id="goals" aria-label="今日の目標"></section>
     <section id="recentSec" hidden><h2>続けて遊ぶ</h2><div class="recent" id="recent"></div></section>
-    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 17 本</h2><p class="sub2">ひとり用 8 本、対戦 9 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
-    <div class="shelf" tabindex="0" aria-label="新着の 17 本"></div></section>
-    <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 47 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
+    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 10 本</h2><p class="sub2">ひとり用 8 本、対戦 2 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
+    <div class="shelf" tabindex="0" aria-label="新着の 10 本"></div></section>
+    <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 55 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="3D 対戦アリーナ"></div></section>
     <section class="shelf-sec" data-shelf="mp"><div class="shelf-head"><div><h2>みんなで遊ぶ</h2><p class="sub2">同時対戦、対局、スコア勝負</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="みんなで遊ぶ"></div></section>
@@ -242,11 +242,7 @@ const G=[
   <path d="M59 25L73 39M59 65L73 79" stroke="#e5e5ea" stroke-width="5" stroke-linecap="round"/><path d="M59 25L73 39M59 65L73 79" stroke="#64d2ff" stroke-width="1.4" stroke-linecap="round" transform="translate(-1.2 1.2)"/>
   <circle cx="16" cy="32" r="7" fill="#ff453a"/><circle cx="14" cy="30" r="2.4" fill="#fff" opacity=".7"/>
   <circle cx="84" cy="72" r="12" fill="#ffd60a" opacity=".3" filter="url(#bmf)"/><path d="M84 62l7 10-7 10-7-10z" fill="#ffd60a"/><path d="M84 62l-2 10 2 10" fill="none" stroke="#fff" stroke-width="1" opacity=".7"/>`},
- {id:'arrow',cat:'action',max:8,mp:3,name:'Arrow',genre:'アーチェリー',tag:'風を読んで、ど真ん中を射抜く。',unit:'点',
-  art:`<defs><linearGradient id="arg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fdcff"/><stop offset="1" stop-color="#e8f7ff"/></linearGradient></defs><rect width="100" height="100" fill="url(#arg)"/>
-  <path d="M0 80C24 72 50 76 100 70V100H0Z" fill="#34c759" opacity=".8"/>
-  ${[[30,'#fff'],[24,'#1c1c1e'],[18,'#007aff'],[12,'#ff3b30'],[6,'#ffcc00']].map(([r,c])=>`<circle cx="60" cy="46" r="${r}" fill="${c}"/>`).join('')}<circle cx="60" cy="46" r="30" fill="none" stroke="#000" stroke-opacity=".12"/>
-  <path d="M20 84L59 47" stroke="#8e5a2b" stroke-width="2.6" stroke-linecap="round"/><path d="M20 84l2-8 4 4zM20 84l8-2-4-4z" fill="#ff3b30"/><circle cx="59" cy="47" r="2" fill="#636366"/>`},
+ {id:'arrow',cat:'sports',img:1,mp:3,max:8,name:'Arrow',genre:'アーチェリー',tag:'引いて、息を整え、風を読んで放す。',unit:'点'},
  {id:'nine',cat:'puzzle',name:'Nine',genre:'ナンバープレース',tag:'1 から 9 を、理詰めで埋めていく。',unit:'問',
   art:`<defs><linearGradient id="nng" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2f2f7"/><stop offset="1" stop-color="#d1d1d6"/></linearGradient></defs><rect width="100" height="100" fill="url(#nng)"/>
   <rect x="14" y="14" width="72" height="72" rx="8" fill="#fff"/><g stroke="#c7c7cc" stroke-width="1"><path d="M38 14V86M62 14V86M14 38H86M14 62H86"/></g>
@@ -340,14 +336,7 @@ const G=[
   <g transform="translate(68 64) rotate(14)"><rect x="-15" y="-15" width="30" height="30" rx="7" fill="#d1d1d6"/><rect x="-15" y="-17" width="30" height="28" rx="7" fill="#fff"/><circle cy="-3" r="4" fill="#ff3b30"/></g>
   <g transform="translate(26 78) rotate(6)"><rect x="-10" y="-10" width="20" height="20" rx="5" fill="#fff" opacity=".9"/><circle cx="-4" cy="-4" r="1.8" fill="#1c1c1e"/><circle cx="4" cy="4" r="1.8" fill="#1c1c1e"/></g>
   <path d="M78 14l2 5 5 .5-4 3 1.4 5-4.4-2.8-4.4 2.8 1.4-5-4-3 5-.5z" fill="#ffd60a"/>`},
- {id:'spin',cat:'sports',max:2,mp:2,name:'Spin',genre:'卓球',tag:'振る向きで、回転を操る。2 人で打ち合いも。',unit:'Lv',
-  art:`<rect width="100" height="100" fill="#f2f2f7"/>
-  <path d="M30 18H70L88 74H12Z" fill="#0a4a9e"/><path d="M30 18H70L88 74H12Z" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M50 18V74" stroke="#fff" stroke-width="1"/>
-  <path d="M19 44H81" stroke="#1c1c1e" stroke-width="5" opacity=".2"/><path d="M19 42H81" stroke="#fff" stroke-width="1.4"/>
-  <path d="M16 76L13 88M84 76L87 88" stroke="#8e8e93" stroke-width="2"/>
-  <path d="M38 64Q52 20 64 30" stroke="#ff9f0a" stroke-width="1.6" fill="none" stroke-dasharray="2 2.5" opacity=".9"/>
-  <circle cx="64" cy="30" r="3.4" fill="#fff" stroke="#d1d1d6"/>
-  <g transform="translate(30 74) rotate(-28)"><rect x="-2.5" y="6" width="5" height="12" rx="1.5" fill="#a0632a"/><circle r="11" fill="#ff3b30"/><circle r="11" fill="none" stroke="#c41c1c" stroke-width="1.2"/></g>`},
+ {id:'spin',cat:'sports',d3:1,max:2,mp:2,name:'Spin',genre:'卓球',tag:'ラケットを指で動かし、こすって回転をかける。',unit:'勝'},
  {id:'grove',cat:'other',name:'Grove',genre:'箱庭',tag:'まいて、育てて、島をひろげる。',unit:'種',
   art:`<defs><linearGradient id="gvs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#e3f4ff"/></linearGradient></defs><rect width="100" height="100" fill="url(#gvs)"/>
   <ellipse cx="26" cy="22" rx="10" ry="5" fill="#fff" opacity=".9"/><ellipse cx="78" cy="30" rx="8" ry="4" fill="#fff" opacity=".8"/>
@@ -357,57 +346,21 @@ const G=[
   <path d="M64 60V50" stroke="#1f9d3a" stroke-width="1.6"/><circle cx="64" cy="48" r="3.4" fill="#ffd60a"/><circle cx="64" cy="48" r="1.2" fill="#ff9f0a"/>
   <path d="M50 52V40" stroke="#6b4423" stroke-width="2.4"/><circle cx="50" cy="36" r="8" fill="#30b856"/><circle cx="47" cy="34" r="1.6" fill="#ff3b30"/><circle cx="53" cy="38" r="1.6" fill="#ff3b30"/>
   <ellipse cx="70" cy="62" rx="5" ry="2.4" fill="#5ac8fa"/>`},
- {id:'dart',cat:'sports',max:8,mp:3,name:'Dart',genre:'ダーツ',tag:'揺れが収まる一瞬に、すっと離す。',unit:'点',
-  art:`<rect width="100" height="100" fill="#2c2c2e"/>
-  <circle cx="46" cy="54" r="36" fill="#1d1d1f"/>
-  ${Array.from({length:20},(_,i)=>{const a0=(i*18-99)*Math.PI/180,a1=a0+Math.PI/10,p=(r,a)=>`${(46+Math.cos(a)*r).toFixed(1)} ${(54+Math.sin(a)*r).toFixed(1)}`;const d=i%2===0;return `<path d="M${p(30,a0)}A30 30 0 0 1 ${p(30,a1)}L${p(4,a1)}A4 4 0 0 0 ${p(4,a0)}Z" fill="${d?'#1d1d1f':'#efe6cf'}"/><path d="M${p(33,a0)}A33 33 0 0 1 ${p(33,a1)}L${p(30,a1)}A30 30 0 0 0 ${p(30,a0)}Z" fill="${d?'#d62f2f':'#1f8a4c'}"/><path d="M${p(19,a0)}A19 19 0 0 1 ${p(19,a1)}L${p(16.5,a1)}A16.5 16.5 0 0 0 ${p(16.5,a0)}Z" fill="${d?'#d62f2f':'#1f8a4c'}"/>`}).join('')}
-  <circle cx="46" cy="54" r="4" fill="#1f8a4c"/><circle cx="46" cy="54" r="1.8" fill="#d62f2f"/>
-  <path d="M47 53L72 28" stroke="#c7c7cc" stroke-width="2.2" stroke-linecap="round"/><path d="M72 28L86 18L80 30Z" fill="#0a84ff"/><path d="M72 28L84 14L76 24Z" fill="#64d2ff"/>`},
- {id:'kick',cat:'sports',max:2,mp:2,name:'Kick',genre:'PK 戦',tag:'はらって蹴る、タップして跳ぶ。2 人で蹴り合いも。',unit:'連勝',
-  art:`<defs><linearGradient id="kks" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ab4f5"/><stop offset="1" stop-color="#b8dcfb"/></linearGradient></defs><rect width="100" height="100" fill="url(#kks)"/>
-  <rect y="52" width="100" height="48" fill="#34a853"/><rect y="64" width="100" height="12" fill="#2e9a4b"/><rect y="88" width="100" height="12" fill="#2e9a4b"/>
-  <g stroke="#fff" stroke-width=".6" opacity=".55">${[22,30,38,46,54,62,70,78].map(x=>`<path d="M${x} 22V52"/>`).join('')}<path d="M14 30H86M14 38H86M14 46H86"/></g>
-  <path d="M14 52V22H86V52" fill="none" stroke="#fff" stroke-width="3.4" stroke-linejoin="round"/>
-  <g transform="translate(36 48) rotate(-30)"><rect x="-5" y="-16" width="10" height="14" rx="3" fill="#ff9f0a"/><circle cy="-20" r="4" fill="#f5c9a0"/><path d="M-4-12L-14-16M4-12L13-18" stroke="#ff9f0a" stroke-width="3" stroke-linecap="round"/></g>
-  <circle cx="70" cy="32" r="6" fill="#fff"/><circle cx="70" cy="32" r="2.2" fill="#1c1c1e"/>
-  <path d="M52 86Q62 56 68 38" stroke="#fff" stroke-width="1.4" fill="none" stroke-dasharray="2 2.5" opacity=".85"/>`},
- {id:'curl',cat:'sports',max:2,mp:1,name:'Curl',genre:'カーリング',tag:'曲がりを読んで、最後の一投で置く。',unit:'勝',
-  art:`<rect width="100" height="100" fill="#eef4fb"/>
-  <circle cx="50" cy="36" r="30" fill="#0a84ff"/><circle cx="50" cy="36" r="20" fill="#fff"/><circle cx="50" cy="36" r="10" fill="#ff3b30"/><circle cx="50" cy="36" r="3" fill="#fff"/>
-  <path d="M0 36H100M50 0V100" stroke="#3a3a3c" stroke-width=".8" opacity=".5"/>
-  ${[[44,40,'#ffcc00'],[62,28,'#ff3b30'],[58,52,'#ffcc00']].map(([x,y,c])=>`<g transform="translate(${x} ${y})"><circle r="7" fill="#8e8e93"/><circle r="5" fill="${c}"/><rect x="-3.5" y="-1.2" width="7" height="2.4" rx="1.2" fill="#fff" opacity=".8"/></g>`).join('')}
-  <path d="M46 96Q38 72 44 48" stroke="#0a84ff" stroke-width="1.4" fill="none" stroke-dasharray="2 2.5"/>
-  <g transform="translate(46 92)"><circle r="7" fill="#8e8e93"/><circle r="5" fill="#ffcc00"/></g>`},
+ {id:'dart',cat:'sports',img:1,mp:3,max:8,name:'Dart',genre:'ダーツ',tag:'指名の場所へ、輪が縮む一瞬に投げる。',unit:'点'},
+ {id:'kick',cat:'sports',d3:1,max:2,mp:2,name:'Kick',genre:'PK 戦',tag:'狙って、ためて、蹴る。守る番は読んで跳ぶ。',unit:'勝'},
+ {id:'curl',cat:'sports',d3:1,max:2,mp:2,name:'Curl',genre:'カーリング',tag:'放して、こすって、中心を奪う。',unit:'勝'},
  {id:'bumper',cat:'action',d3:1,max:4,mp:2,name:'Bumper',genre:'バンパーカー相撲',tag:'ぶつけて、押して、最後に残る。',unit:'勝'},
- {id:'carrom',cat:'sports',max:8,mp:3,name:'Carrom',genre:'キャロム',tag:'引いて弾いて、四隅の穴へ。',unit:'点',
-  art:`<rect width="100" height="100" fill="#5d3a1a"/><rect x="6" y="6" width="88" height="88" fill="#f0d9a8"/>
-  ${[[11,11],[89,11],[11,89],[89,89]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5.4" fill="#1c1c1e"/>`).join('')}
-  <circle cx="50" cy="50" r="15" fill="none" stroke="#8a5c2c" stroke-width="1"/><path d="M24 76H76M24 80H76" stroke="#8a5c2c" stroke-width=".8"/>
-  ${[[50,50,'#ff3b30'],[56,46,'#2c2c2e'],[44,46,'#f5ecd7'],[44,55,'#2c2c2e'],[56,55,'#f5ecd7'],[50,42,'#f5ecd7'],[71,30,'#2c2c2e']].map(([x,y,c])=>`<circle cx="${x}" cy="${y}" r="3.6" fill="${c}" stroke="rgba(0,0,0,.25)" stroke-width=".6"/>`).join('')}
-  <circle cx="62" cy="78" r="5" fill="#e5e5ea" stroke="#0a84ff" stroke-width="1.4"/>
-  <path d="M64 74L76 52" stroke="#fff" stroke-width="1.4" stroke-dasharray="2 2"/><path d="M78 36L86 22" stroke="#1c1c1e" stroke-width="1" stroke-dasharray="1.5 2" opacity=".6"/>`},
- {id:'slice',cat:'action',name:'Slice',genre:'フルーツ切り',tag:'飛んでくる果物を、ひと振りで切る。',unit:'点',
-  art:`<defs><linearGradient id="slb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2410"/><stop offset="1" stop-color="#6b4320"/></linearGradient></defs><rect width="100" height="100" fill="url(#slb)"/>
-  <path d="M0 20H100M0 46H100M0 72H100" stroke="#000" stroke-width="1" opacity=".18"/>
-  <path d="M30 30a14 14 0 1 0 0.1 0z" fill="#34c759"/><circle cx="30" cy="44" r="10" fill="#ff453a"/>
-  <path d="M60 64a14 14 0 0 1 22-6l-18 18a14 14 0 0 1-4-12z" fill="#ffcc00"/><path d="M66 74a14 14 0 0 0 20-12" fill="#ff9f0a"/>
-  <path d="M12 82L88 18" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".9"/><path d="M12 82L88 18" stroke="#64d2ff" stroke-width="8" stroke-linecap="round" opacity=".25"/>`},
+ {id:'carrom',cat:'sports',d3:1,max:2,mp:2,name:'Carrom',genre:'キャロム',tag:'弾いて当てて、四隅へ落とす。',unit:'勝'},
+ {id:'slice',cat:'action',img:1,mp:3,max:8,name:'Slice',genre:'果物切り',tag:'ひと太刀で、まとめて割る。',unit:'点'},
  {id:'helix',cat:'action',img:1,name:'Helix',genre:'らせん落下',tag:'塔を回して、すき間からボールを落とす。',unit:'点'},
- {id:'fairway',cat:'sports',max:8,mp:3,name:'Fairway',genre:'ゴルフ',tag:'丘と風を読んで、9 ホールを回る。',unit:'点',
-  art:`<defs><linearGradient id="fab" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6cb8ff"/><stop offset="1" stop-color="#cfe9ff"/></linearGradient></defs><rect width="100" height="100" fill="url(#fab)"/>
-  <circle cx="22" cy="22" r="8" fill="#fff" opacity=".8"/><circle cx="32" cy="20" r="10" fill="#fff" opacity=".8"/>
-  <path d="M0 70Q20 58 40 66T70 62Q86 60 100 64V100H0Z" fill="#43a047"/><path d="M40 66Q50 70 58 66" stroke="#e6cf8b" stroke-width="6" fill="none"/><path d="M70 62Q86 60 100 64" stroke="#6fd35a" stroke-width="5" fill="none"/>
-  <path d="M84 62V30" stroke="#fff" stroke-width="2"/><path d="M84 30L96 34L84 38Z" fill="#ff3b30"/><path d="M0 100V80Q20 74 40 84 60 92 100 82V100Z" fill="#8a6a45" opacity=".5"/>
-  <path d="M16 62Q40 10 70 50" stroke="#fff" stroke-width="2" stroke-dasharray="3 4" fill="none"/><circle cx="16" cy="62" r="3.5" fill="#fff"/>`},
+ {id:'fairway',cat:'sports',img:1,mp:3,max:8,name:'Fairway',genre:'ゴルフ',tag:'丘と池と風。芯でとらえて回る 5 ホール。',unit:'点'},
  {id:'swat',cat:'sports',img:1,mp:3,max:8,name:'Swat',genre:'ホームラン競争',tag:'軌道を見きわめ、芯でとらえて客席へ。',unit:'点'},
  {id:'crown',cat:'other',max:2,mp:2,name:'Crown',genre:'対戦ストラテジー',tag:'エリクサーでユニットを出し、相手の塔を崩す。',unit:'連勝',
   art:`<rect width="100" height="100" fill="#64b85c"/><rect y="45" width="100" height="10" fill="#3a9ad9"/><rect x="14" y="43" width="12" height="14" fill="#a2845e"/><rect x="74" y="43" width="12" height="14" fill="#a2845e"/>
   <g><rect x="12" y="8" width="16" height="16" rx="4" fill="#8e8e93"/><rect x="14" y="9" width="12" height="12" rx="3" fill="#ff3b30"/><rect x="72" y="8" width="16" height="16" rx="4" fill="#8e8e93"/><rect x="74" y="9" width="12" height="12" rx="3" fill="#ff3b30"/></g>
   <g><rect x="12" y="76" width="16" height="16" rx="4" fill="#8e8e93"/><rect x="14" y="77" width="12" height="12" rx="3" fill="#0a84ff"/><rect x="72" y="76" width="16" height="16" rx="4" fill="#8e8e93"/><rect x="74" y="77" width="12" height="12" rx="3" fill="#0a84ff"/></g>
   <path d="M40 84l4-10 6 6 6-6 4 10z" fill="#ffd60a"/><circle cx="20" cy="36" r="5" fill="#0a84ff" stroke="#0058b8" stroke-width="1.5"/><circle cx="24" cy="64" r="4" fill="#0a84ff" stroke="#0058b8" stroke-width="1.5"/><circle cx="80" cy="34" r="5" fill="#ff3b30" stroke="#b0201a" stroke-width="1.5"/>`},
- {id:'draw',cat:'action',max:8,mp:2,name:'Draw',genre:'早撃ち',tag:'画面が変わった瞬間、だれより早く。',unit:'',
-  art:`<rect width="100" height="100" fill="#7a2e2a"/><rect y="62" width="100" height="38" fill="#4a1c19"/><circle cx="50" cy="56" r="20" fill="#ff9f0a" opacity=".85"/>
-  <path d="M16 62v-14h4v-6h4v20M80 62V44h4v-5h4v23" fill="#2a0f0d"/><rect x="18" y="74" width="64" height="16" rx="8" fill="#30d158"/><text x="50" y="86.5" font-family="-apple-system,system-ui,sans-serif" font-weight="800" font-size="12" fill="#fff" text-anchor="middle">撃て！</text>`},
+ {id:'draw',cat:'action',d3:1,max:4,mp:2,name:'Draw',genre:'早撃ち競技',tag:'灯りがついたら抜き、重なる所で離す。',unit:'勝'},
  {id:'splat',cat:'action',d3:1,max:4,mp:2,name:'Splat',genre:'ペイント対戦',tag:'走った所が自分の色。75 秒で塗り広げる。',unit:'%'},
  {id:'coil',cat:'action',d3:1,max:4,mp:2,name:'Coil',genre:'ライトサイクル',tag:'走った跡が光の壁になる。跳んで、囲んで、残る。',unit:'勝'},
  {id:'cross',cat:'action',img:1,max:8,mp:3,name:'Cross',genre:'道路横断アクション',tag:'車と川と線路のすき間を読んで、どこまでも前へ跳ぶ。',unit:'歩'},
@@ -416,10 +369,8 @@ const G=[
   <rect x="55" y="34" width="10" height="5" fill="#636366"/><path d="M57 39l-6 9 4 3M63 39l6 9-4 3" stroke="#48484a" stroke-width="2.5" fill="none" stroke-linecap="round"/><rect x="8" y="80" width="22" height="12" fill="#2c2c2e"/><rect x="29" y="66" width="3" height="26" fill="#ff9fc0"/>
   <g><circle cx="46" cy="80" r="9" fill="#ff9f0a"/><circle cx="64" cy="80" r="9" fill="#5ac8fa"/><circle cx="82" cy="80" r="8" fill="#34c759"/><circle cx="56" cy="66" r="9" fill="#ff2d55"/><circle cx="74" cy="66" r="8" fill="#ffcc00"/></g>
   <g fill="#1c1c1e"><circle cx="53" cy="65" r="1.3"/><circle cx="59" cy="65" r="1.3"/><circle cx="43" cy="79" r="1.3"/><circle cx="49" cy="79" r="1.3"/><circle cx="61" cy="79" r="1.3"/><circle cx="67" cy="79" r="1.3"/></g>`},
- {id:'scope',cat:'action',max:8,mp:3,name:'Scope',genre:'スナイパー',tag:'スコープで遠くの鉄の的を狙う。弾の落ちと風を読んで撃つ。',unit:'点',
-  art:`<rect width="100" height="100" fill="#0b0b0d"/><circle cx="50" cy="50" r="42" fill="#d8c48e"/><rect x="8" y="30" width="84" height="12" fill="#9fb7c9"/><path d="M8 42h84v6H8z" fill="#b9a26c"/><rect x="58" y="44" width="2" height="12" fill="#3a3a3c"/><circle cx="59" cy="44" r="6" fill="#f2f2f2"/><circle cx="59" cy="44" r="2.8" fill="#ff3b30"/><path d="M8 50h84M50 8v84" stroke="#111" stroke-width="1.4"/><path d="M8 50h28M64 50h28M50 64v28" stroke="#111" stroke-width="4"/><g fill="#111"><circle cx="50" cy="57" r="1.3"/><circle cx="50" cy="64" r="1.3"/><circle cx="43" cy="50" r="1.3"/><circle cx="57" cy="50" r="1.3"/></g>`},
- {id:'pitch',cat:'sports',max:2,mp:2,name:'Pitch',genre:'野球',tag:'球種とコースと緩急で打ち取る。2 人なら投げて打つ対決。',unit:'点',
-  art:`<rect width="100" height="100" fill="#2f8a43"/><path d="M14 100L44 30h12l30 70z" fill="#d8ad80"/><ellipse cx="50" cy="28" rx="14" ry="4" fill="#c89a6a"/><rect x="34" y="44" width="32" height="38" fill="#fff" fill-opacity=".1" stroke="#fff" stroke-width="1.6"/><path d="M44.7 44v38M55.3 44v38M34 56.7h32M34 69.3h32" stroke="#fff" stroke-opacity=".35"/><circle cx="60" cy="72" r="7" fill="#fff"/><path d="M55 67q5 5 0 10M65 67q-5 5 0 10" stroke="#ff3b30" stroke-width="1.2" fill="none"/><path d="M50 30q14 10 10 42" stroke="#30d158" stroke-width="1.5" stroke-dasharray="2 3" fill="none"/><path d="M80 52l6-16" stroke="#c8955a" stroke-width="3" stroke-linecap="round"/><rect x="76" y="54" width="10" height="20" rx="3" fill="#e5e5ea"/>`},
+ {id:'scope',cat:'action',img:1,mp:3,max:8,name:'Scope',genre:'長距離射撃',tag:'落ちと風を読み、遠くの鉄を鳴らす。',unit:'点'},
+ {id:'pitch',cat:'sports',d3:1,max:2,mp:2,name:'Pitch',genre:'野球',tag:'球種と隅を選んで投げ、引きつけて打つ。1 打席の駆け引き。',unit:'勝'},
  {id:'cake',cat:'other',max:8,mp:3,name:'Cake',genre:'ケーキ屋さん',tag:'注文カードを覚えて、スポンジとクリームを下から重ねる。',unit:'点',
   art:`<rect width="100" height="100" fill="#ffe3ec"/><rect y="0" width="100" height="14" fill="#ffc2d4"/><g fill="#ffd6e2"><rect x="0" y="0" width="12" height="14"/><rect x="24" y="0" width="12" height="14"/><rect x="48" y="0" width="12" height="14"/><rect x="72" y="0" width="12" height="14"/></g><ellipse cx="50" cy="82" rx="36" ry="7" fill="#fff"/><rect x="20" y="62" width="60" height="18" rx="4" fill="#f2cf86"/><rect x="20" y="54" width="60" height="9" rx="4" fill="#ffb7cc"/><rect x="20" y="38" width="60" height="17" rx="4" fill="#8a5634"/><rect x="20" y="30" width="60" height="9" rx="4" fill="#fffaf0"/><g fill="#ff3b5c"><circle cx="32" cy="26" r="6"/><circle cx="50" cy="25" r="6"/><circle cx="68" cy="26" r="6"/></g><g fill="#2fbf4a"><ellipse cx="32" cy="19" rx="3" ry="1.5"/><ellipse cx="50" cy="18" rx="3" ry="1.5"/><ellipse cx="68" cy="19" rx="3" ry="1.5"/></g>`},
  {id:'dress',cat:'other',max:8,mp:3,name:'Dress',genre:'コーデ・ショー',tag:'テーマに合わせて服と色をえらび、審査員に見せる。',unit:'点',
@@ -440,14 +391,12 @@ const G=[
  {id:'tug',cat:'sports',d3:1,max:4,mp:2,name:'Tug',genre:'綱引き',tag:'連打で引き合う。「今！」の合図で力が 2 倍。',unit:'勝',
   art:`<rect width="100" height="100" fill="#87ceeb"/><rect y="58" width="100" height="42" fill="#7cc36a"/><path d="M4 50H96" stroke="#c8a165" stroke-width="5"/><path d="M50 50l-5 12h10z" fill="#ff3b30"/>
   <circle cx="22" cy="36" r="6" fill="#0a84ff"/><path d="M22 42l-3 18M19 60l-5 8M19 60l4 8" stroke="#0a84ff" stroke-width="4" stroke-linecap="round"/><circle cx="78" cy="36" r="6" fill="#ff375f"/><path d="M78 42l3 18M81 60l5 8M81 60l-4 8" stroke="#ff375f" stroke-width="4" stroke-linecap="round"/>`},
- {id:'futsal',cat:'sports',d3:1,max:4,mp:2,name:'Futsal',genre:'ミニサッカー',tag:'ドリブルで抜いて、シュートで決める。1 対 1 も 2 対 2 も。',unit:'勝',
-  art:`<rect width="100" height="100" fill="#1a7038"/><rect y="0" width="100" height="25" fill="#1d7a3d"/><rect y="50" width="100" height="25" fill="#1d7a3d"/><rect x="8" y="8" width="84" height="84" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M8 50h84" stroke="#fff" stroke-width="2.5"/><circle cx="50" cy="50" r="12" fill="none" stroke="#fff" stroke-width="2.5"/><rect x="36" y="2" width="28" height="7" fill="#fff" fill-opacity=".5" stroke="#fff" stroke-width="2"/><circle cx="40" cy="30" r="8" fill="#ff375f" stroke="#1c1c1e" stroke-width="2"/><circle cx="58" cy="66" r="8" fill="#0a84ff" stroke="#fff" stroke-width="2"/><circle cx="52" cy="40" r="5" fill="#fff"/><circle cx="52" cy="40" r="2" fill="#1c1c1e"/>`},
+ {id:'futsal',cat:'sports',d3:1,max:4,mp:2,name:'Futsal',genre:'3 対 3 サッカー',tag:'通して、はがして、隅へ打つ。2 人の協力も。',unit:'勝'},
  {id:'lap',cat:'vehicle',d3:1,max:4,mp:2,name:'Lap',genre:'バトルレース',tag:'ハンドルを切って、ブーストで抜き去る。2〜4 人で競走。',unit:'勝',
   art:`<rect width="100" height="100" fill="#4a9a47"/><path d="M50 14c26 0 38 14 38 36s-12 36-38 36-38-14-38-36 12-36 38-36z" fill="none" stroke="#e8e2d0" stroke-width="22"/><path d="M50 14c26 0 38 14 38 36s-12 36-38 36-38-14-38-36 12-36 38-36z" fill="none" stroke="#4b4f58" stroke-width="18"/><path d="M80 44h16" stroke="#fff" stroke-width="5" stroke-dasharray="3 3"/><g transform="translate(34 18) rotate(-12)"><rect x="-9" y="-5" width="18" height="10" rx="3" fill="#0a84ff"/><rect x="1" y="-3" width="5" height="6" fill="#1c1c1e" fill-opacity=".7"/></g><g transform="translate(20 34) rotate(-60)"><rect x="-9" y="-5" width="18" height="10" rx="3" fill="#ff375f"/><rect x="1" y="-3" width="5" height="6" fill="#1c1c1e" fill-opacity=".7"/></g>`},
  {id:'bow',cat:'action',d3:1,max:4,mp:2,name:'Bow',genre:'弓の撃ち合い',tag:'引いて、離して、風を読んで射抜く。',unit:'勝',
   art:`<rect width="100" height="100" fill="#9fd3f7"/><path d="M0 78q20-14 40-4t30 2 30-6v30H0z" fill="#5a9a48"/><path d="M16 74v-16M16 62l-5 10M16 62l5 10" stroke="#0a84ff" stroke-width="3.5" stroke-linecap="round"/><circle cx="16" cy="53" r="5" fill="#0a84ff"/><path d="M24 44a14 14 0 0 1 0 22" fill="none" stroke="#7a4a22" stroke-width="2.5"/><path d="M24 44l-6 11 6 11" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M28 50q30-34 58 10" fill="none" stroke="#fff" stroke-width="1.6" stroke-dasharray="3 4"/><g transform="translate(62 30) rotate(18)"><path d="M-14 0h14" stroke="#5b3a1e" stroke-width="2.5"/><path d="M3 0l-5-3v6z" fill="#8e8e93"/></g><path d="M84 74v-14M84 64l-4 9M84 64l4 9" stroke="#ff375f" stroke-width="3.5" stroke-linecap="round"/><circle cx="84" cy="55" r="5" fill="#ff375f"/>`},
- {id:'shuttle',cat:'sports',d3:1,max:2,mp:2,name:'Shuttle',genre:'バドミントン',tag:'クリアで下げて、ドロップで落とす。',unit:'勝',
-  art:`<rect width="100" height="100" fill="#2a3756"/><rect y="78" width="100" height="22" fill="#2f8a5b"/><path d="M0 78h100" stroke="#fff" stroke-width="2"/><rect x="49" y="50" width="2.5" height="28" fill="#d1d1d6"/><rect x="47" y="48" width="6" height="3" fill="#fff"/><path d="M22 78l-4-8M22 78l4-8" stroke="#0a84ff" stroke-width="0"/><path d="M20 76v-18M20 66l-5 10M20 66l5 10" stroke="#0a84ff" stroke-width="3.5" stroke-linecap="round"/><circle cx="20" cy="52" r="5" fill="#0a84ff"/><path d="M24 58l8-14" stroke="#d1d1d6" stroke-width="2"/><ellipse cx="34" cy="40" rx="5" ry="7" fill="none" stroke="#fff" stroke-width="2" transform="rotate(30 34 40)"/><path d="M80 76v-18M80 66l-5 10M80 66l5 10" stroke="#ff375f" stroke-width="3.5" stroke-linecap="round"/><circle cx="80" cy="52" r="5" fill="#ff375f"/><path d="M40 34q20-26 36 2" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 3"/><g transform="translate(64 20) rotate(40)"><path d="M-9-4l9 2v4l-9 2z" fill="#fff"/><circle cx="1" r="2.8" fill="#ff9f0a"/></g>`},
+ {id:'shuttle',cat:'sports',d3:1,max:4,mp:2,name:'Shuttle',genre:'バドミントン',tag:'ラケットを自分で振り、落とすか打ちこむ。',unit:'勝'},
  {id:'pelt',cat:'action',d3:1,max:4,mp:2,name:'Pelt',genre:'ドッジボール',tag:'拾って当てる。飛んできたら、キャッチで返す。',unit:'勝',
   art:`<rect width="100" height="100" fill="#d9a066"/><g fill="#fff" fill-opacity=".08"><rect y="10" width="100" height="8"/><rect y="34" width="100" height="8"/><rect y="58" width="100" height="8"/><rect y="82" width="100" height="8"/></g><rect x="6" y="6" width="88" height="88" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M6 50h88" stroke="#fff" stroke-width="2.5"/><circle cx="34" cy="26" r="8" fill="#ff375f" stroke="#1c1c1e" stroke-width="2"/><circle cx="64" cy="74" r="8" fill="#0a84ff" stroke="#fff" stroke-width="2"/><path d="M58 64l-14-22" stroke="#fff" stroke-opacity=".6" stroke-width="6" stroke-linecap="round"/><circle cx="44" cy="40" r="6" fill="#ff453a" stroke="#fff" stroke-width="1.5"/>`},
  {id:'boom',cat:'action',d3:1,max:4,mp:2,name:'Boom',genre:'爆弾迷路',tag:'箱をこわして力をつけ、爆風で追いつめる。',unit:'勝'},
@@ -509,23 +458,33 @@ const G=[
  {id:'horde',cat:'puzzle',img:1,name:'Horde',genre:'攻めるタワーディフェンス',tag:'塔のならぶ道へ、兵を送りこむ側になる。',unit:'星'},
  {id:'tempo',cat:'other',img:1,mp:3,max:8,name:'Tempo',genre:'3D リズム',tag:'その場で生まれる曲に、指を合わせる。',unit:'点'},
  {id:'sling',cat:'action',img:1,mp:3,max:8,name:'Sling',genre:'ワイヤー飛行',tag:'谷に浮かぶ灯へ、ワイヤーをつないで飛ぶ。',unit:'点'},
- {id:'rally',cat:'sports',d3:1,max:2,mp:2,isNew:1,name:'Rally',genre:'テニス',tag:'走って、ひきつけて、振り抜く。ラリーの読み合い。',unit:'勝'},
- {id:'dash',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Dash',genre:'100 m 走',tag:'号砲から 10 秒。足の運びを刻みきる。',unit:'勝'},
- {id:'hurdle',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Hurdle',genre:'110 m ハードル',tag:'十台の障害を、歩調を乱さず越えていく。',unit:'勝'},
- {id:'crawl',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Crawl',genre:'競泳',tag:'かく拍と息つぎ。折り返しで差をつける。',unit:'勝'},
- {id:'regatta',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Regatta',genre:'ボート競漕',tag:'漕いで、滑らせる。水をつかむ拍を合わせる。',unit:'勝'},
- {id:'keirin',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Keirin',genre:'自転車競走',tag:'後ろで風をよけ、最後の直線で差しきる。',unit:'勝'},
- {id:'skate',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Skate',genre:'スピードスケート',tag:'左右へ押して、氷の上をのびていく。',unit:'勝'},
- {id:'spar',cat:'sports',d3:1,max:2,mp:2,isNew:1,name:'Spar',genre:'ボクシング',tag:'かわして、差しこむ。体力と読みの打ち合い。',unit:'勝'},
- {id:'dunk',cat:'sports',d3:1,max:2,mp:2,isNew:1,name:'Dunk',genre:'1 対 1 バスケ',tag:'切り返しで抜き、頂点で放す。先に 15 点。',unit:'勝'},
- {id:'bend',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Bend',genre:'フリーキック',tag:'指で描いた弧のとおりに、壁を巻いて隅へ。',unit:'点'},
- {id:'telemark',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Telemark',genre:'スキージャンプ',tag:'踏み切り、風に乗り、着地を決める。',unit:'点'},
- {id:'javelin',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Javelin',genre:'やり投げ',tag:'助走の拍を刻み、角度を決めて放つ。',unit:'cm'},
- {id:'plunge',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Plunge',genre:'高飛込',tag:'抱えて回り、ほどいて止める。しぶきを立てない。',unit:'点'},
- {id:'clamber',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Clamber',genre:'ボルダリング',tag:'指の力が尽きる前に、次の突起へ。',unit:'cm'},
- {id:'halfpipe',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Halfpipe',genre:'ハーフパイプ',tag:'縁から高く飛び出し、回して、合わせて降りる。',unit:'点'},
- {id:'tryline',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Tryline',genre:'ラグビー・ランバック',tag:'かわして、いなして、独走する。',unit:'m'},
- {id:'swell',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Swell',genre:'サーフィン',tag:'崩れる波に追われて、筒の中をくぐる。',unit:'点'}
+ {id:'rally',cat:'sports',d3:1,max:2,mp:2,name:'Rally',genre:'テニス',tag:'指でラケットを動かし、面と振りで打ち分ける。',unit:'勝'},
+ {id:'dash',cat:'sports',d3:1,max:4,mp:2,name:'Dash',genre:'100 m 走',tag:'左右の指で脚を回し、体を起こして走りきる。',unit:'勝'},
+ {id:'hurdle',cat:'sports',d3:1,max:4,mp:2,name:'Hurdle',genre:'110 m ハードル',tag:'脚を回し、はらって十台を越える。',unit:'勝'},
+ {id:'crawl',cat:'sports',d3:1,max:4,mp:2,name:'Crawl',genre:'競泳',tag:'両腕で水をかき、壁を蹴って差をつける。',unit:'勝'},
+ {id:'regatta',cat:'sports',d3:1,max:4,mp:2,name:'Regatta',genre:'ボート競漕',tag:'両手のオールで水を押し、舵も自分でとる。',unit:'勝'},
+ {id:'keirin',cat:'sports',d3:1,max:4,mp:2,name:'Keirin',genre:'自転車競走',tag:'後ろで風をよけ、最後の直線で差しきる。',unit:'勝'},
+ {id:'skate',cat:'sports',d3:1,max:4,mp:2,name:'Skate',genre:'スピードスケート',tag:'体を左右へ振り、氷を押してのびていく。',unit:'勝'},
+ {id:'spar',cat:'sports',d3:1,max:2,mp:2,name:'Spar',genre:'ボクシング',tag:'かわして、差しこむ。体力と読みの打ち合い。',unit:'勝'},
+ {id:'dunk',cat:'sports',d3:1,max:2,mp:2,name:'Dunk',genre:'1 対 1 バスケ',tag:'切り返しで抜き、頂点で放す。先に 15 点。',unit:'勝'},
+ {id:'bend',cat:'sports',img:1,mp:3,max:8,name:'Bend',genre:'フリーキック',tag:'指で描いた弧のとおりに、壁を巻いて隅へ。',unit:'点'},
+ {id:'telemark',cat:'sports',img:1,mp:3,max:8,name:'Telemark',genre:'スキージャンプ',tag:'踏み切り、風に乗り、着地を決める。',unit:'点'},
+ {id:'javelin',cat:'sports',img:1,mp:3,max:8,name:'Javelin',genre:'やり投げ',tag:'脚で助走し、腕を振って角度を決める。',unit:'cm'},
+ {id:'plunge',cat:'sports',img:1,mp:3,max:8,name:'Plunge',genre:'高飛込',tag:'抱えて回り、ほどいて止める。しぶきを立てない。',unit:'点'},
+ {id:'clamber',cat:'sports',img:1,mp:3,max:8,name:'Clamber',genre:'ボルダリング',tag:'指の力が尽きる前に、次の突起へ。',unit:'cm'},
+ {id:'halfpipe',cat:'sports',img:1,mp:3,max:8,name:'Halfpipe',genre:'ハーフパイプ',tag:'縁から高く飛び出し、回して、合わせて降りる。',unit:'点'},
+ {id:'tryline',cat:'sports',img:1,mp:3,max:8,name:'Tryline',genre:'ラグビー・ランバック',tag:'かわして、いなして、独走する。',unit:'m'},
+ {id:'swell',cat:'sports',img:1,mp:3,max:8,name:'Swell',genre:'サーフィン',tag:'崩れる波に追われて、筒の中をくぐる。',unit:'点'},
+ {id:'final',cat:'vehicle',img:1,isNew:1,name:'Final',genre:'操縦席からの着陸',tag:'横風に機首を向け、滑走路へそっと降ろす。',unit:'星'},
+ {id:'vector',cat:'puzzle',img:1,mp:3,max:8,isNew:1,name:'Vector',genre:'航空管制',tag:'進路を指で引き、風下から滑走路へ導く。',unit:'機'},
+ {id:'topple',cat:'puzzle',img:1,isNew:1,name:'Topple',genre:'ドミノ倒し',tag:'並べて、押して、すべての鐘を鳴らす。',unit:'星'},
+ {id:'truss',cat:'puzzle',img:1,isNew:1,name:'Truss',genre:'橋づくり',tag:'三角形で支え、予算の中で車を渡す。',unit:'星'},
+ {id:'digger',cat:'vehicle',img:1,mp:3,max:8,isNew:1,name:'Digger',genre:'油圧ショベル',tag:'二本のレバーで掘り、荷台へ積む。',unit:'点'},
+ {id:'kite',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Kite',genre:'スポーツカイト',tag:'二本の糸を引き分け、輪をたどる。',unit:'点'},
+ {id:'kiln',cat:'other',img:1,mp:3,max:8,isNew:1,name:'Kiln',genre:'ろくろの陶芸',tag:'回る土を指で押し、器の形にする。',unit:'点'},
+ {id:'wreck',cat:'puzzle',img:1,isNew:1,name:'Wreck',genre:'解体クレーン',tag:'鉄球を振り、となりを守って崩す。',unit:'星'},
+ {id:'drone',cat:'vehicle',d3:1,max:4,mp:2,isNew:1,name:'Drone',genre:'ドローンレース',tag:'両手で傾け、光る門を縫って飛ぶ。',unit:'勝'},
+ {id:'whip',cat:'vehicle',d3:1,max:4,mp:2,isNew:1,name:'Whip',genre:'モトクロス',tag:'斜面に合わせて降り、宙返りで加速する。',unit:'勝'}
 ];
 const ico=(g,k)=>g.d3||g.img?`<svg viewBox="0 0 100 100" aria-hidden="true"><image href="assets/${g.id}.jpg" x="-17" y="0" width="134" height="100" preserveAspectRatio="xMidYMid slice"/></svg>`:`<svg viewBox="0 0 100 100" aria-hidden="true">${g.art.replace(/id="(\w+)"/g,`id="$1${k}"`).replace(/url\(#(\w+)\)/g,`url(#$1${k})`)}</svg>`;
 

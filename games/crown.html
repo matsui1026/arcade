@@ -98,9 +98,9 @@ function finish(){if(state!=='play')return;state='over';const [a,b]=crowns;let w
   Kit.chord(won?[523,659,784,1046]:won===false?[392,330,262]:[440,440],.14,'sine',.07);
   Kit.sheet({title:won?'勝利':won===false?'敗北':'引き分け',text:'王冠 '+a+' 対 '+b+(a===b&&won!==null?'（残った塔の体力で判定）':''),body:Kit.list([['連勝',streak+' 連勝',isNew&&streak>0],['ベスト',Kit.best(ID)+' 連勝'],['相手の強さ','レベル '+lvl]]),primary:{label:'次の対戦',on:start},secondary:{label:'遊び方',on:menu}})}
 function draw(){const w=view.w,h=view.h;ctx.clearRect(0,0,w,h);const s=Math.min(w/WX,h/WY),ox=(w-WX*s)/2,oy=(h-WY*s)/2;const X=x=>ox+x*s,Y=y=>oy+y*s;
-  for(let y=0;y<WY;y++){ctx.fillStyle=y%2?'#5cae55':'#64b85c';ctx.fillRect(ox,Y(y),WX*s,s+.5)}
+  for(let y=0;y<WY;y++){ctx.fillStyle=Kit.Tex.paint(ctx,'grass',s*6,y%2?'#5a7f3a':'#668c42',y%2?'#5cae55':'#64b85c');ctx.fillRect(ox,Y(y),WX*s,s+.5)}
   ctx.fillStyle=sel>=0?'rgba(10,132,255,.10)':'rgba(0,0,0,0)';if(sel>=0&&!CARDS[hand[sel]].spell)ctx.fillRect(ox,Y(RIV+1),WX*s,(WY-RIV-1)*s);
-  ctx.fillStyle='#3a9ad9';ctx.fillRect(ox,Y(RIV-.8),WX*s,1.6*s);ctx.fillStyle='#a2845e';for(const b of BR){ctx.fillRect(X(b-1),Y(RIV-1.1),2*s,2.2*s)}ctx.strokeStyle='rgba(0,0,0,.15)';ctx.lineWidth=1;for(const b of BR)for(let i=0;i<4;i++){ctx.beginPath();ctx.moveTo(X(b-1),Y(RIV-1.1+i*.55+.55));ctx.lineTo(X(b+1),Y(RIV-1.1+i*.55+.55));ctx.stroke()}
+  ctx.fillStyle='#3a9ad9';ctx.fillRect(ox,Y(RIV-.8),WX*s,1.6*s);ctx.fillStyle=Kit.Tex.paint(ctx,'planks',s*3,'#94704a','#a2845e');for(const b of BR){ctx.fillRect(X(b-1),Y(RIV-1.1),2*s,2.2*s)}ctx.strokeStyle='rgba(0,0,0,.15)';ctx.lineWidth=1;for(const b of BR)for(let i=0;i<4;i++){ctx.beginPath();ctx.moveTo(X(b-1),Y(RIV-1.1+i*.55+.55));ctx.lineTo(X(b+1),Y(RIV-1.1+i*.55+.55));ctx.stroke()}
   const list=ents.slice().sort((a,b)=>a.y-b.y);
   for(const e of list){const x=X(e.x),y=Y(e.y),r=e.r*s;const col=e.side?'#ff3b30':'#0a84ff',dk=e.side?'#b0201a':'#0058b8';
     if(e.tower){if(e.dead){ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(x,y,r,0,6.3);ctx.fill();continue}ctx.fillStyle='#8e8e93';rr(x-r,y-r,2*r,2*r,r*.3);ctx.fill();ctx.fillStyle=e.flash>0?'#fff':col;rr(x-r*.75,y-r*.85,1.5*r,1.5*r,r*.3);ctx.fill();

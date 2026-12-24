@@ -309,7 +309,7 @@ function frame(t){const dt=Math.min(.05,(t-lastT)/1000);lastT=t;draw(t,dt);reque
 function draw(t,dt){const g=view.ctx,w=view.w,h=view.h,P=shown(),dark=isDark();g.clearRect(0,0,w,h);if(!spr[1])return;
   const sk=t-shakeT<350&&!RM?Math.sin((t-shakeT)*.09)*6*(1-(t-shakeT)/350):0;g.save();g.translate(sk,0);
   const R=G.s*.05,bc=mix(mix(C.green,C.teal,.35),'rgb(0,0,0)',dark?.62:.5),bcol=mix(bc,'rgb(128,128,128)',.22);
-  g.save();g.shadowColor='rgba(0,0,0,'+(dark?.5:.22)+')';g.shadowBlur=24;g.shadowOffsetY=10;g.beginPath();g.roundRect(G.x,G.y,G.s,G.s,R);g.fillStyle=bcol;g.fill();g.restore();
+  g.save();g.shadowColor='rgba(0,0,0,'+(dark?.5:.22)+')';g.shadowBlur=24;g.shadowOffsetY=10;g.beginPath();g.roundRect(G.x-7,G.y-7,G.s+14,G.s+14,R*1.2);g.fillStyle=Kit.Tex.paint(g,'wood',300,'#4a2c18');g.fill();g.restore();g.beginPath();g.roundRect(G.x,G.y,G.s,G.s,R*.5);g.fillStyle=Kit.Tex.paint(g,'fabric',110,'#1f7a4a',bcol,.7);g.fill();
   let gr=g.createLinearGradient(0,G.y,0,G.y+G.s);gr.addColorStop(0,'rgba(255,255,255,.10)');gr.addColorStop(.5,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(0,0,0,.10)');g.beginPath();g.roundRect(G.x,G.y,G.s,G.s,R);g.fillStyle=gr;g.fill();
   g.strokeStyle='rgba(255,255,255,.12)';g.lineWidth=1;g.beginPath();g.roundRect(G.x+.5,G.y+.5,G.s-1,G.s-1,R);g.stroke();
   const x0=G.x+G.m,y0=G.y+G.m,L=G.cell*8;g.strokeStyle='rgba(0,0,0,.3)';g.lineWidth=1;g.beginPath();

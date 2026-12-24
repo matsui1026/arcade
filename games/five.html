@@ -104,17 +104,17 @@ function geom(){const w=view.w,h=view.h,top=50,bot=14;const side=Math.min(w-20,h
 
 function draw(dt){const w=view.w,h=view.h;if(!w||!h)return;ctx.clearRect(0,0,w,h);const g=geom(),s=g.s,pad=s*.7;
   const wood=ctx.createLinearGradient(g.x-pad,g.y-pad,g.x+s*(N-1)+pad,g.y+s*(N-1)+pad);wood.addColorStop(0,dark?'#b8925a':'#ecc98c');wood.addColorStop(1,dark?'#9a7442':'#d9ad6a');
-  ctx.fillStyle=wood;ctx.beginPath();ctx.roundRect(g.x-pad,g.y-pad,s*(N-1)+pad*2,s*(N-1)+pad*2,12);ctx.fill();
-  ctx.strokeStyle='rgba(120,80,30,.12)';ctx.lineWidth=1;for(let i=0;i<9;i++){const yy=g.y-pad+(i+.5)*(s*(N-1)+pad*2)/9;ctx.beginPath();ctx.moveTo(g.x-pad,yy);ctx.bezierCurveTo(g.x+s*3,yy+6,g.x+s*8,yy-6,g.x+s*(N-1)+pad,yy+2);ctx.stroke()}
+  ctx.save();ctx.shadowColor='rgba(0,0,0,.5)';ctx.shadowBlur=22;ctx.shadowOffsetY=10;ctx.fillStyle=Kit.Tex.paint(ctx,'wood',340,'#d6a868',wood);ctx.beginPath();ctx.roundRect(g.x-pad,g.y-pad,s*(N-1)+pad*2,s*(N-1)+pad*2,6);ctx.fill();ctx.restore();
+  if(0)for(let i=0;i<9;i++){const yy=g.y-pad+(i+.5)*(s*(N-1)+pad*2)/9;ctx.beginPath();ctx.moveTo(g.x-pad,yy);ctx.bezierCurveTo(g.x+s*3,yy+6,g.x+s*8,yy-6,g.x+s*(N-1)+pad,yy+2);ctx.stroke()}
   ctx.strokeStyle='rgba(40,25,10,.7)';ctx.lineWidth=1;ctx.beginPath();for(let i=0;i<N;i++){ctx.moveTo(g.x,g.y+i*s);ctx.lineTo(g.x+(N-1)*s,g.y+i*s);ctx.moveTo(g.x+i*s,g.y);ctx.lineTo(g.x+i*s,g.y+(N-1)*s)}ctx.stroke();
   ctx.lineWidth=2;ctx.strokeRect(g.x,g.y,(N-1)*s,(N-1)*s);
   ctx.fillStyle='rgba(40,25,10,.85)';for(const [a,b] of [[3,3],[3,9],[9,3],[9,9],[6,6]]){ctx.beginPath();ctx.arc(g.x+a*s,g.y+b*s,Math.max(2,s*.1),0,7);ctx.fill()}
   const r=s*.46,lastK=hist[hist.length-1];
   for(let k=0;k<N*N;k++){const v=B[k];if(!v)continue;const x=g.x+(k%N)*s,y=g.y+((k/N)|0)*s;const d=drops.find(q=>q.k===k),sc=d&&!reduce?1+.25*d.life:1;
-    ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(x+r*.12,y+r*.18,r*sc,0,7);ctx.fill();
+    ctx.save();ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=r*.35;ctx.shadowOffsetX=r*.14*sc;ctx.shadowOffsetY=r*.22*sc;
     const gr=ctx.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r*sc);
     if(v===1){gr.addColorStop(0,'#5a5a5e');gr.addColorStop(1,'#0b0b0c')}else{gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#d1d1d6')}
-    ctx.fillStyle=gr;ctx.beginPath();ctx.arc(x,y,r*sc,0,7);ctx.fill();
+    ctx.fillStyle=gr;ctx.beginPath();ctx.arc(x,y,r*sc,0,7);ctx.fill();ctx.restore();
     if(k===lastK&&state!=='over'){ctx.fillStyle=rgba(rgb(C.red),1);ctx.beginPath();ctx.arc(x,y,r*.22,0,7);ctx.fill()}}
   if(ghost>=0&&!B[ghost]){const x=g.x+(ghost%N)*s,y=g.y+((ghost/N)|0)*s;ctx.globalAlpha=.45+.2*Math.sin(t*6);ctx.fillStyle=online&&myC===2?'#f2f2f7':'#1c1c1e';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.globalAlpha=1;
     ctx.strokeStyle=rgba(rgb(C.blue),1);ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,r+3,0,7);ctx.stroke()}
