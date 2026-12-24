@@ -1,0 +1,13 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});await Promise.all(process.argv.slice(2).map(async a=>{const [id,ts]=a.split(':'),p=await b.newPage({viewport:{width:390,height:760}});p.on('pageerror',e=>console.log(id,'ERR',e.stack.slice(0,400)));await p.goto('http://localhost:8123/arcade/games/'+id+'.html');await p.waitForTimeout(900);
+await p.evaluate(id=>{const o=window['__'+id];o.start();const bd=document.getElementById('board'),R=bd.getBoundingClientRect(),W=R.width,H=R.height;const ev=(t,i,x,y)=>bd.dispatchEvent(new PointerEvent(t,{pointerId:i,clientX:R.left+x,clientY:R.top+y,bubbles:true,cancelable:true}));bd.setPointerCapture=()=>{};window.LOG=[];let q='';let side=0,pid=10,busy=0,jd=-1;
+ const sw=(x,dx,dy,ms)=>{const i=pid++;const y=H*.7;ev('pointerdown',i,x,y);const t0=performance.now();const f=()=>{const k=Math.min(1,(performance.now()-t0)/ms);ev('pointermove',i,x+dx*k,y+dy*k);if(k<1)setTimeout(f,12);else ev('pointerup',i,x+dx,y+dy)};setTimeout(f,12)};
+ let last=0;setInterval(()=>{const S=o.S;if(!S)return;const P=S.p[0];const l=S.st+' '+(S.ht||0)+' '+Math.round(P.d/10)*10+'m v'+(P.v||0).toFixed(1)+' '+(P.q||'');if(l!==q){LOG.push(S.t.toFixed(1)+' '+l);q=l}if(S.st!=='go')return;const n=performance.now();
+  if(id==='dash'||id==='hurdle'){if(id==='hurdle'){const k=Math.max(0,Math.ceil((P.d-13.72)/9.14)),x=13.72+k*9.14;if(k<10&&jd!==k+S.ht*20&&x-P.d<P.v*.26){jd=k+S.ht*20;last=n+150;sw(W*.7,0,-70,60);return}}if(n-last>240){last=n;side^=1;sw(side?W*.75:W*.25,0,120,85)}}
+  else if(id==='crawl'){const r=25-(P.d%25);if(r<1.5&&!P.wq&&n-last>200){last=n;sw(W*.7,0,-90,80)}else if(n-last>680){last=n;if(P.o2<.4)sw(W*.3,100,0,90);else{side^=1;sw(side?W*.75:W*.25,0,120,100)}}}
+  else if(id==='regatta'){if(!busy){busy=1;ev('pointerdown',1,W/2,H*.4)}const T=1700,u=(n%T)/T;ev('pointermove',1,W/2,H*.4+140*(u<.42?u/.42:1-(u-.42)/.58))}
+  else{if(!busy){busy=1;ev('pointerdown',1,W/2,H*.7)}ev('pointermove',1,W/2+Math.sin(n/1000*6.28*1.25)*52-4,H*.7)}},16)},id);
+let k=0,t0=0;for(const t of ts.split(',').map(Number)){await p.waitForTimeout((t-t0)*1000);t0=t;await (await p.$('.board')).screenshot({path:'s_'+id+(k++)+'.png'})}const L=await p.evaluate(()=>LOG);console.log(id+'\n '+L.filter((x,i)=>i%Math.ceil(L.length/22)===0).join('\n '));require('child_process').execSync(`python3 -c "
+from PIL import Image
+L=[Image.open('s_${id}%d.png'%i) for i in range(${k})];w=sum(x.width for x in L);W=Image.new('RGB',(w,L[0].height));x=0
+for i in L: W.paste(i,(x,0));x+=i.width
+W.save('s_${id}.png')"`)}));await b.close()})()

@@ -85,7 +85,7 @@ V.run=function(G){
       t.dx=dx;t.dy=dy;t.R=Q;let [wx,wy]=vecToWorld(dx,dy);if(t.w&&G.flip2)wx=-wx;I.x=wx;I.y=wy}}
   board.addEventListener('pointerdown',e=>{if(Kit.sheetOpen&&Kit.sheetOpen())return;if(e.target.closest('button'))return;e.preventDefault();try{board.setPointerCapture(e.pointerId)}catch(x){}
     if(rp){rp.skip=1;return}
-    const [x,y]=boardXY(e),w=whose(x,y);if(!G.ui.tap)for(const [k,t] of touches)if(t.w===w)touches.delete(k);
+    const [x,y]=boardXY(e),w=whose(x,y);if(!G.ui.tap&&!G.ui.multi)for(const [k,t] of touches)if(t.w===w)touches.delete(k);
     const t={w,x0:x,y0:y,x,y,dx:0,dy:0,R:40,t0:performance.now(),W:view.w*(local&&SIDE?.5:1),H:view.h};touches.set(e.pointerId,t);const I=w?in2:myIn;if(G.ui.touch&&G.ui.touch.down)G.ui.touch.down(t,I);
     if(G.ui.point){aim(t);I.p=1;I.c++}
     if(G.ui.tap){I.c++;I.a=1;tapFx()}

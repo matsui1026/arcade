@@ -5,11 +5,11 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Skate</title>
-<meta name="description" content="ためて、けって、すべる。小さな氷の輪を 4 周し、曲がり角の内側を奪い合う 4 人同時のスケート競走。">
+<meta name="description" content="指を左右に振って氷をけり、内側を奪い合う。小さな氷の輪を 4 周する、4 人同時のスケート競走。">
 <link rel="stylesheet" href="../shared/apple.css">
 <style>
 .board .chip{background:rgba(255,255,255,.14);color:#fff}
-.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
 .stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
 </style>
@@ -36,8 +36,8 @@
 <script>
 {
 const {cl,mix,sm}=Arena,o={},V3=new THREE.Vector3(),P=Human.pose;let SP;
-Oval.run({id:'skate',title:'Skate',R:8.6,Ls:28.6,W:5.6,laps:4,gap:1.6,v0:2,body:1.15,wid:.72,lat:2.9,stroke:1,pow:1.9,drag:.021,drive:.42,rec:.34,cost:.05,regen:.055,draft:.3,drift:.16,grip:7.5,edge:.5,go:[.9,1.1,1.4],stage:{shadow:10},lead:'緑で離して氷をけり、左右へ動かして内側を取る。4 周のショートトラック。',
-  help:[['ける','押してためて、緑の所で離すとよく伸びる。輪が青くなったら次'],['線','左右へ動かすと走る線が変わる。速いほど曲がり角で外へふくらむ'],['内側','曲がり角の内側ほど短い。入り口で外、出口で内をねらう'],['風よけ','前の人のすぐ後ろは空気が軽く、体力の戻りも速い'],['体力','急いでけるほど減る。最後の 1 周のために残す']],
+Oval.run({id:'skate',title:'Skate',R:8.6,Ls:28.6,W:5.6,laps:4,gap:1.6,v0:2,body:1.15,wid:.72,lat:2.9,stroke:1,pow:1.1,gr:3.9,grab:1.5,fmax:4.6,drag:.021,cost:.03,regen:.05,draft:.3,drift:.16,grip:7.5,edge:.5,go:[.9,1.1,1.4],stage:{shadow:10},lead:'指を左右に大きく振って氷をける。振る中心をずらすと、その側へ寄る。4 周のショートトラック。',
+  help:[['ける','指を左右に振ると、体重が移って足が氷をける。大きく、速く振るほど伸びる'],['線','振る中心を左へずらせば内側へ、右へずらせば外側へ寄る'],['曲がり角','速いほど外へふくらむ。入り口で外、出口で内をねらう'],['風よけ','前の人のすぐ後ろは空気が軽く、体力の戻りも速い'],['体力','強くけるほど減る。最後の 1 周のために残す']],
   look:(i,c)=>({hat:'bike',hatC:c,lens:'#111827',kit:{shirt:c,shorts:c,pants:1,tight:1,sleeve:2,trim:'#ffffff',shoes:'#15171f',num:i+1,glove:'#1a1c24'}}),
   gear(K,h,i,c){const T=K.T;h.bl=[0,1].map(()=>{const b=K.mesh(new T.BoxGeometry(.012,.05,.42),K.std('#e6ebf2',.15,.95));K.scene.add(b);return b})},
   anim(h,p,i,S,dt,o,K){const k=h.st,s=p.arm%2?1:-1;h.yaw=o.a;const cv=o.t;const pr=p.m?0:Math.max(0,1-p.x/.9);const e=sm(pr);const low=-.27-(p.m?.07*Math.min(1,p.x):0);k.w=(k.w||0)+((S.st==='set'?0:1)-(k.w||0))*Math.min(1,dt*3);
