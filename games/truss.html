@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Truss</title>
+<meta name="description" content="格子に部材を渡し、三角形で支える。力の流れが色で見える、予算つきの橋づくり 10 本。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">橋づくり</div><h1>Truss</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>費用</span></div><div class="stat"><b id="s1">0</b><span>予算</span></div><div class="stat"><b id="s2">0</b><span>最大の力</span></div></div>
+  <div class="board" id="board" aria-label="Truss の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+  <div class="controls" id="controls"><button class="ctl big" id="b_mat" data-act="mat">道路<small>部材を切替</small></button><button class="ctl big" id="b_undo" data-act="undo">もどす<small></small></button><button class="ctl big" id="b_go" data-act="go">通す<small>車を走らせる</small></button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/arena.js"></script>
+<script src="../shared/world.js"></script>
+<script>
+{
+const {cl,mix,sm}=Arena,U=Arena.ui;
+/* n 長さ, w 車の重さ, a 追加の固定点, up 右岸の高さ, lo/hi 置ける高さ, sol 解の型 */
+const MT={road:{n:'道路',l:1.5,c:20,k:9000,m:.4,t:135,p:135,col:'#3c434e'},steel:{n:'鋼材',l:2.3,c:12,k:9000,m:.15,t:150,p:150,col:'#dfe5ec'},cable:{n:'ケーブル',l:6.2,c:6,k:5200,m:.08,t:170,p:0,col:'#f2b43c'}};
+const LV=[{n:'小川',n0:3,w:34,lo:-1,hi:1,sol:'u'},{n:'農道',n0:4,w:36,lo:-1,hi:1,sol:'u'},{n:'船の通り道',n0:4,w:38,lo:0,hi:2,na:1,sol:'o'},{n:'谷',n0:6,w:34,lo:-2,hi:2,sol:'u'},{n:'中州',n0:8,w:40,lo:-1,hi:2,a:[[4,-1]],sol:'m'},{n:'つり橋',n0:6,w:46,lo:0,hi:3,na:1,a:[[0,3],[6,3]],sol:'c'},{n:'坂の橋',n0:5,w:26,lo:-1,hi:3,up:1,sol:'s'},{n:'大型車',n0:6,w:36,lo:-1,hi:2,sol:'b'},{n:'高い塔',n0:8,w:44,lo:0,hi:4,na:1,a:[[0,4],[8,4]],sol:'c'},{n:'海峡',n0:10,w:32,lo:-1,hi:3,a:[[5,-1]],sol:'m'}];
+World.run({id:'truss',title:'Truss',lead:'点から点へ指を引いて部材を渡す。三角形を組んで支え、予算の中で車を対岸へ通す。',
+  help:[['渡す','白い点から、次の点まで指を引く。道路は引いたまま続けて伸ばせる'],['部材','道路は車が通る面。鋼材は押しにも引きにも強い。ケーブルは引きだけに効くが、長く安い'],['外す','部材を軽く押す'],['色','車が通る間、力のかかる所ほど赤くなる。限界を越えると折れる'],['こつ','四角は倒れ、三角は倒れない。長い鋼材は押しに弱い'],['星','安く仕上げるほど増える']],
+  stages:{n:LV.length,name:i=>LV[i].n,label:'現場'},stage:{shadow:12,far:260,near:.3,fov:34},
+  make(K,A){const T=K.T,cam=Arena.cam(K),pop=Arena.pop(),Rr=Kit.rng('truss');Arena.sky(K,'day');K.sun.position.set(-7,14,11);const G=new T.Group();K.scene.add(G);const B=new T.Group();K.scene.add(B);
+    let L=LV[0],nodes=[],mem=[],hist=[],mat='road',s={st:'x'},best=0,par=0,dr=null,tt=0,sim=null,car=null;
+    const wat=K.mesh(new T.PlaneGeometry(260,160),K.std('#2f7ea8',.12,.1),false,true);wat.rotation.x=-Math.PI/2;wat.position.set(0,-4.2,-40);K.scene.add(wat);
+    const rock=(w,h,d,c)=>{const g=new T.BoxGeometry(w,h,d,6,5,4),p=g.attributes.position;for(let i=0;i<p.count;i++){const y=p.getY(i);if(y<h/2-.01){p.setX(i,p.getX(i)+(World.noise(y*1.3+9,p.getZ(i)*1.1)-.5)*.9);p.setZ(i,p.getZ(i)+(World.noise(p.getX(i),y*1.7)-.5)*.7)}}g.computeVertexNormals();return K.mesh(g,K.std(c,1,0,{flatShading:true}))};
+    const land=()=>{while(G.children.length){const o=G.children.pop();o.traverse(m=>m.geometry&&m.geometry.dispose())}const n=L.n0,up=L.up||0;for(const [x,y] of [[-6,0],[n+6,up]]){const m=rock(12,8,9,'#8f8067');m.position.set(x,y-4.18,-1);G.add(m);const gr=K.mesh(new T.BoxGeometry(12,.24,9.02),K.std('#6fa24a',1));gr.position.set(x,y-.16,-1);G.add(gr);const rd=K.mesh(new T.BoxGeometry(12,.1,1.5),K.std('#434a55',.9));rd.position.set(x,y-.02,0);G.add(rd);for(let i=0;i<9;i++){const h=.8+Rr()*1.1,t=K.mesh(new T.ConeGeometry(h*.34,h,7),K.std(['#3f7a3a','#54914a','#2f6a35'][i%3],1));t.position.set(x+(Rr()-.5)*11,y+h/2-.05,-2-Rr()*3);G.add(t)}}
+      for(const a of L.a||[]){const y0=a[1]>=2?0:-4.4,ed=a[1]>=2,h=a[1]-y0;for(const z of ed?[-.85,.85]:[0]){const m=K.mesh(new T.BoxGeometry(ed?.34:.9,h,ed?.34:1.7),K.std(ed?'#c9483b':'#b9b2a4',.7));m.position.set(a[0]+(ed?(a[0]?.3:-.3):0),y0+h/2-(ed?0:.12),z);G.add(m)}if(ed){const m=K.mesh(new T.BoxGeometry(.3,.3,2),K.std('#c9483b',.6));m.position.set(a[0]+(a[0]?.3:-.3),a[1]-.2,0);G.add(m)}}
+      if(L.na){const sh=new T.Group();const hl=K.mesh(new T.BoxGeometry(2.6,.6,1),K.std('#c83a3a',.5));sh.add(hl);const cb=K.mesh(new T.BoxGeometry(.8,.6,.8),K.std('#f5f6f8',.5));cb.position.set(-.6,.6,0);sh.add(cb);const mt=K.mesh(new T.CylinderGeometry(.04,.04,2,6),K.std('#6b4a2c',.8));mt.position.set(.4,1.2,0);sh.add(mt);sh.position.set(n/2,-3.9,-.2);G.add(sh);G.sh=sh}else G.sh=null};
+    /* 車 */const trk=new T.Group();{const c1=K.std('#ff8a2a',.4),c2=K.std('#f2f4f7',.4),dk=K.std('#1f242c',.5),ad=(g,m,x,y,z)=>{const q=K.mesh(g,m);q.position.set(x,y,z);trk.add(q);return q};ad(new T.BoxGeometry(1,.5,.72),c1,-.2,.5,0);ad(new T.BoxGeometry(.44,.62,.7),c2,.55,.54,0);ad(new T.BoxGeometry(.1,.26,.6),dk,.75,.64,0);ad(new T.BoxGeometry(1.55,.1,.6),dk,.02,.23,0);trk.w=[];for(const x of [-.45,.5])for(const z of [-.32,.32]){const w=ad(new T.CylinderGeometry(.18,.18,.14,18),dk,x,.18,z);w.rotation.x=Math.PI/2;trk.w.push(w)}K.scene.add(trk)}
+    const dots=[],dm=new T.SphereGeometry(.09,12,10),dW=new T.MeshBasicMaterial({color:'#ffffff'}),dA=new T.MeshBasicMaterial({color:'#ffb02e'}),dF=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:.35});for(let i=0;i<90;i++){const m=new T.Mesh(dm,dF);K.scene.add(m);dots.push(m)}
+    const key=(x,y)=>x+','+y,at=(x,y)=>nodes.find(n=>n.x===x&&n.y===y),hasN=n=>n.fix||mem.some(m=>m.a===n||m.b===n);
+    const node=(x,y)=>{let n=at(x,y);if(!n){n={x,y,fix:0};nodes.push(n)}return n},okP=(x,y)=>x>=0&&x<=L.n0&&(y>=L.lo&&y<=L.hi||(L.a||[]).some(a=>a[0]===x&&a[1]===y));
+    const cost=()=>Math.round(mem.reduce((a,m)=>a+m.l*MT[m.t].c,0));
+    const add=(x1,y1,x2,y2,t,q)=>{const l=Math.hypot(x2-x1,y2-y1);if(!l||l>MT[t].l+.01||!okP(x2,y2)||!okP(x1,y1))return 0;const a=node(x1,y1),b=node(x2,y2);const e=mem.find(m=>m.a===a&&m.b===b||m.a===b&&m.b===a);if(e){if(e.t===t)return 0;mem=mem.filter(m=>m!==e);rmM(e)}if(!q&&cost()+l*MT[t].c>s.bud){pop.show('予算が足りない','#ffb199',1,26);Kit.tone(180,.08,'triangle',.05);return 0}const m={a,b,t,l,m:mkM(t,l)};mem.push(m);if(!q){hist.push(m);Kit.tone(t==='road'?420:640,.04,'triangle',.06);Kit.buzz(6)}return 1};
+    const cy=new T.CylinderGeometry(1,1,1,10),bx=new T.BoxGeometry(1,1,1);const mkM=(t)=>{const g=new T.Group(),mt=K.std(MT[t].col,t==='road'?.85:.35,t==='steel'?.4:0);if(t==='road'){const q=K.mesh(bx,mt);q.scale.set(1,.12,1.5);g.add(q);for(const z of [-.72,.72]){const e=K.mesh(bx,K.std('#e9edf2',.6));e.scale.set(1,.2,.06);e.position.set(0,.06,z);g.add(e)}}else for(const z of [-.76,.76]){const q=K.mesh(cy,mt);const r=t==='steel'?.065:.026;q.scale.set(r,1,r);q.rotation.z=Math.PI/2;q.position.z=z;g.add(q)}g.mt=mt;g.c=new T.Color(MT[t].col);B.add(g);return g},rmM=m=>{B.remove(m.m)};
+    const place=(m,A1,B1)=>{const dx=B1.x-A1.x,dy=B1.y-A1.y,l=Math.hypot(dx,dy);m.position.set((A1.x+B1.x)/2,(A1.y+B1.y)/2,0);m.rotation.z=Math.atan2(dy,dx);m.scale.set(l,1,1)};
+    const solve=()=>{const n=L.n0,R=(x,y,X,Y)=>add(x,y,X,Y,'road',1),S=(x,y,X,Y)=>add(x,y,X,Y,'steel',1),C=(x,y,X,Y)=>add(x,y,X,Y,'cable',1),k=L.sol;if(k==='s'){for(let i=0;i<n;i++)R(i,i<2?0:i===2?0:1,i+1,i<2?0:1);S(0,-1,1,0);S(1,0,2,-1);S(0,-1,1,-1);S(1,-1,2,-1);S(1,0,1,-1);S(2,0,2,-1);S(2,-1,3,0);S(3,0,3,1);S(2,0,3,0);S(3,0,4,0);S(3,0,4,1);S(4,0,4,1);S(4,0,5,0);S(4,1,5,0);return}
+      for(let i=0;i<n;i++)R(i,0,i+1,0);if(k==='u'||k==='b'||k==='m'){for(let i=1;i<n;i++)if(!(L.a&&i===L.a[0][0]))S(i,0,i,-1);const M=k==='m'?n/2:n;for(let o=0;o<n;o+=M){const h=M/2;for(let i=0;i<M;i++){const x=o+i;if(i<Math.floor(h))S(x,-1,x+1,0);else if(i>=Math.ceil(h))S(x+1,-1,x,0);else S(x,-1,x+1,0);if(M>4||i>0&&i<M-1)S(x,-1,x+1,-1)}}if(k==='m')S(n/2,0,n/2,-1);if(k==='b'){for(let i=1;i<n;i++)S(i,0,i,1);for(let i=1;i<n-1;i++)S(i,1,i+1,1);S(0,0,1,1);S(n-1,1,n,0);for(let i=1;i<n-1;i++)i<n/2?S(i,1,i+1,0):S(i+1,1,i,0)}}
+      if(k==='o'){for(let i=1;i<n;i++)S(i,0,i,1);for(let i=1;i<n-1;i++)S(i,1,i+1,1);S(0,0,1,1);S(n-1,1,n,0);for(let i=1;i<n-1;i++)i<n/2?S(i,1,i+1,0):S(i+1,1,i,0)}
+      if(k==='c'){const h=L.hi;for(let i=1;i<n;i++){if(i<=n/2)C(0,h,i,0);if(i>=n/2)C(n,h,i,0)}for(let i=1;i<n;i++)S(i,0,i,1);for(let i=1;i<n-1;i++)S(i,1,i+1,1);for(let i=1;i<n-1;i++)i<n/2?S(i,1,i+1,0):S(i+1,1,i,0)}};
+    const wipe=()=>{for(const m of mem)rmM(m);mem=[];nodes=nodes.filter(n=>n.fix);hist=[]};
+    /* ---- ばねと質点 ---- */
+    const run=()=>{if(s.st!=='edit')return;if(!mem.length){A.hint('まず道路を渡す');return}s.st='run';s.t=0;s.mx=0;s.end=0;sim={n:nodes.map(n=>({x:n.x,y:n.y,vx:0,vy:0,fix:n.fix,m:.5})),e:[],f:[]};const I=new Map(nodes.map((n,i)=>[n,sim.n[i]]));for(const m of mem){const a=I.get(m.a),b=I.get(m.b);a.m+=MT[m.t].m*m.l/2;b.m+=MT[m.t].m*m.l/2;sim.e.push({a,b,l:m.l,t:m.t,o:m,s:0,h:0})}car={x:-2.6,y:0,v:0,a:0,w:[0,0],vy:[0,0],yy:[0,0]};A.hint('');Kit.thump(.3)};
+    const deck=x=>{const n=L.n0,up=L.up||0;if(x<=0)return{y:0};if(x>=n)return{y:up};let b=null;for(const e of sim.e){if(e.t!=='road'||e.br)continue;const [p,q]=e.a.x<e.b.x?[e.a,e.b]:[e.b,e.a];if(x>=p.x&&x<=q.x&&q.x-p.x>.01){const u=(x-p.x)/(q.x-p.x),y=mix(p.y,q.y,u);if(!b||y>b.y)b={y,e,p,q,u}}}return b};
+    const phys=dt=>{const SUB=22,h=dt/SUB,W=L.w*1.35*cl((s.t-.3)/.4,0,1);let mx=0;for(let k=0;k<SUB;k++){for(const n of sim.n){n.fx=0;n.fy=-9.8*n.m*Math.min(1,s.t/.5)}for(const e of sim.e){if(e.br)continue;const c=MT[e.t],dx=e.b.x-e.a.x,dy=e.b.y-e.a.y,l=Math.hypot(dx,dy)||1e-6,ux=dx/l,uy=dy/l,st=(l-e.l)/e.l;let f=c.k*st;if(e.t==='cable'&&f<0)f=0;const rv=(e.b.vx-e.a.vx)*ux+(e.b.vy-e.a.vy)*uy;f+=rv*(e.t==='cable'&&f<=0?0:7);const lim=st>=0?c.t:c.p*Math.min(1,(1.5/e.l)**2);e.s+=((lim?Math.abs(f)/lim:0)-e.s)*.02;e.sg=st;e.a.fx+=ux*f;e.a.fy+=uy*f;e.b.fx-=ux*f;e.b.fy-=uy*f}
+          for(let j=0;j<2;j++){const x=car.x+(j?.5:-.45),d=deck(x);car.d=car.d||[];car.d[j]=d;if(d&&d.e&&car.on[j]){const F=W*.5;d.p.fy-=F*(1-d.u);d.q.fy-=F*d.u}}
+          for(const n of sim.n){if(n.fix)continue;n.vx=(n.vx+n.fx/n.m*h)*(1-1.1*h);n.vy=(n.vy+n.fy/n.m*h)*(1-1.1*h);n.x+=n.vx*h;n.y+=n.vy*h}}
+        for(const e of sim.e){if(e.br)continue;mx=Math.max(mx,e.s);if(e.s>1){e.h+=dt;if(e.h>.05||e.s>1.6){e.br=1;const x=(e.a.x+e.b.x)/2,y=(e.a.y+e.b.y)/2;K.burst(x,y,0,[MT[e.t].col,'#fff','#ffb04a'],14,4);K.shake(.25);Kit.crack?Kit.crack(.5):Kit.thump(1);Kit.tone(130,.2,'sawtooth',.07);Kit.buzz(40)}}else e.h=0}s.mx=Math.max(s.mx,Math.min(9,mx));s.now=mx};
+    const g={dbg:{s:()=>({st:s.st,c:cost(),par,mx:+(s.mx||0).toFixed(2),x:car&&car.x,y:car&&car.yy,e:sim&&sim.e.map(e=>[e.o.a.x,e.o.a.y,e.o.b.x,e.o.b.y,+e.s.toFixed(2)].join())}),auto(){if(s.st==='edit'&&!s.au){s.au=1;wipe();solve();run()}}},score:()=>0,
+      start(i){L=LV[i];wipe();nodes=[];land();for(const [x,y] of [[0,0],[L.n0,L.up||0],...(L.na?[]:[[0,-1],[L.n0,(L.up||0)-1]]),...(L.a||[])]){const n=node(x,y);n.fix=1}s={st:'edit',t:0,bud:1e9,au:0};solve();par=cost();wipe();s.bud=Math.ceil(par*1.55/10)*10;mat='road';lab();sim=null;car=null;cam.cut();A.hint(i===0?'左の岸の点から右の岸まで、道路を引く':i===5?'ケーブルに切り替えて、塔から道路をつる':'')},
+      down(t){if(s.st==='run'){return}if(s.st!=='edit')return;const p=pk(t),n=nearN(p,.62);dr={n,x:p[0],y:p[1],x0:t.x,y0:t.y,mv:0}},
+      move(t){if(!dr||s.st!=='edit')return;const p=pk(t);dr.x=p[0];dr.y=p[1];if(Math.hypot(t.x-dr.x0,t.y-dr.y0)>10)dr.mv=1;if(!dr.n)return;const e=snap(p,dr.n);if(e&&mat==='road'&&Math.hypot(e[0]-p[0],e[1]-p[1])<.38){if(add(dr.n.x,dr.n.y,e[0],e[1],'road'))dr.n=at(e[0],e[1]);else if(at(e[0],e[1])&&hasN(at(e[0],e[1])))dr.n=at(e[0],e[1])}},
+      up(t){if(!dr)return;const d=dr;dr=null;if(s.st!=='edit')return;const p=pk(t);if(!d.mv){let b=null,bd=.3;for(const m of mem){const ax=m.a.x,ay=m.a.y,dx=m.b.x-ax,dy=m.b.y-ay,u=cl(((p[0]-ax)*dx+(p[1]-ay)*dy)/(dx*dx+dy*dy),.18,.82),q=Math.hypot(p[0]-ax-dx*u,p[1]-ay-dy*u);if(q<bd){bd=q;b=m}}if(b){mem=mem.filter(m=>m!==b);hist=hist.filter(m=>m!==b);rmM(b);nodes=nodes.filter(hasN);Kit.tone(260,.06,'triangle',.06)}return}if(d.n){const e=snap(p,d.n);if(e)add(d.n.x,d.n.y,e[0],e[1],mat)}},
+      act(n,on){if(!on)return;if(n==='go'){if(s.st==='run')stop();else run()}if(s.st!=='edit')return;if(n==='mat'){mat=mat==='road'?'steel':mat==='steel'?'cable':'road';lab();Kit.tone(560,.04)}if(n==='undo'){const m=hist.pop();if(m){mem=mem.filter(q=>q!==m);rmM(m);nodes=nodes.filter(hasN)}Kit.tone(420,.05)}},key(k,on){if(on&&k===' ')g.act('go',1);if(on&&k==='m')g.act('mat',1)},
+      step(dt){tt+=dt;s.t+=dt;pop.step(dt);A.stat(0,cost());A.stat(1,s.bud);A.stat(2,s.mx?Math.round(Math.min(s.mx,9.99)*100)+'%':'—');if(s.st==='run'&&car){car.on=car.on||[1,1];phys(dt);car.v+=((s.t>.7?1.5:0)-car.v)*dt*2;const cu=car.fall?0:1;car.x+=car.v*dt*cu;for(let j=0;j<2;j++){const x=car.x+(j?.5:-.45),d=deck(x);if(d&&car.yy[j]<=d.y+.02&&car.yy[j]>d.y-.35){car.yy[j]=d.y;car.vy[j]=0;car.on[j]=1}else{car.vy[j]-=9.8*dt;car.yy[j]+=car.vy[j]*dt;car.on[j]=0;if(d&&car.yy[j]<d.y&&car.yy[j]>d.y-.5&&car.vy[j]<0){car.yy[j]=d.y;car.vy[j]=0;car.on[j]=1}}}
+          if(Math.max(...car.yy)<-1.6||Math.min(...car.yy)<-2.4)car.fall=1;if(car.fall&&!s.end){s.end=1;s.t2=0;pop.show('橋が落ちた','#ffb199',1.5,34);Kit.thump(1.3);K.shake(.4)}if(car.x>L.n0+2.2&&!s.end){s.end=2;s.t2=0;pop.show('渡りきった！','#7dffb0',1.5,36);Kit.chord([523,659,784,1046],.4,'triangle',.08)}
+          if(s.end){s.t2+=dt;if(s.end===1&&s.t2>1.9)stop();if(s.end===2&&s.t2>1.2){const c=cost(),S=c<=par*1.04?3:c<=par*1.28?2:1;s.st='end';A.over({title:S===3?'無駄のない橋':'開通',text:'費用 '+c,stars:S,rows:[['費用',c+' / '+s.bud],['星 3 つ',Math.round(par*1.04)+' まで'],['いちばん強い力','限界の '+Math.round(Math.min(1,s.mx)*100)+'%']],wait:200})}}else if(s.t>40)stop()}},
+      frame(dt){const n=L.n0;let i=0;const ed=s.st==='edit';for(let x=0;x<=n&&ed;x++)for(let y=L.lo;y<=L.hi;y++){if(i>=90)break;const e=at(x,y),m=dots[i++];m.visible=true;m.position.set(x,y,.02);m.material=e?e.fix?dA:dW:dF;m.scale.setScalar(e?e.fix?1.5:1.15:.8)}if(ed)for(const a of L.a||[]){if(a[1]>=L.lo&&a[1]<=L.hi||i>=90)continue;const m=dots[i++];m.visible=true;m.position.set(a[0],a[1],.02);m.material=dA;m.scale.setScalar(1.5)}for(;i<90;i++)dots[i].visible=false;
+        if(sim&&s.st!=='edit')for(const e of sim.e){e.o.m.visible=!e.br;if(!e.br){place(e.o.m,e.a,e.b);const k=cl(e.s,0,1);e.o.m.mt.color.copy(e.o.m.c).lerp(RED.set(k<.5?'#ffd23a':'#ff2a1a'),k<.12?0:cl(k*1.15,0,1));e.o.m.mt.emissive.setRGB(k>.5?(k-.5)*.9:0,0,0)}}else for(const m of mem){m.m.visible=true;place(m.m,m.a,m.b);m.m.mt.color.copy(m.m.c);m.m.mt.emissive.set(0)}
+        trk.visible=!!car;if(car){const a=Math.atan2(car.yy[1]-car.yy[0],.95);trk.position.set(car.x,(car.yy[0]+car.yy[1])/2+.06,0);trk.rotation.z=cl(a,-1.2,1.2);for(const w of trk.w)w.rotation.y=-car.x/.18}if(G.sh)G.sh.position.y=-3.9+Math.sin(tt)*.06;
+        const cx=n/2,cy=(L.hi+(L.up||0)*.3)*.18-.35,Dd=Math.max(9.5,n*1.62+3.4);const f=car&&s.st==='run'?cl(car.x/n,0,1):.5;cam.to([cx+(f-.5)*n*.25,cy+Dd*.24,Dd],[cx+(f-.5)*n*.18,cy-.2,0],26,3,dt);K.sunAt(cx,0,0)},
+      hud(c,w,h){pop.draw(c,w,h,.2);if(s.st==='edit'){U.pill(c,'費用 '+cost()+' / '+s.bud+'　★3 は '+Math.round(par*1.04)+' まで',w/2,24,{s:12.5});const [r,m]=[MT[mat],0];if(dr&&dr.n&&dr.mv){const p=K.xyz(dr.n.x,dr.n.y,0),e=snap([dr.x,dr.y],dr.n),q=e?K.xyz(e[0],e[1],0):K.xyz(dr.x,dr.y,0);c.strokeStyle=e?mat==='road'?'#ffffff':r.col:'#ff6a5a';c.lineWidth=mat==='road'?9:5;c.lineCap='round';c.setLineDash(e?[]:[4,10]);c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.stroke();c.setLineDash([]);const o=K.xyz(dr.n.x+r.l,dr.n.y,0);c.globalAlpha=.28;c.lineWidth=2;c.strokeStyle='#fff';c.beginPath();c.arc(p[0],p[1],Math.hypot(o[0]-p[0],o[1]-p[1]),0,7);c.stroke();c.globalAlpha=1}}
+        else if(s.st==='run'){const x=w/2-70;U.pill(c,'かかる力',w/2,24,{s:12});U.bar(c,x,42,140,9,Math.min(1,s.now||0),(s.now||0)>.8?'#ff5a4a':(s.now||0)>.5?'#ffd23a':'#63e08a')}}};
+    const RED=new T.Color();const pk=t=>{const C=K.cam,v=new T.Vector3(t.x/A.view.w*2-1,1-t.y/A.view.h*2,.5).unproject(C).sub(C.position),k=-C.position.z/v.z;return[C.position.x+v.x*k,C.position.y+v.y*k]},nearN=(p,r)=>{let b=null,bd=r;for(const n of nodes){const d=Math.hypot(n.x-p[0],n.y-p[1]);if(d<bd){bd=d;b=n}}return b};
+    const snap=(p,n)=>{let b=null,bd=.75;const M=MT[mat].l+.01;for(let x=0;x<=L.n0;x++)for(let y=-2;y<=5;y++){if(!okP(x,y)||x===n.x&&y===n.y||Math.hypot(x-n.x,y-n.y)>M)continue;const d=Math.hypot(x-p[0],y-p[1]);if(d<bd){bd=d;b=[x,y]}}return b};
+    const stop=()=>{s.st='edit';s.t=0;s.au=1;sim=null;car=null;s.now=0},lab=()=>{const b=document.getElementById('b_mat');if(b)b.innerHTML=MT[mat].n+'<small>部材を切替</small>'};return g}});
+}
+</script>
+</body>
+</html>
