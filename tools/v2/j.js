@@ -1,0 +1,2 @@
+const mk=(n,s)=>({out:n,w:500,h:400,js:`const K=Stage3D.make(document.getElementById('b'),{free:1,fov:70,shadow:9,far:300${s}});Arena.sky(K,'day');K.mesh(new THREE.SphereGeometry(1,20,20),new THREE.MeshStandardMaterial({color:'#fff'}));K.setCam(0,1.5,6,0,1.5,0);window.fr=()=>{K.render(.016);const T=THREE;console.warn(K.skyKind,JSON.stringify(K.skyD),K.sun.position.toArray(),K.scene.children.filter(c=>c.renderOrder<-9).length)}`});
+require('fs').writeFileSync('j.json',JSON.stringify([mk('j0.png',''),mk('j1.png',",sky:['#6fb4e8','#dff0fa']")]))

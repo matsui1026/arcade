@@ -10,7 +10,8 @@ for i in sys.argv[1:]:
         stats='<div class="stats">'+''.join(f'<div class="stat"><b id="s{k}">0</b><span>{x}</span></div>' for k,x in enumerate(o['s']))+'</div>'
         c=o.get('c',[]);tail='<div class="hint" id="hint"></div></div>'+('\n  <div class="controls" id="controls">'+''.join(f'<button class="ctl big" id="b_{a}" data-act="{a}">{t}<small>{s}</small></button>' for a,t,s in c)+'</div>' if c else '')
     else: stats='<div class="stats" id="stats"></div>';tail='</div>\n  <div class="controls" id="controls"></div>'
-    libs=''.join(f'<script src="../shared/{l}.js"></script>\n' for l in ['kit','net','vendor/three.min','stage3d']+o.get('libs',['human','arena'])+([] if 'versus' in o.get('libs',[]) else ['versus' if v else 'world']))
+    Lb=o.get('libs',['human','arena']);Lb=[y for x in Lb for y in (['body','human'] if x=='human' else [x]) if x!='body']
+    libs=''.join(f'<script src="../shared/{l}.js"></script>\n' for l in ['kit','net','vendor/three.min','stage3d']+Lb+([] if 'versus' in o.get('libs',[]) else ['versus' if v else 'world']))
     open(R+'games/'+i+'.html','w').write(f'''<!DOCTYPE html>
 <html lang="ja">
 <head>
