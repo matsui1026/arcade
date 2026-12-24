@@ -36,7 +36,7 @@ const {clamp,lerp,many}=World;const CO=['#ff4b55','#2f8bff','#34c759','#ffb320',
 const LV=[[2,10,1.7,4.6],[3,14,1.8,4],[3,18,2.1,3.3],[4,18,2,3.6],[4,22,2.3,3],[5,22,2.2,3.2],[5,26,2.5,2.7],[6,26,2.4,2.9],[6,30,2.7,2.5],[7,30,2.6,2.6],[7,34,2.9,2.3],[8,40,3,2.2]];/* 駅, 列車, 速さ, 間隔 */
 World.run({id:'junction',title:'Junction',unit:'星',lead:'車庫から次々に出る列車を、同じ色の駅へ。分岐をたたいて線路をつなぎ替える。',
  help:[['分岐','丸い分岐をたたくと、進む向きが変わる'],['列車','同じ色の駅に着けば成功。ちがう駅なら失敗'],['先を読む','上の車庫に、次に出る列車の色が見える'],['星','9 割以上で 3 つ、7 割以上で 2 つ、5 割以上で 1 つ']],
- stages:{n:12},stage:{fov:30,far:120,noFloor:1,shadow:13,sunI:2.4,hemiI:.9,sky:['#9fd8ff','#e6f8ff']},
+ stages:{n:12},stage:{fov:30,far:140,lawn:1.4,noFloor:1,shadow:13,sunI:2.4,hemiI:.9,sky:['#9fd8ff','#e6f8ff']},
  make(K,A){const T=K.T;let L,E,SW,ST,TR,t,done,ok,ng,q,rnd,grp=null,W,H,over,gap,cb,flash=[];
   /* 枝分かれを作る：区画を左右に割っていく */
   function build(i){L=LV[i];rnd=Kit.rng(i*977+31);const n=L[0];W=Math.max(5,n+1.4);H=n<4?8:n<6?9.5:11;E=[];SW=[];ST=[];const path=(P)=>{const R=[];let len=0;const pts=[];for(let k=0;k<P.length;k++){const a=P[k-1],b=P[k],c=P[k+1];if(!a||!c){pts.push(b);continue}const r=.42,l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]),r1=Math.min(r,l1/2),r2=Math.min(r,l2/2),p0=[b[0]+(a[0]-b[0])/l1*r1,b[1]+(a[1]-b[1])/l1*r1],p2=[b[0]+(c[0]-b[0])/l2*r2,b[1]+(c[1]-b[1])/l2*r2];for(let j=0;j<=6;j++){const u=j/6;pts.push([p0[0]*(1-u)**2+b[0]*2*u*(1-u)+p2[0]*u*u,p0[1]*(1-u)**2+b[1]*2*u*(1-u)+p2[1]*u*u])}}for(let k=0;k<pts.length;k++){if(k)len+=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);R.push([...pts[k],len])}return{p:R,len}};
