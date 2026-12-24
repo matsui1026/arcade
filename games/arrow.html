@@ -5,200 +5,58 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Arrow</title>
-<meta name="claude:search" content="Arrow はスマートフォン向けのアーチェリー。画面を引っぱって弓を引き、離すと矢が放物線を描いて飛ぶ。風の向きと強さ、的までの距離、上下に動く的を読み、1 ラウンド 12 本の矢で中心を狙う。中心に続けて当てると倍率が上がり、ときどき浮かぶ風船を射抜くとボーナス。iOS 純正アプリ風のデザインでダークモードにも対応。">
+<meta name="description" content="弓を引き、息を整え、風を読んで放す。30・50・70 m の的に 12 本を射るアーチェリー。">
 <link rel="stylesheet" href="../shared/apple.css">
 <style>
-/*
-VOICE: 澄んだ空気の射場。弦を引く手応えと、的に刺さる乾いた音。
-IDEA: 引いて、狙って、放つ。風と距離を読む一射ごとの小さな賭け。
-PICTURE: 淡い空と遠い丘、緑の地面。左に射手と弓、右に色の輪の的と、ときどき浮かぶ風船。
-COLOUR and TYPE: shared/apple.css のシステムカラーと SF Pro。的は黄・赤・青・黒・白の輪。
-LAYOUT: 戻る → 大見出し → 成績行（スコア/残りの矢/ベスト）→ 射場（風・距離のチップ）。
-*/
-.board{cursor:crosshair}
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
 </style>
 </head>
 <body>
 <div class="app">
-  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg>Arcade</button>
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
   <header>
     <div><div class="eyebrow">アーチェリー</div><h1>Arrow</h1></div>
     <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
   </header>
-  <div class="stats">
-    <div class="stat"><b id="sScore">0</b><span>スコア</span></div>
-    <div class="stat"><b id="sLeft">12</b><span>残りの矢</span></div>
-    <div class="stat"><b id="sBest">0</b><span>ベスト</span></div>
-  </div>
-  <div class="board" id="board" aria-label="射場。引っぱって離すと矢を放つ">
-    <canvas id="cv"></canvas>
-    <div class="chips"><div class="chip" id="chipL">風 なし</div><div class="chip" id="chipR">距離 50 m</div></div>
-    <div class="hint" id="hint">どこからでも引っぱって狙い、離すと矢を放ちます</div>
-  </div>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>得点</span></div><div class="stat"><b id="s1">0</b><span>矢</span></div><div class="stat"><b id="s2">0</b><span>風</span></div></div>
+  <div class="board" id="board" aria-label="Arrow の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
 </div>
 <script src="../shared/kit.js"></script>
 <script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/arena.js"></script>
+<script src="../shared/world.js"></script>
 <script>
 {
-const ID='arrow',ARROWS=12;
-const $=id=>document.getElementById(id);
-let C=Kit.colors();
-const rgb=s=>{const m=/(\d+)\D+(\d+)\D+(\d+)/.exec(s||'');return m?[+m[1],+m[2],+m[3]]:[128,128,128]};
-const rgba=(c,a)=>'rgba('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+','+a+')';
-const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
-const isDark=()=>{const c=rgb(C.card);return c[0]+c[1]+c[2]<300};
-let dark=isDark();Kit.onTheme(c=>{C=c;dark=isDark()});
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const view=Kit.canvas($('cv'));const ctx=view.ctx;
-const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-
-/* ---- 世界：横幅 100。高さは盤の縦横比で決まる ---- */
-const G=58,VMAX=112,SX=11;
-let WH=140;const ground=()=>WH-14;
-const bowPos=()=>[SX,ground()-13];
-
-/* ---- 状態 ---- */
-let state='menu',score=0,left=ARROWS,streak=0,bulls=0,hits=0,t=0,wind=0,tg=null,arrow=null,stuck=[],balloons=[],parts=[],pops=[],aim=null,nextT=0,shotN=0,rng=Math.random;
-function newTarget(){const k=shotN;const near=k<3;const dist=near?48+rng()*14:46+rng()*44;const R=k<4?7:k<8?6:5.2;
-  const yMin=22,yMax=ground()-R-6;const y=clamp(ground()-R-6-rng()*(near?12:Math.min(60,WH*.45)),yMin,yMax);
-  tg={x:Math.min(93,SX+dist),y,y0:y,R,move:k>=5&&rng()<.55?3+rng()*Math.min(10,(y-yMin)*.6,(yMax-y)*.6+3):0,ph:rng()*6,sp:.9+rng()*.9};
-  wind=k<2?0:Math.round((rng()*2-1)*Math.min(14,4+k*1.2));
-  if(k>=3&&rng()<.45&&balloons.length<2)balloons.push({x:40+rng()*40,y:ground()+8,vy:-(7+rng()*5),c:['pink','purple','orange','teal'][rng()*4|0],ph:rng()*6})}
-function start(){Kit.hideSheet();rng=Kit.rng(window.Net&&Net.on?(Math.random()*4e9)>>>0:(Date.now()^(Math.random()*1e9))>>>0);score=0;left=ARROWS;streak=0;bulls=0;hits=0;shotN=0;stuck=[];balloons=[];parts=[];pops=[];arrow=null;aim=null;newTarget();state='aim';hud()}
-
-/* ---- 射る ---- */
-function fire(a,p){if(state!=='aim')return false;const v=VMAX*(.25+.75*p),[bx,by]=bowPos();
-  arrow={x:bx+Math.cos(a)*6,y:by+Math.sin(a)*6,vx:Math.cos(a)*v,vy:Math.sin(a)*v,ang:a,trail:[]};left--;shotN++;state='fly';
-  Kit.tone(160+p*90,.12,'triangle',.12);Kit.chord([520,300],.05,'sine',.05,.03);Kit.buzz(14);hud();return true}
-function tgY(){return tg.y0+(tg.move?Math.sin(t*tg.sp+tg.ph)*tg.move:0)}
-function step(dt){t+=dt;
-  for(const bl of balloons){bl.y+=bl.vy*dt;bl.x+=Math.sin(t*1.3+bl.ph)*3*dt+wind*.12*dt}
-  balloons=balloons.filter(bl=>bl.y>-12&&!bl.pop);
-  if(state!=='fly'||!arrow)return;const A=arrow;
-  A.vy+=G*dt;A.vx+=wind*.9*dt;const px=A.x,py=A.y;A.x+=A.vx*dt;A.y+=A.vy*dt;A.ang=Math.atan2(A.vy,A.vx);
-  if((t*60|0)%2===0){A.trail.push([A.x,A.y]);if(A.trail.length>18)A.trail.shift()}
-  const tip=[A.x+Math.cos(A.ang)*5,A.y+Math.sin(A.ang)*5];
-  /* 風船 */
-  for(const bl of balloons){if(Math.hypot(tip[0]-bl.x,tip[1]-(bl.y-3))<4.6){bl.pop=true;score+=5;pop(bl.x,bl.y-8,'+5',bl.c);burst(bl.x,bl.y-3,bl.c,18);Kit.chord([1200,1500],.06,'square',.04,.04);Kit.buzz(10)}}
-  /* 的：矢先が的の面（x 一定）を越えた瞬間に判定 */
-  const ptip=[px+Math.cos(A.ang)*5,py+Math.sin(A.ang)*5];
-  if(ptip[0]<tg.x&&tip[0]>=tg.x){const k=(tg.x-ptip[0])/((tip[0]-ptip[0])||1),hy=ptip[1]+(tip[1]-ptip[1])*k,cy=tgY(),d=Math.abs(hy-cy)/tg.R;
-    if(d<=1){const ring=d<.2?0:d<.4?1:d<.6?2:d<.8?3:4,base=[10,8,6,4,2][ring];
-      if(ring===0){streak++;bulls++}else streak=0;const mult=ring===0?Math.min(3,streak):1,gain=base*mult;score+=gain;hits++;
-      stuck.push({dy:hy-cy,ang:A.ang,tg});state='hit';arrow=null;nextT=.95;
-      pop(tg.x,cy-tg.R-6,ring===0?(mult>1?'ど真ん中 ×'+mult+'  +'+gain:'ど真ん中 +'+gain):'+'+gain,ring===0?'yellow':'blue');
-      Kit.tone(ring===0?1320:900-ring*90,.08,'triangle',.1);Kit.tone(110,.06,'square',.06);Kit.buzz(ring===0?[20,30,30]:18);burst(tg.x,hy,ring===0?'yellow':'orange',ring===0?20:8);hud();return}}
-  /* 地面・場外 */
-  if(A.y>=ground()-.5){A.y=ground()-.5;miss('地面に刺さった',true);return}
-  if(A.x>104||A.x<-6||A.y>WH+10)miss('外れ',false)}
-function miss(txt,keep){streak=0;state='hit';nextT=.8;if(keep)stuck.push({gx:arrow.x,gy:arrow.y,ang:arrow.ang});arrow=null;pop(Math.min(88,Math.max(12,keep?stuckLast().gx:tg.x)),keep?ground()-14:tg.y-tg.R-6,txt,'red');Kit.tone(200,.1,'sine',.06);hud()}
-const stuckLast=()=>stuck[stuck.length-1];
-function next(){if(left<=0){over();return}newTarget();state='aim';hud()}
-function over(){state='over';const isNew=Kit.best(ID,score);hud();
-  if(window.Net&&Net.on&&Net.info&&Net.info.me>=0){Net.score(score,true);Net.waitRank();return}Kit.sheet({title:isNew?'ベスト更新':'ラウンド終了',text:isNew?'新しい記録です。':'12 本を射終えました。',
-    body:Kit.list([['スコア',score.toLocaleString(),isNew],['命中',hits+' / '+ARROWS],['ど真ん中',bulls+' 回'],['ベスト',Kit.best(ID).toLocaleString()]]),
-    primary:{label:'もう一度',on:start},secondary:{label:'メニュー',on:menu}})}
-function pop(x,y,txt,c){pops.push({x,y,txt,c,life:1})}
-function burst(x,y,c,n){if(reduce)n=Math.ceil(n/3);for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=10+Math.random()*30;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,c,sz:.4+Math.random()*.9})}}
-
-/* 狙いの予測線（最初の一部だけ見せる） */
-function preview(a,p){const v=VMAX*(.25+.75*p),[bx,by]=bowPos();let x=bx+Math.cos(a)*6,y=by+Math.sin(a)*6,vx=Math.cos(a)*v,vy=Math.sin(a)*v;const out=[];
-  for(let i=0;i<26;i++){for(let j=0;j<3;j++){vy+=G/120;x+=vx/120;y+=vy/120}out.push([x,y])}return out}
-
-/* ---- 描画 ---- */
-function draw(){const w=view.w,h=view.h;if(!w||!h)return;WH=100*h/w;const s=w/100,X=x=>x*s,Y=y=>y*s;ctx.clearRect(0,0,w,h);
-  const sky=rgb(C.cyan),green=rgb(C.green),ink=rgb(C.ink),card=rgb(C.card),gy=ground();
-  const sg=ctx.createLinearGradient(0,0,0,h);sg.addColorStop(0,rgba(sky,dark?.18:.22));sg.addColorStop(1,rgba(sky,dark?.04:.05));ctx.fillStyle=sg;ctx.fillRect(0,0,w,h);
-  /* 遠景の丘 */
-  for(const [base,amp,a,f] of[[gy-16,6,dark?.10:.10,.05],[gy-8,4,dark?.16:.16,.09]]){ctx.beginPath();ctx.moveTo(0,h);for(let x=0;x<=100;x+=2)ctx.lineTo(X(x),Y(base-amp*(Math.sin(x*f+1)*.6+Math.sin(x*f*2.3)*.4)));ctx.lineTo(w,h);ctx.closePath();ctx.fillStyle=rgba(green,a);ctx.fill()}
-  /* 雲 */
-  ctx.fillStyle=rgba(card,dark?.08:.7);for(let i=0;i<3;i++){const cx=((i*41+t*(1.5+wind*.25))%130+130)%130-15,cy=12+i*9;for(const [dx,dy,r] of[[0,0,5],[5,1,4],[-5,1.5,3.5]]){ctx.beginPath();ctx.arc(X(cx+dx),Y(cy+dy),r*s,0,7);ctx.fill()}}
-  /* 地面 */
-  const gg=ctx.createLinearGradient(0,Y(gy),0,h);gg.addColorStop(0,rgba(dark?mix(green,[0,0,0],.4):green,dark?.7:.55));gg.addColorStop(1,rgba(dark?mix(green,[0,0,0],.6):green,dark?.6:.35));ctx.fillStyle=gg;ctx.fillRect(0,Y(gy),w,h-Y(gy));
-  ctx.strokeStyle=rgba(card,dark?.15:.6);ctx.lineWidth=1;for(let x=0;x<100;x+=10){ctx.beginPath();ctx.moveTo(X(x),Y(gy+2));ctx.lineTo(X(x+3),Y(gy+2));ctx.stroke()}
-  /* 風の吹き流し */
-  if(tg){const wx=SX+9,wy=gy;ctx.strokeStyle=rgba(ink,.45);ctx.lineWidth=Math.max(1.2,s*.35);ctx.beginPath();ctx.moveTo(X(wx),Y(wy));ctx.lineTo(X(wx),Y(wy-14));ctx.stroke();
-    const k=clamp(wind/14,-1,1),len=Math.abs(k)*7+1.5,dir=k>=0?1:-1,droop=(1-Math.abs(k))*5,fl=reduce?0:Math.sin(t*8)*.6*Math.abs(k);
-    ctx.beginPath();ctx.moveTo(X(wx),Y(wy-14));ctx.lineTo(X(wx+dir*len),Y(wy-14+droop+fl));ctx.lineTo(X(wx+dir*len),Y(wy-12+droop+fl));ctx.lineTo(X(wx),Y(wy-11));ctx.closePath();ctx.fillStyle=rgba(rgb(C.orange),1);ctx.fill()}
-  /* 的 */
-  if(tg){const cy=tgY(),x=X(tg.x),R=tg.R;ctx.strokeStyle=rgba(dark?[120,100,80]:[160,120,80],1);ctx.lineWidth=Math.max(1.5,s*.6);ctx.beginPath();ctx.moveTo(x+R*.2*s,Y(cy));ctx.lineTo(x+R*.9*s,Y(gy));ctx.moveTo(x+R*.2*s,Y(cy));ctx.lineTo(x-R*.3*s,Y(gy));ctx.stroke();
-    const cols=['#ffffff','#1c1c1e',rgba(rgb(C.blue),1),rgba(rgb(C.red),1),rgba(rgb(C.yellow),1)];
-    for(let i=0;i<5;i++){const r=R*(1-i*.2);ctx.beginPath();ctx.ellipse(x,Y(cy),r*.36*s,r*s,0,0,7);ctx.fillStyle=cols[i];ctx.fill();if(i===0){ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=1;ctx.stroke()}}
-    for(const st of stuck)if(st.tg===tg)drawArrow(tg.x-Math.cos(st.ang)*.5,cy+st.dy-Math.sin(st.ang)*.5,st.ang,s,.75)}
-  for(const st of stuck)if(st.gx!=null)drawArrow(st.gx,st.gy,st.ang,s,.6);
-  /* 風船 */
-  for(const bl of balloons){const c=rgb(C[bl.c]),x=X(bl.x),y=Y(bl.y-3);ctx.strokeStyle=rgba(ink,.3);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y+4*s);ctx.quadraticCurveTo(x+1.5*s,y+7*s,x,y+10*s);ctx.stroke();
-    ctx.beginPath();ctx.ellipse(x,y,3.4*s,4.2*s,0,0,7);ctx.fillStyle=rgba(c,1);ctx.fill();ctx.beginPath();ctx.ellipse(x-1.1*s,y-1.4*s,.9*s,1.3*s,-.4,0,7);ctx.fillStyle='rgba(255,255,255,.5)';ctx.fill()}
-  /* 予測線 */
-  if(state==='aim'&&aim&&aim.p>0){const pts=preview(aim.a,aim.p);ctx.fillStyle=rgba(ink,.45);pts.forEach(([x,y],i)=>{if(i%2)return;ctx.globalAlpha=1-i/pts.length;ctx.beginPath();ctx.arc(X(x),Y(y),Math.max(1.2,s*.35),0,7);ctx.fill()});ctx.globalAlpha=1}
-  /* 射手と弓 */
-  drawArcher(s);
-  /* 飛んでいる矢 */
-  if(arrow){if(arrow.trail.length>1){ctx.strokeStyle=rgba(ink,.18);ctx.lineWidth=Math.max(1,s*.3);ctx.beginPath();arrow.trail.forEach(([x,y],i)=>i?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y)));ctx.stroke()}drawArrow(arrow.x,arrow.y,arrow.ang,s,1)}
-  for(const p of parts){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=rgba(rgb(C[p.c]),1);ctx.beginPath();ctx.arc(X(p.x),Y(p.y),p.sz*s*p.life+.5,0,7);ctx.fill()}ctx.globalAlpha=1;
-  ctx.textAlign='center';ctx.font='600 15px '+getComputedStyle(document.body).fontFamily;
-  for(const p of pops){ctx.globalAlpha=Math.min(1,p.life*1.8);const tw=ctx.measureText(p.txt).width+18,x=clamp(X(p.x),tw/2+6,w-tw/2-6),y=Y(p.y);ctx.fillStyle=rgba(card,.92);ctx.beginPath();ctx.roundRect(x-tw/2,y-14,tw,26,13);ctx.fill();
-    ctx.fillStyle=rgba(rgb(C[p.c]).map(v=>dark?v:v*.8),1);ctx.fillText(p.txt,x,y+5)}ctx.globalAlpha=1}
-function drawArrow(x,y,a,s,al){const L=10;ctx.save();ctx.translate(x*s,y*s);ctx.rotate(a);ctx.globalAlpha=al;
-  ctx.strokeStyle=dark?'#e5e5ea':'#8e5a2b';ctx.lineWidth=Math.max(1.3,s*.42);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-L*s*.5,0);ctx.lineTo(L*s*.45,0);ctx.stroke();
-  ctx.fillStyle=dark?'#d1d1d6':'#636366';ctx.beginPath();ctx.moveTo(L*s*.55,0);ctx.lineTo(L*s*.38,-s*.9);ctx.lineTo(L*s*.38,s*.9);ctx.closePath();ctx.fill();
-  ctx.fillStyle=rgba(rgb(C.red),1);for(const sg of[-1,1]){ctx.beginPath();ctx.moveTo(-L*s*.5,0);ctx.lineTo(-L*s*.32,0);ctx.lineTo(-L*s*.42,sg*s*1.2);ctx.lineTo(-L*s*.56,sg*s*1.2);ctx.closePath();ctx.fill()}
-  ctx.globalAlpha=1;ctx.restore()}
-function drawArcher(s){const [bx,by]=bowPos(),gy=ground(),ink=rgb(C.ink),X=x=>x*s,Y=y=>y*s;const a=aim&&state==='aim'?aim.a:(arrow?-.2:-.25),p=aim&&state==='aim'?aim.p:0;
-  const body=rgba(ink,dark?.75:.8);ctx.strokeStyle=body;ctx.fillStyle=body;ctx.lineCap='round';ctx.lineWidth=Math.max(2,s*.9);
-  const hx=bx-4,hy=by-8;ctx.beginPath();ctx.arc(X(hx),Y(hy),2.2*s,0,7);ctx.fill();
-  ctx.beginPath();ctx.moveTo(X(hx),Y(hy+2));ctx.lineTo(X(hx-.5),Y(gy-6));ctx.moveTo(X(hx-.5),Y(gy-6));ctx.lineTo(X(hx-2.5),Y(gy));ctx.moveTo(X(hx-.5),Y(gy-6));ctx.lineTo(X(hx+2.2),Y(gy));ctx.stroke();
-  /* 弓 */
-  const ca=Math.cos(a),sa=Math.sin(a),nx=-sa,ny=ca,br=7,pull=1.2+p*5.2;
-  ctx.beginPath();ctx.moveTo(X(hx),Y(hy+3));ctx.lineTo(X(bx),Y(by));ctx.stroke();
-  ctx.strokeStyle=rgba(rgb(C.orange).map(v=>dark?v:v*.85),1);ctx.lineWidth=Math.max(2,s*.75);ctx.beginPath();
-  ctx.moveTo(X(bx+nx*br-ca*1.5),Y(by+ny*br-sa*1.5));ctx.quadraticCurveTo(X(bx+ca*3),Y(by+sa*3),X(bx-nx*br-ca*1.5),Y(by-ny*br-sa*1.5));ctx.stroke();
-  const sx=bx-ca*pull,sy=by-sa*pull;ctx.strokeStyle=rgba(ink,.5);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(X(bx+nx*br-ca*1.5),Y(by+ny*br-sa*1.5));ctx.lineTo(X(sx),Y(sy));ctx.lineTo(X(bx-nx*br-ca*1.5),Y(by-ny*br-sa*1.5));ctx.stroke();
-  ctx.strokeStyle=body;ctx.lineWidth=Math.max(2,s*.9);ctx.beginPath();ctx.moveTo(X(hx),Y(hy+3));ctx.lineTo(X(sx),Y(sy));ctx.stroke();
-  if(state==='aim')drawArrow(sx+ca*5,sy+sa*5,a,s,1)}
-
-/* ---- HUD ---- */
-const last$={};const setT=(id,v)=>{if(last$[id]!==v){last$[id]=v;$(id).textContent=v}};
-function hud(){if(window.Net&&Net.on&&state!=='over')Net.score(score);setT('sScore',score.toLocaleString());setT('sLeft',String(left));setT('sBest',Kit.best(ID).toLocaleString());
-  setT('chipL',!tg||wind===0?'風 なし':'風 '+(wind>0?'→':'←')+' '+Math.abs(wind)+' m/s');setT('chipR',tg?'距離 '+Math.round((tg.x-SX)*.9)+' m'+(tg.move?' ・ 動く的':''):'');
-  $('hint').style.opacity=state==='aim'&&shotN===0&&!aim?1:0}
-
-/* ---- メニュー・一時停止 ---- */
-function menu(){state='menu';tg=null;arrow=null;stuck=[];balloons=[];hud();
-  Kit.sheet({title:'Arrow',text:'画面のどこからでも指を引っぱると弓を引けます。引いた向きの反対へ、引いた長さの強さで矢が飛びます。12 本の矢で、風と距離を読んで的の中心を狙いましょう。',
-    body:Kit.list([['ど真ん中','10 点。続けて当てると ×2、×3'],['外側の輪','8・6・4・2 点'],['風船','射抜くと +5'],['ベスト',Kit.best(ID).toLocaleString()]])+Kit.soundRow(),
-    primary:{label:'はじめる',on:start}})}
-let prev=null;
-function pause(){if(state!=='aim'&&state!=='fly'&&state!=='hit')return;prev=state;state='paused';aim=null;pid=null;
-  Kit.sheet({title:'一時停止中',text:'準備ができたら再開してください。',body:Kit.list([['スコア',score.toLocaleString()],['残りの矢',left+' 本']])+Kit.soundRow(),
-    primary:{label:'再開',on:()=>{state=prev;lastT=performance.now()}},secondary:{label:'やり直す',on:start}})}
-$('pause').addEventListener('click',pause);Kit.onHide(pause);
-
-/* ---- 入力：引っぱって離す ---- */
-const board=$('board');let pid=null,startP=null;
-board.addEventListener('pointerdown',e=>{if(state!=='aim'||pid!==null)return;e.preventDefault();pid=e.pointerId;startP=[e.clientX,e.clientY];aim={a:-.4,p:0};try{board.setPointerCapture(pid)}catch(_){}});
-board.addEventListener('pointermove',e=>{if(e.pointerId!==pid||!aim)return;e.preventDefault();const dx=startP[0]-e.clientX,dy=startP[1]-e.clientY,d=Math.hypot(dx,dy);
-  const p=clamp(d/(Math.min(view.w,view.h)*.38),0,1);if(Math.floor(p*6)!==Math.floor(aim.p*6)&&p>.05)Kit.tone(240+p*300,.02,'sine',.03);aim={a:d>4?Math.atan2(dy,dx):aim.a,p}});
-const release=e=>{if(e.pointerId!==pid)return;pid=null;const a=aim;aim=null;if(state==='aim'&&a&&a.p>=.06&&e.type!=='pointercancel')fire(a.a,a.p);hud()};
-['pointerup','pointercancel'].forEach(n=>board.addEventListener(n,release));
-board.addEventListener('contextmenu',e=>e.preventDefault());
-
-/* ---- ループ ---- */
-let lastT=performance.now(),acc=0;const STEP=1/120;
-function frame(now){const rdt=Math.min(.1,(now-lastT)/1000||0);lastT=now;
-  if(state!=='paused'&&state!=='menu'&&state!=='over'){acc+=rdt;let n=0;while(acc>=STEP&&n<30){step(STEP);acc-=STEP;n++}if(n>=30)acc=0;
-    if(state==='hit'){nextT-=rdt;if(nextT<=0)next()}}else acc=0;
-  for(const p of parts){p.x+=p.vx*rdt;p.y+=p.vy*rdt;p.vx*=1-2.5*rdt;p.vy=p.vy*(1-2.5*rdt)+30*rdt;p.life-=rdt*1.3}parts=parts.filter(p=>p.life>0);
-  for(const p of pops){p.y-=6*rdt;p.life-=rdt*.9}pops=pops.filter(p=>p.life>0);
-  draw();hud();requestAnimationFrame(frame)}
-requestAnimationFrame(frame);menu();
-
-/* 自動テスト用の窓口 */
-window.__arrow={start,fire,step,get s(){return{state,score,left,hits,bulls,wind,tg:tg&&{...tg},WH}},
-  solveShot(){/* テスト専用：的の中心に当たる角度を探す */let best=null;for(let p=.3;p<=1;p+=.01)for(let a=-1.4;a<.2;a+=.004){const v=VMAX*(.25+.75*p),[bx,by]=bowPos();let x=bx+Math.cos(a)*6,y=by+Math.sin(a)*6,vx=Math.cos(a)*v,vy=Math.sin(a)*v;
-    for(let i=0;i<2000&&x+Math.cos(Math.atan2(vy,vx))*5<tg.x;i++){vy+=G/120;vx+=wind*.9/120;x+=vx/120;y+=vy/120;if(y>ground())break}
-    const err=Math.abs(y+Math.sin(Math.atan2(vy,vx))*5-tgY());if(!best||err<best.err)best={a,p,err}}return best}};
-if(window.Net)Net.init({game:ID,title:'Arrow',min:2,max:8,mode:'score',unit:'点',onStart(){start()}});
+const {cl,mix,sm}=Arena,U=Arena.ui,H=Human,M=H.M,v3=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0),PI=Math.PI;
+World.run({id:'arrow',title:'Arrow',unit:'点',lead:'押して引き、動かして狙い、揺れが小さいうちに離す。風の分だけずらす。',net:true,
+  help:[['引く','押している間、弓を引く。引ききると照準が落ち着く'],['狙う','指を動かすと照準が動く'],['放す','離すと放つ。長く持つと腕が疲れて揺れる'],['風','旗と矢印を見て、風上へずらす。遠いほど大きく流れる'],['競技','30 m、50 m、70 m に 4 本ずつ。最高 120 点']],
+  stage:{shadow:10,far:320,near:.1,fov:40},
+  make(K,A){const T=K.T,cam=Arena.cam(K),pop=Arena.pop();Arena.sky(K,'day');K.sun.position.set(-10,20,12);const rr=Kit.rng('ar');Arena.turf(K,{w:70,d:130,z:-42,stripe:6,edge:'#3c6a34',paint(c){c.strokeStyle='rgba(255,255,255,.85)';c.lineWidth=.1;for(const d of [0,30,50,70]){c.beginPath();c.moveTo(-14,42-d);c.lineTo(14,42-d);c.stroke()}for(const x of [-6,-2,2,6]){c.beginPath();c.moveTo(x,42);c.lineTo(x,-28);c.stroke()}}});
+    const st=Arena.stands(K,{density:.55});for(const s of [-1,1])st.add({x:s*17,z:-36,yaw:-s*PI/2,len:78,rows:8,y:1});const cr=st.done();cr.level=.1;K.cr=cr;const bk=K.mesh(new T.BoxGeometry(60,4.5,.4),K.std('#2b5a8f',.9),false,true);bk.position.set(0,2.2,-82);K.scene.add(bk);for(let i=0;i<26;i++)K.tree(-34+i*2.7+rr(),-86-rr()*6,2.6+rr()*1.4,['#3f7a43','#4d8a4a','#356b3c'][i%3]);
+    const face=K.tex(1024,1024,(c)=>{const R=['#f7f7f4','#f7f7f4','#23262c','#23262c','#4fb0e0','#4fb0e0','#e33d3d','#e33d3d','#f6d23a','#f6d23a'];c.fillStyle='#e9dfc6';c.fillRect(0,0,1024,1024);R.forEach((q,i)=>{c.fillStyle=q;c.beginPath();c.arc(512,512,500*(10-i)/10,0,7);c.fill();c.strokeStyle=i===2||i===3?'#fff':'#23262c';c.lineWidth=2;c.stroke()});c.strokeStyle='#23262c';c.beginPath();c.arc(512,512,24,0,7);c.stroke()});
+    const TR=.61,tg=new T.Group(),bt=K.mesh(new T.BoxGeometry(1.5,1.5,.24),Arena.mat(K,{color:'#d8b878',roughness:1},22,.5)),fc=K.mesh(new T.CircleGeometry(TR,64),K.std('#ffffff',.8,0,{map:face}),false,true);bt.position.z=-.13;fc.position.z=.002;tg.add(bt,fc);for(const s of [-1,1]){const l=K.mesh(new T.CylinderGeometry(.035,.035,1.9,8),K.std('#8a6038',.9));l.position.set(s*.55,-.85,-.1);l.rotation.z=s*.12;tg.add(l)}K.scene.add(tg);const oth=[-4,4].flatMap(x=>[30,50,70].map(d=>{const g=tg.clone();g.position.set(x*1.5+(x>0?1:-1)*d*.03,1.3,-d);K.scene.add(g);return g}));
+    /* 旗 */const fg=new T.PlaneGeometry(.9,.5,10,1),fl=K.mesh(fg,K.std('#ffd23a',.8,0,{side:T.DoubleSide}));const fp=K.mesh(new T.CylinderGeometry(.02,.02,1.1,8),K.std('#fff',.4));K.scene.add(fl,fp);const f0=fg.attributes.position.array.slice();
+    const h=H.make(K,H.look(0,{hat:'cap',hatC:'#f4f5f8',kit:{shirt:'#1f6fe8',shorts:'#f4f5f8',pants:1,shoes:'#f4f5f8',num:null,trim:'#fff',glove:null}}));H.dress(K,h,Kit.AV.mine());const bow=new T.Group(),bm=K.std('#c8323a',.3,.3),bl=K.std('#1c2029',.3,.4);const cv=new T.CatmullRomCurve3([[0,.86,.17],[0,.66,.05],[0,.3,-.0],[0,0,-.03],[0,-.3,0],[0,-.66,.05],[0,-.86,.17]].map(a=>new T.Vector3(...a)));bow.add(K.mesh(new T.TubeGeometry(cv,40,.017,8),bl));const gr=K.mesh(new T.BoxGeometry(.035,.34,.06),bm);gr.position.z=-.02;bow.add(gr);const sb=K.mesh(new T.CylinderGeometry(.01,.012,.75,8),bl);sb.rotation.x=PI/2;sb.position.set(0,-.12,-.4);bow.add(sb);const sg=new T.BufferGeometry();sg.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));const str=new T.Line(sg,new T.LineBasicMaterial({color:'#f4f4f4'}));str.frustumCulled=false;bow.add(str);K.scene.add(bow);
+    const mkA=()=>{const g=new T.Group(),s=K.mesh(new T.CylinderGeometry(.0045,.0045,.74,6),K.std('#22262e',.4)),t=K.mesh(new T.ConeGeometry(.006,.03,6),K.std('#cfd6e0',.2,.9));s.position.y=-.37;t.position.y=.012;g.add(s,t);for(let i=0;i<3;i++){const f=K.mesh(new T.PlaneGeometry(.022,.07),K.std(i?'#ff5a3a':'#fff',.7,0,{side:T.DoubleSide}),false);f.position.set(Math.cos(i*2.09)*.013,-.68,Math.sin(i*2.09)*.013);f.rotation.y=-i*2.09;g.add(f)}g.scale.set(2.2,1,2.2);K.scene.add(g);g.visible=false;return g};const AR=Array.from({length:4},mkA),tr=Arena.trail(K,24,.03,'#ffffff',.6);
+    const DS=[30,50,70],N=12;let s={},tot=0,n=0,rows=[],tt=0,ends=[0,0,0];const base=()=>[0,1.3,-DS[Math.floor(n/4)]];
+    const next=()=>{if(n>=N){A.over({title:tot>=108?'金の腕前！':'競技終了',text:'12 本の合計',score:tot,rows:DS.map((d,i)=>[d+' m',ends[i]+' 点'])});s={st:'end',t:0};return}const e=Math.floor(n/4);if(n%4===0){AR.forEach(a=>a.visible=false);tg.position.set(0,1.3,-DS[e]);oth.forEach((o,i)=>o.visible=true);if(n)pop.show(DS[e]+' m','#fff',1.5,52)}s={st:'rdy',t:0,pw:0,ax:(Math.random()-.5)*.5,ay:-.35-Math.random()*.2,wind:(s.wind||0)*.4+(Math.random()*2-1)*(1.5+e*1.1),hold:0,ph:Math.random()*9};A.stat(1,(N-n));A.stat(2,(s.wind>=0?'→ ':'← ')+Math.abs(s.wind).toFixed(1));cam.cut();if(n===0)A.hint('押し続けて弓を引く')};
+    /* 揺れ：引ききってから 1.1 秒ごろが最小 */const sway=()=>{const q=s.hold,a=q<1.1?mix(.55,.085,sm(q/1.1)):q<2.6?.085:.085+(q-2.6)*.16,t=tt+s.ph;return[Math.sin(t*1.9)*a*.62+Math.sin(t*3.7+1)*a*.3,Math.cos(t*1.53)*a*.6+Math.sin(t*4.3)*a*.26]};
+    const loose=()=>{if(s.st!=='pull')return;if(s.pw<.8){s.st='rdy';s.t=.5;s.pw=0;s.hold=0;return}const w=sway(),d=DS[Math.floor(n/4)],x=s.ax+w[0],y=s.ay+w[1];const drift=s.wind*Math.pow(d/70,1.5)*.115;s.hx=(x*TR*1.0)+drift+(Math.random()-.5)*.02;s.hy=y*TR+(Math.random()-.5)*.02-(1-s.pw)*2;s.st='fly';s.t=0;s.T=d/62*1.05+.12;h.stop();Kit.hiss({f:2600,to:900,d:.22,v:.24});Kit.tone(210,.09,'triangle',.1);Kit.buzz(18);s.a=AR[n%4];s.a.visible=true;s.wx=x;s.wy=y;tr.clear()};
+    const g={dbg:{s:()=>({st:s.st,n,tot}),auto(){if(s.st==='rdy'&&s.t>.5)g.down({});else if(s.st==='pull'){const d=DS[Math.floor(n/4)],dr=s.wind*Math.pow(d/70,1.5)*.115/TR;s.ax+=(-dr-s.ax)*.08;s.ay+=(0-s.ay)*.08;if(s.hold>1.5)loose()}}},score:()=>tot,
+      start(){tot=0;n=0;ends=[0,0,0];A.stat(0,0);s={};next();Kit.crowd(.1)},down(){if(s.st==='rdy'&&s.t>.25){s.st='pull';s.t=0;s.hold=0;Kit.hiss({f:300,to:700,d:.5,v:.06})}},move(t){if(s.st==='pull'){const k=2.1/Math.min(A.view.w,420);s.ax=cl(s.ax+t.dx*k,-2,2);s.ay=cl(s.ay-t.dy*k,-2,2)}},up:loose,key(k,on){if(k===' ')on?g.down():loose()},
+      step(dt){tt+=dt;s.t+=dt;pop.step(dt);if(s.st==='pull'){s.pw=Math.min(1,s.pw+dt*1.9);if(s.pw>=1)s.hold+=dt;const a=A.axis();s.ax+=a[0]*dt*.8;s.ay-=a[1]*dt*.8;if(s.hold>6)loose()}else if(s.st==='fly'&&s.t>=s.T){const r=Math.hypot(s.hx,s.hy)/TR,p=r<=1?Math.max(1,10-Math.floor(r*10)):0,x=r<.05;tot+=p;ends[Math.floor(n/4)]+=p;A.stat(0,tot);s.st='hit';s.t=0;s.p=p;s.miss=Math.abs(s.hx)>.75||Math.abs(s.hy)>.75;if(p){Kit.thump(.7);Kit.tone(150,.08,'sine',.1)}pop.show(p?(x?'X　10':String(p)):'はずれ',p>=9?'#ffd23a':p>=7?'#ff8a7a':'#fff',1.7,64);if(p>=9){cr.cheer(2.5);Kit.roar(p===10?.9:.5)}s.a.w=0}else if(s.st==='hit'&&s.t>2.1){n++;next()}},
+      frame(dt){if(!s.st||s.st==='end')return;const d=DS[Math.floor(Math.min(n,11)/4)],pl=s.st==='pull';h.g.position.set(.06,0,.1);h.yaw=PI;if(s.st==='rdy')h.base(M.draw(0,-.35),7);else if(pl)h.base(M.draw(sm(s.pw),.03),12);else h.base(M.draw(s.st==='fly'&&s.t<.4?1.1:.1,s.t>.7&&s.st==='hit'?-.4:.03),s.st==='fly'?22:4);h.update(dt);h.hand(0,v3);bow.position.copy(v3);bow.rotation.set(s.st==='rdy'?.35:0,0,pl?-.04:0);const nk=str.geometry.attributes.position.array,q=pl?sm(s.pw):0;nk[0]=0;nk[1]=.86;nk[2]=.17;nk[3]=0;nk[4]=.0;nk[5]=.17+q*.46;nk[6]=0;nk[7]=-.86;nk[8]=.17;str.geometry.attributes.position.needsUpdate=true;
+        /* 風の旗 */fl.position.set(1.0,2.55,-d);fp.position.set(1.0,2.3,-d);const A2=fg.attributes.position.array,w=s.wind||0,sg2=Math.sign(w)||1,l=cl(Math.abs(w)/2.4,.12,1);for(let i=0;i<A2.length;i+=3){const u=(f0[i]+.45)/.9;A2[i]=sg2*u*.9*mix(.35,1,l);A2[i+1]=f0[i+1]-u*u*(1-l)*.6;A2[i+2]=Math.sin(u*7-tt*(5+l*7))*.07*u}fg.attributes.position.needsUpdate=true;fg.computeVertexNormals();
+        if(s.a){const u=s.st==='fly'?cl(s.t/s.T,0,1):1,x=mix(.0,s.hx,u),y=mix(1.45,1.3+s.hy,u)+Math.sin(u*PI)*d*.012,z=mix(-.8,s.miss?-d-3:-d+.05-.02,u);if(s.st==='fly'){s.a.position.set(x,y,z);v3.set((s.hx)/d,(1.3+s.hy-1.45)/d+Math.cos(u*PI)*PI*.012,-1).normalize();s.a.quaternion.setFromUnitVectors(UP,v3);tr.push(s.a.position)}else{tr.fade();if(s.t<.5)s.a.rotation.z+=Math.sin(s.t*90)*.012*(1-s.t*2);if(s.miss)s.a.visible=false}}
+        const z=pl?sm(cl((s.pw-.35)/.65,0,1)):0,ff=Math.atan(TR*2.15/(d+.3))*114.6*.72;if(s.st==='rdy')cam.to([1.15,1.75,1.9],[-.15,1.4,-4],40,s.t<.05?30:5,dt);else if(pl)cam.to([mix(1.15,.0,z),mix(1.75,1.46,z),mix(1.9,-.75,z)],[mix(-.15,0,z),mix(1.4,1.3,z),mix(-4,-d,z)],mix(40,ff,z),z>.02?14:6,dt);else if(s.st==='fly'){const zz=s.a.position.z;cam.to([.35,s.a.position.y+.18,Math.min(1,zz+2.2)],[s.a.position.x,s.a.position.y,zz-2],36,s.t<.06?30:16,dt)}else cam.to([.75,1.55,-d+2.3],[0,1.3,-d],36,s.t<.1?20:3,dt);h.show(!(pl&&z>.55)&&s.st!=='x');bow.visible=!(pl&&z>.55);K.sunAt(0,0,s.st==='fly'||s.st==='hit'?-d+2:0)},
+      hud(c,w,h2){pop.draw(c,w,h2,.2);if(s.st==='pull'){const q=sway(),d=DS[Math.floor(n/4)];/* 的の中心は画面の中心。TR が画面で何 px か */const px=h2/2/Math.tan(K.cam.fov*PI/360)/(d-.75)*TR,x=w/2+(s.ax+q[0])*px,y=h2/2-(s.ay+q[1])*px,R=34;c.globalAlpha=cl((s.pw-.5)*3,0,1);c.lineWidth=7;c.strokeStyle='rgba(12,16,28,.8)';c.beginPath();c.arc(x,y,R,0,7);c.stroke();c.lineWidth=2.5;c.strokeStyle='#ff4a3a';c.beginPath();c.arc(x,y,R-6,0,7);c.stroke();c.fillStyle='#ff4a3a';c.beginPath();c.arc(x,y,3.4,0,7);c.fill();c.strokeStyle='rgba(12,16,28,.8)';c.lineWidth=5;c.beginPath();c.moveTo(x+R+3,y);c.lineTo(w+10,y);c.stroke();c.globalAlpha=1;const W=120,k=s.hold<1.1?s.hold/1.1:1,b=s.hold>2.6?cl(1-(s.hold-2.6)/3,0,1):1;U.bar(c,w/2-W/2,h2-26,W,9,1,'rgba(8,12,24,.5)');c.fillStyle=s.hold>2.6?'#ff6a4a':k>=1?'#5dff9a':'#ffe14a';c.beginPath();c.roundRect(w/2-W/2,h2-26,W*(s.hold>2.6?b:k),9,5);c.fill()}
+        if(s.st==='rdy'||s.st==='pull'){const w2=s.wind,x=w/2,y=24;U.pill(c,'風 '+Math.abs(w2).toFixed(1)+' m　'+DS[Math.floor(n/4)]+' m 先',x,y,{s:13});c.strokeStyle='#ffd23a';c.fillStyle='#ffd23a';c.lineWidth=5;c.lineCap='round';const L=cl(Math.abs(w2)*14,8,60)*Math.sign(w2||1);c.beginPath();c.moveTo(x-L/2,y+26);c.lineTo(x+L/2,y+26);c.stroke();c.beginPath();c.moveTo(x+L/2+Math.sign(L)*9,y+26);c.lineTo(x+L/2,y+18);c.lineTo(x+L/2,y+34);c.fill()}}};return g}});
 }
 </script>
 </body>

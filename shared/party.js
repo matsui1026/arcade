@@ -22,13 +22,15 @@ let R=null,code='',open=false,j=0,busy='',myPh=null,lastPh=null,ph=null,hostId=n
 let libP=null;const load=s=>new Promise((ok,no)=>{const e=document.createElement('script');e.src='shared/'+s;e.onload=ok;e.onerror=()=>no(new Error(s));document.head.appendChild(e)});
 const lib=()=>libP||(libP=Promise.all([load('vendor/peerjs.min.js'),load('vendor/qrcode.min.js')]).then(()=>load('room.js')).catch(e=>{libP=null;throw e}));
 const pub=p=>{if(R)R.presence(copy(p)).catch(()=>{})};
-const pubU=()=>pub({u:{id:ME,n:nick||'プレイヤー',j}});
+const pubU=()=>pub({u:{id:ME,n:nick||'プレイヤー',j,a:Kit.AV.mine()}});
+const face=(m,i)=>Avatar.img(m.a,COL[i%8],()=>{html='';render()})||esc(m.n.slice(0,1));
 function setPh(p){myPh=p;pub({ph:p});update()}
 const isHost=()=>!!(R&&hostId===ME);
 
-function read(){const o=[],seen={};for(const p of R.peers()){const u=p.presence&&p.presence.u;if(!u||typeof u.id!=='string'||!/^[a-z0-9]{6,12}$/.test(u.id)||seen[u.id])continue;seen[u.id]=1;o.push({id:u.id,n:clean(u.n)||'プレイヤー',j:+u.j||0,me:!!p.sameTab,pr:p.presence})}
+function read(){const o=[],seen={};for(const p of R.peers()){const u=p.presence&&p.presence.u;if(!u||typeof u.id!=='string'||!/^[a-z0-9]{6,12}$/.test(u.id)||seen[u.id])continue;seen[u.id]=1;o.push({id:u.id,n:clean(u.n)||'プレイヤー',a:Kit.AV.ok(u.a),j:+u.j||0,me:!!p.sameTab,pr:p.presence})}
   return o.sort((a,b)=>a.j-b.j||(a.id<b.id?-1:1)).slice(0,8)}
-const okPh=h=>h&&typeof h==='object'&&typeof h.q==='number'&&(h.st==='lobby'||h.st==='game'&&api.games.some(g=>g.id===h.game&&g.mp));
+const okCup=c=>!c||typeof c==='object'&&Array.isArray(c.L)&&c.L.length<8&&c.L.every(id=>api.games.some(g=>g.id===id&&g.mp===2))&&typeof c.i==='number'&&c.p&&typeof c.p==='object';
+const okPh=h=>okCup(h&&h.cup)&&h&&typeof h==='object'&&typeof h.q==='number'&&(h.st==='lobby'||h.st==='game'&&api.games.some(g=>g.id===h.game&&g.mp));
 function update(){if(!R)return;const before=mem.length;mem=read();
   if(before&&mem.length>before&&shown){Kit.chord([659,880],.07,'triangle',.05);Kit.buzz(8)}
   let hs=mem.map(m=>({id:m.id,j:m.j,h:m.id===ME?myPh:m.pr.ph})).filter(x=>okPh(x.h)).sort((a,b)=>a.j-b.j||(a.id<b.id?-1:1));
@@ -37,16 +39,26 @@ function update(){if(!R)return;const before=mem.length;mem=read();
   if(hs[0]){ph=hs[0].h;hostId=hs[0].id;lastPh=ph}
   if(isHost()&&!wasHost)for(const m of mem)if(m.pr.want)wantSeen[m.id]=m.pr.want.n;
   wasHost=isHost();
-  if(isHost())for(const m of mem){const w=m.pr.want;if(m.id===ME||!w||typeof w.n!=='number'||wantSeen[m.id]===w.n)continue;wantSeen[m.id]=w.n;if(ph.st==='lobby'&&api.games.some(g=>g.id===w.game&&g.mp)){start(w.game);return}}
+  if(isHost())for(const m of mem){const w=m.pr.want;if(m.id===ME||!w||typeof w.n!=='number'||wantSeen[m.id]===w.n)continue;wantSeen[m.id]=w.n;if(ph.st==='lobby'&&w.cup){startCup(+w.cup);return}if(ph.st==='lobby'&&api.games.some(g=>g.id===w.game&&g.mp)){start(w.game);return}}
   if(ph){
     if(ph.st==='game'&&ph.q!==seenQ){seenQ=ph.q;inGame=true;hide();G2=null;api.launch(ph.game)}
-    else if(ph.st==='lobby'&&inGame){inGame=false;seenQ=ph.q;G2=null;api.close();show()}}
-  auto();if(G2)for(const f of G2.cb)try{f()}catch(e){}
+    else if(ph.st==='lobby'&&inGame){inGame=false;seenQ=ph.q;G2=null;api.close();if(!ph.cup)show()}}
+  auto();cupView();if(G2)for(const f of G2.cb)try{f()}catch(e){}
   render()}
 /* 相手さがし：2 人そろったら数えて始める */
-function auto(){const go=open&&isHost()&&ph&&ph.st==='lobby'&&mem.length>=2&&!ph.held;if(!go){if(cdT){clearInterval(cdT);cdT=0;cd=0}return}
-  if(cdT)return;cd=4;cdT=setInterval(()=>{cd--;if(cd<=0){clearInterval(cdT);cdT=0;start(pref||pick())}else{Kit.tone(660,.05,'triangle',.04);render()}},1000)}
+function auto(){const cp=ph&&ph.cup,cupGo=!!(cp&&cp.i<cp.L.length&&!cp.stop),go=isHost()&&ph&&ph.st==='lobby'&&mem.length>=2&&(cp?cupGo:open&&!ph.held);if(!go){if(cdT){clearInterval(cdT);cdT=0;cd=0}return}
+  if(cdT)return;cd=cp?(cp.i?12:7):4;cdT=setInterval(()=>{cd--;if(cd<=0){clearInterval(cdT);cdT=0;const c=ph&&ph.cup;start(c?c.L[c.i]:pref||pick())}else{if(cd<4)Kit.tone(660,.05,'triangle',.04);cupView();render()}},1000)}
 function pick(){const n=mem.length,L=api.games.filter(g=>g.mp===2&&(g.max||2)>=Math.min(4,n));return L[Math.floor(Math.random()*L.length)].id}
+/* 大会：ホストが種目を決め、終わるたびに点を足す */
+function startCup(n){if(!isHost()||mem.length<2)return;if(cdT){clearInterval(cdT);cdT=0;cd=0}setPh(Object.assign({},ph,{held:1,cup:{L:ArcCup.draw(n===5?5:3,Math.min(4,mem.length)),i:0,p:{},c:{}}}))}
+function endCup(){const c=ph&&ph.cup;if(isHost())setPh(Object.assign({},ph,{held:1,cup:null}));cupSeen=c?JSON.stringify(c.L):'';ArcCup.hide()}
+let cupSeen='',cupDone='';
+function cupView(){const c=ph&&ph.cup;if(!c||!R||ph.st!=='lobby'||JSON.stringify(c.L)===cupSeen){if(cupOn){cupOn=false;ArcCup.hide()}return}
+  cupOn=true;const end=c.i>=c.L.length,H=isHost(),e=mem.slice(0,8).map((m,i)=>({n:m.me?m.n+'（自分）':m.n,av:m.a,col:COL[i%8],p:+c.p[m.id]||0,c:+(c.c||{})[m.id]||0}));
+  if(end){const k=JSON.stringify([c.L,c.p]);if(cupDone!==k){cupDone=k;const s=ArcCup.stat(),b=Math.max(...e.map(x=>x.p)),me=e[mem.findIndex(m=>m.me)];s.n++;if(me&&me.p===b)s.w++;Kit.store.set('arcade-cups',JSON.stringify(s));Kit.store.set('arcade-pcup',(+Kit.store.get('arcade-pcup',0)||0)+1);Kit.day(null,me&&me.p===b?60:30)}}
+  ArcCup.paint({e,L:c.L,i:c.i,key:'p'+c.i,go:end?'とじる':H?(cd>0?'始める（'+cd+'）':'始める'):'',wait:!end&&!H?(c.stop?'ホストの再開を待っています':'まもなく始まります'):'',sub:end?'':'大会をやめる',
+    on(k){if(k==='go'){if(end)endCup();else start(c.L[c.i]);return}if(H)endCup();else leave()}})}
+let cupOn=false;
 function start(id){if(!isHost())return;setPh(Object.assign({},ph,{st:'game',game:id,q:(ph.q||0)+1,held:0}))}
 
 /* ---------- 入る・出る ---------- */
@@ -58,7 +70,7 @@ async function join(name,label,create,isOpen){const tok=++joinTok;await drop();b
     ss.set('arc-party',isOpen?null:code);busy='';update();return true}
   catch(e){if(tok!==joinTok)return false;busy='';ss.set('arc-party',null);
     Kit.toast(e&&e.code==='not_found'?'その部屋は見つかりませんでした。コードを確かめてください':'つながりませんでした。通信状況を確かめて、もう一度お試しください');render();return false}}
-async function drop(){const r=R;R=null;G2=null;if(cdT){clearInterval(cdT);cdT=0}if(r)try{await r.leave()}catch(e){}mem=[];ph=lastPh=myPh=null;hostId=null;inGame=false;code=''}
+async function drop(){const r=R;if(cupOn){cupOn=false;ArcCup.hide()}R=null;G2=null;if(cdT){clearInterval(cdT);cdT=0}if(r)try{await r.leave()}catch(e){}mem=[];ph=lastPh=myPh=null;hostId=null;inGame=false;code=''}
 async function leave(){joinTok++;busy='';ss.set('arc-party',null);const g=inGame;await drop();if(g)api.close();render()}
 async function match(){for(let i=1;i<=OPEN_SLOTS;i++){if(!(await join('open-'+i,'open',true,true)))return;
     /* 先に入っていた人の情報が届くのを待ち、満員なら次の待合室へ */
@@ -83,6 +95,8 @@ const CSS=`#party{z-index:60}#party .sheet{max-width:520px}
 .pt-h{font:800 17px var(--display);margin:4px 2px 10px}.pt-note{font-size:12.5px;line-height:1.5;color:var(--ink2);margin:0 2px 14px}
 .pt-find{display:grid;place-items:center;padding:18px 0 22px}.pt-find .rad{position:relative;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,#7b5cff,#4a2bd6);display:grid;place-items:center;color:#fff;font:800 40px var(--display)}.pt-find .rad::before,.pt-find .rad::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid #7b5cff;animation:ptrad 2s linear infinite}.pt-find .rad::after{animation-delay:1s}@keyframes ptrad{to{transform:scale(1.9);opacity:0}}
 .pt-pill{position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:31;display:flex;align-items:center;gap:10px;height:46px;padding:0 18px 0 12px;border:0;border-radius:23px;color:#fff;font:700 15px var(--font);background:linear-gradient(135deg,#7b5cff,#ff4f8b);box-shadow:0 1.5px 0 rgba(255,255,255,.4) inset,0 14px 30px -10px rgba(123,92,255,.8);cursor:pointer;white-space:nowrap}.pt-pill[hidden]{display:none}.pt-pill span{display:flex}.pt-pill i{width:26px;height:26px;border-radius:50%;border:2px solid #fff;margin-left:-8px;display:grid;place-items:center;font:800 12px var(--font);font-style:normal}.pt-pill i:first-child{margin-left:0}
+.pt-mem i .avi{border-radius:50%;transform:scale(1.12) translateY(3px)}.pt-pill i .avi{border-radius:50%}
+.pt-cup{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}.pt-cup button{border:0;border-radius:18px;padding:14px;text-align:left;color:#fff;cursor:pointer;background:linear-gradient(135deg,#ff9f3a,#ff4f6d);box-shadow:0 1.5px 0 rgba(255,255,255,.4) inset,0 12px 22px -14px rgba(200,40,60,.9)}.pt-cup b{display:block;font:800 16px var(--display)}.pt-cup small{display:block;font-size:12px;line-height:1.4;margin-top:3px;opacity:.95}
 @media(prefers-reduced-motion:reduce){.pt-find .rad::before,.pt-find .rad::after,.pt-mem i{animation:none}}`;
 const I={near:'<svg viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="3"><rect x="5" y="5" width="11" height="11" rx="2.5"/><rect x="24" y="5" width="11" height="11" rx="2.5"/><rect x="5" y="24" width="11" height="11" rx="2.5"/><path d="M24 25h4v4M34 24v5M25 34h4M34 33v2" stroke-linecap="round"/></svg>',net:'<svg viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="2.8"><circle cx="20" cy="20" r="15"/><path d="M5 20h30M20 5c-10 9-10 21 0 30M20 5c10 9 10 21 0 30"/></svg>',one:'<svg viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="3"><rect x="11" y="4" width="18" height="32" rx="4"/><path d="M11 20h18"/><circle cx="20" cy="12" r="2.4" fill="#fff"/><circle cx="20" cy="28" r="2.4" fill="#fff"/></svg>'};
 let root=null,html='';
@@ -96,7 +110,7 @@ function show(){mount();shown=true;html='';render();root.classList.add('on')}
 function hide(){shown=false;if(root)root.classList.remove('on')}
 const gbtn=(g,n)=>{const over=n>(g.max||2)&&g.mp!==3;return `<button data-p="game" data-v="${g.id}" class="${n<(g.min||2)&&n>1?'off':''}"><span class="ico">${api.ico(g,'pt'+g.id)}</span><b>${g.name}</b><small>${over?'交代で':g.mp===3?'スコア':(g.max||2)>2?'2〜'+g.max+' 人':'1 対 1'}</small></button>`};
 function render(){mount();const pill=document.getElementById('ptPill');pill.hidden=!R;
-  if(R)pill.innerHTML='<span>'+mem.slice(0,4).map((m,i)=>`<i style="background:${COL[i%8]}">${esc(m.n.slice(0,1))}</i>`).join('')+'</span>'+(open?'相手さがし中':'部屋 '+esc(code.toUpperCase()))+'・'+mem.length+' 人';
+  if(R)pill.innerHTML='<span>'+mem.slice(0,4).map((m,i)=>`<i style="background:${COL[i%8]}">${face(m,i)}</i>`).join('')+'</span>'+(open?'相手さがし中':'部屋 '+esc(code.toUpperCase()))+'・'+mem.length+' 人';
   if(!shown)return;const a=document.activeElement;if(a&&root.contains(a)&&a.tagName==='INPUT'&&!busy&&!R&&html)return;
   let h='';
   if(busy){h=`<h2>${busy}</h2><div class="pt-find"><div class="rad"></div></div><div class="sheet-acts"><button class="pill sub" data-p="leave">やめる</button></div>`}
@@ -107,7 +121,7 @@ function render(){mount();const pill=document.getElementById('ptPill');pill.hidd
       <div class="pt-h">コードで入る</div><div class="pt-join"><input class="pt-in" id="ptCode" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="4 文字のコード" aria-label="部屋のコード" value="${esc(codeIn.toUpperCase())}"><button data-p="join">入る</button></div>
       <p class="pt-note">相手を探すと、知らない人と端末どうしが直接つながります。名前には本名を使わないでください（通信の性質上、相手の端末からはあなたの IP アドレスが分かります）。</p><div class="sheet-acts"><button class="pill sub" data-p="close">閉じる</button></div>`}
   else{const n=mem.length,w=(ph&&ph.w)||{};
-    const M='<div class="pt-mem">'+mem.map((m,i)=>`<div><i style="background:linear-gradient(160deg,color-mix(in oklab,${COL[i%8]} 78%,#fff),${COL[i%8]})">${esc(m.n.slice(0,1))}${w[m.id]?`<em aria-label="${+w[m.id]} 勝">${+w[m.id]}</em>`:''}</i><span>${esc(m.n)}${m.me?'（自分）':''}</span></div>`).join('')+(n<2?'<div class="pt-wait"><i>…</i><span>待っています</span></div>':'')+'</div>';
+    const M='<div class="pt-mem">'+mem.map((m,i)=>`<div><i style="background:linear-gradient(160deg,color-mix(in oklab,${COL[i%8]} 78%,#fff),${COL[i%8]})">${face(m,i)}${w[m.id]?`<em aria-label="${+w[m.id]} 勝">${+w[m.id]}</em>`:''}</i><span>${esc(m.n)}${m.me?'（自分）':''}</span></div>`).join('')+(n<2?'<div class="pt-wait"><i>…</i><span>待っています</span></div>':'')+'</div>';
     if(open&&n<2)h=`<h2>相手をさがしています</h2><div class="pt-find"><div class="rad"></div></div><p>ほかの人が来ると自動で始まります。待っているあいだ、コンピューターと練習できます。</p><div class="pt-h">練習しながら待つ</div><div class="pt-g">${api.games.filter(g=>g.mp===2).slice(0,8).map(g=>`<button data-p="solo" data-v="${g.id}"><span class="ico">${api.ico(g,'ps'+g.id)}</span><b>${g.name}</b></button>`).join('')}</div>`;
     else if(open&&cd>0)h=`<h2>相手が見つかりました</h2>${M}<div class="pt-find"><div class="rad">${cd}</div></div>`;
     else{const rt=api.games.filter(g=>g.mp===2).sort((a,b)=>((b.max||2)>=n)-((a.max||2)>=n)||(b.max||2)-(a.max||2)),tu=api.games.filter(g=>g.mp===1),sc=api.games.filter(g=>g.mp===3);let q='';
@@ -116,6 +130,7 @@ function render(){mount();const pill=document.getElementById('ptPill');pill.hidd
         (ph&&ph.st==='game'?`<div class="sheet-acts" style="margin-bottom:14px"><button class="pill" data-p="back">${esc((api.games.find(g=>g.id===ph.game)||{}).name||'')} に${inGame?'戻る':'加わる'}</button></div>`:
         (n<2?'<p class="pt-note">2 人以上そろうと、下のゲームを始められます。</p>':`<p class="pt-note">だれが選んでも、全員の画面で同時に始まります。</p>`)+
         `<button class="pt-card" data-p="random" style="width:100%;margin-bottom:16px;background:linear-gradient(135deg,#7b5cff,#ff4f8b)"><span><b>おまかせで始める</b><small>${n} 人で遊べる同時対戦から選びます</small></span></button>`+
+        `<div class="pt-cup"><button data-p="cup" data-v="3"><b>大会　3 種目</b><small>つづけて遊び、合計点で優勝</small></button><button data-p="cup" data-v="5"><b>大会　5 種目</b><small>最後の種目は点が 2 倍</small></button></div>`+
         `<div class="pt-h">同時に対戦</div><div class="pt-g">${rt.map(g=>gbtn(g,n)).join('')}</div><div class="pt-h">スコアで競争</div><div class="pt-g">${sc.map(g=>gbtn(g,n)).join('')}</div><div class="pt-h">交互に対局</div><div class="pt-g">${tu.map(g=>gbtn(g,n)).join('')}</div>`)}
     h+=`<div class="sheet-acts"><button class="pill sub" data-p="close">${inGame?'ゲームに戻る':'閉じる（部屋はそのまま）'}</button><button class="pill sub" data-p="leave">${open?'さがすのをやめる':'部屋を出る'}</button></div>`}
   if(h!==html){html=h;const sh=root.querySelector('.sheet'),y=sh.scrollTop;document.getElementById('ptB').innerHTML=h;sh.scrollTop=y}}
@@ -129,6 +144,7 @@ function act(a,v){Kit.tone(560,.04,'triangle',.05);
   if(a==='solo'){hide();api.launch(v);return}
   if(a==='share'){const d={title:'Arcade',text:'Arcade で一緒に遊ぼう（コード '+code.toUpperCase()+'）',url:url()};if(navigator.share)navigator.share(d).catch(()=>{});else if(navigator.clipboard)navigator.clipboard.writeText(d.url).then(()=>Kit.toast('招待リンクをコピーしました'),()=>Kit.toast(d.url));return}
   if(a==='back'){hide();if(!inGame){inGame=true;api.launch(ph.game)}return}
+  if(a==='cup'){if(mem.length<2){Kit.toast('2 人以上そろうと始められます');return}hide();if(isHost())startCup(+v);else pub({want:{cup:+v,n:++wantN}});return}
   if(a==='random')v=pick();
   if(a==='random'||a==='game'){if(mem.length<2){Kit.toast('2 人以上そろうと始められます');return}
     if(isHost())start(v);else{pub({want:{game:v,n:++wantN}});Kit.toast('ホストの端末で始めています…')}}}
@@ -140,6 +156,7 @@ window.ArcParty={
     addEventListener('hashchange',()=>{const m=location.hash.match(/^#join=([a-z0-9]{4})$/i);if(m){history.replaceState(null,'',location.pathname+location.search);invite(m[1])}});
     addEventListener('pagehide',()=>{if(R)R.leave()})},
   open(game){pref=game||null;show()},
+  look(){if(R)pubU()},
   get active(){return !!R},get code(){return open?'オンライン':code},get me(){return ME},get j(){return j},get nick(){return nick},get count(){return mem.length},get isHost(){return isHost()},
   /* このゲームを、いまパーティーで遊んでいるか */
   live(game){return !!(R&&inGame&&ph&&ph.st==='game'&&ph.game===game)},
@@ -147,10 +164,12 @@ window.ArcParty={
     return{presence(p){p=copy(p);for(const k in p){if(p[k]===null)delete d[k];else d[k]=p[k]}send();return Promise.resolve()},
       peers(){if(!R||G2!==r)return[];const out=[];for(const p of R.peers()){const g=p.presence&&p.presence.g;if(p.sameTab)out.push({peer:p.peer,presence:d,sameTab:true});else if(g&&g.q===q&&g.d)out.push({peer:p.peer,presence:g.d,sameTab:false})}return out},
       onPeers(f){r.cb.push(f)},onConnection(){},connected(){return !!R&&R.connected()},leave(){if(G2===r){G2=null;pub({g:null})}}}},
+  get cup(){return !!(ph&&ph.cup&&ph.st==='game')},
+  rank(ids){const c=ph&&ph.cup;if(!isHost()||!c||c.i>=c.L.length||c.q===ph.q)return;const g={};ArcCup.points(g,ids,ids,c.i===c.L.length-1);const p=Object.assign({},c.p);for(const k in g)p[k]=(p[k]||0)+g[k];const n=Object.assign({},ph,{cup:{L:c.L,i:c.i+1,p,c:g,q:ph.q}});ph=n;setPh(n)},
   win(id){if(isHost()&&ph&&typeof id==='string'){const w=Object.assign({},ph.w);w[id]=(w[id]||0)+1;myPh=Object.assign({},ph,{w});pub({ph:myPh});ph=myPh}},
   /* ホスト：全員をゲーム選びに戻す */
-  toLobby(){if(isHost())setPh(Object.assign({},ph,{st:'lobby',held:1}));else api.close()},
+  toLobby(){if(isHost())setPh(Object.assign({},ph,{st:'lobby',held:1},ph.cup?{cup:Object.assign({},ph.cup,{stop:ph.cup.q!==ph.q&&ph.cup.i<ph.cup.L.length?1:0})}:{}));else api.close()},
   /* ホームに戻った：ホストなら全員で戻る */
-  closed(){if(!R||!inGame)return;inGame=false;G2=null;pub({g:null});if(isHost())setPh(Object.assign({},ph,{st:'lobby',held:1}));show()}
+  closed(){if(!R||!inGame)return;inGame=false;G2=null;pub({g:null});if(isHost())window.ArcParty.toLobby();if(!(ph&&ph.cup))show()}
 };
 })();

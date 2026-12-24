@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Rally</title>
+<meta name="description" content="ためて、はらって、コースを突く 3D テニス。選手の後ろから見る視点で、2 人が同時に打ち合う。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">テニス</div><h1>Rally</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Rally の画面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/arena.js"></script>
+<script src="../shared/versus.js"></script>
+<script src="../shared/court.js"></script>
+<script>
+{
+Court.run({id:'rally',kind:'ten',title:'Rally',L:11.885,W:4.115,N:.95,R:.035,spd:6.4,to:2,dust:'#cfe0ff',lead:'コースと緩急で相手を走らせるテニス。輪が重なった瞬間に、はらって離す。',win:'4 点で 1 ゲーム。先に 2 ゲーム取った方',
+  kit:(i,c)=>({shirt:i?'#f4f5f8':c,shorts:i?'#c22d48':'#ffffff',trim:i?'#c22d48':'#ffffff',socks:'#ffffff',shoes:'#ffffff'}),
+  scene(K,V,T){Arena.sky(K,'day');K.sun.position.set(-9,17,7);K.sunAt(0,0,0);Arena.turf(K,{w:36,d:44,stripe:60,cols:['#2f7d6a'],edge:'#2a6f5e',grain:22,amt:.12,paint(c){c.fillStyle='#2b62a8';c.fillRect(-5.485,-11.885,10.97,23.77);c.strokeStyle='#fff';c.lineWidth=.06;c.strokeRect(-5.485,-11.885,10.97,23.77);c.strokeRect(-4.115,-11.885,8.23,23.77);c.strokeRect(-4.115,-6.4,8.23,12.8);c.beginPath();c.moveTo(0,-6.4);c.lineTo(0,6.4);c.moveTo(0,-11.885);c.lineTo(0,-11.7);c.moveTo(0,11.885);c.lineTo(0,11.7);c.stroke()}});
+    const cr=Arena.bowl(K,{w:34,d:50,r:7,rows:14,y:1.6,wall:'#123a5c'});cr.level=.1;const nt=new T.Mesh(new T.PlaneGeometry(12.8,.98),new T.MeshBasicMaterial({map:Arena.netTex(K,130,10,.9,3),color:'#10151f',transparent:true,side:T.DoubleSide,depthWrite:false}));nt.position.y=.49;K.scene.add(nt);const tp=K.mesh(new T.BoxGeometry(12.8,.07,.03),K.std('#fff',.7));tp.position.y=.97;K.scene.add(tp);for(const x of [-6.4,6.4]){const p=K.mesh(new T.CylinderGeometry(.05,.05,1.07,10),K.std('#1a2230',.5));p.position.set(x,.53,0);K.scene.add(p)}
+    /* 審判 */const ch=K.mesh(new T.BoxGeometry(.7,.08,.7),K.std('#e8edf4',.6));ch.position.set(-7.6,1.85,0);K.scene.add(ch);for(const [a,b] of [[-.3,-.3],[.3,-.3],[-.3,.3],[.3,.3]]){const l=K.mesh(new T.CylinderGeometry(.025,.025,1.9,6),K.std('#e8edf4',.6));l.position.set(-7.6+a,.93,b);K.scene.add(l)}const u=Human.make(K,{skin:0,hat:'cap',hatC:'#f4f5f8',kit:{shirt:'#1c3f7a',shorts:'#e9dfc8',pants:1}});u.g.position.set(-7.6,1.0,0);u.yaw=Math.PI/2;u.base(Human.pose({hip:[0,-.05,-.1],lf:[.12,.45,.45],rf:[-.12,.45,.45],lh:[.12,-.38,.36],rh:[-.12,-.38,.36]}));u.update(1);K.ticks.push(dt=>u.update(dt));return{cr}}});
+}
+</script>
+</body>
+</html>

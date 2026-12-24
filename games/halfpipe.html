@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Halfpipe</title>
+<meta name="description" content="体重を乗せて加速し、縁から高く飛び出す。回して、つかんで、板を合わせて降りる 7 回の空中技。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">ハーフパイプ</div><h1>Halfpipe</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>得点</span></div><div class="stat"><b id="s1">0</b><span>残り</span></div><div class="stat"><b id="s2">0</b><span>最高</span></div></div>
+  <div class="board" id="board" aria-label="Halfpipe の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/arena.js"></script>
+<script src="../shared/world.js"></script>
+<script>
+{
+const {cl,mix,sm}=Arena,U=Arena.ui,H=Human,P=H.pose,PI=Math.PI,v3=new THREE.Vector3();
+const F=1.9,R=4.1,VT=.5,UL=F+R*PI/2+VT,sec=(u,o)=>{const s=Math.sign(u)||1,a=Math.abs(u);if(a<F){o[0]=u;o[1]=0;o[2]=0}else if(a<F+R*PI/2){const k=(a-F)/R;o[0]=s*(F+R*Math.sin(k));o[1]=R*(1-Math.cos(k));o[2]=s*k}else{o[0]=s*(F+R);o[1]=R+(a-F-R*PI/2);o[2]=s*PI/2}return o};
+World.run({id:'halfpipe',title:'Halfpipe',unit:'点',lead:'緑で離して勢いをつけ、空中でははらって回す。板の向きを合わせて降りる。',net:true,
+  help:[['加速','底で押してため、輪が重なった所で離すと勢いがつく'],['横に回す','空中で左右へ動かす。大きく動かすほど速い'],['縦に回す','空中で上下へ動かす。得点が 1.5 倍'],['つかむ','空中で押している間、板をつかんで得点が増える'],['着地','板を前か後ろへまっすぐ合わせる。ずれると減速、大きくずれると転ぶ'],['競技','7 回跳ぶ。同じ技が続くと得点が下がる']],
+  stage:{shadow:10,far:400,near:.15,fov:46},
+  make(K,A){const T=K.T,cam=Arena.cam(K),pop=Arena.pop();Arena.sky(K,'night');K.sun.position.set(8,18,6);const sp=Arena.spray(K,{size:.2,color:'#f2f8ff',n:340,g:6,life:.8});const LEN=300,SL=.2,o=[0,0,0];
+    {const P2=[],UV=[],I=[],n=60,m=60;for(let i=0;i<=n;i++)for(let j=-3;j<=m+3;j++){const u=j<0?-UL:j>m?UL:mix(-UL,UL,j/m);sec(u,o);let x=o[0],y=o[1];if(j<0)x-=-j*2.2;if(j>m)x+=(j-m)*2.2;const z=-i/n*LEN;P2.push(x,y+z*SL,z);UV.push(j/m*4,i*2.4)}const W2=m+7;for(let i=0;i<n;i++)for(let j=0;j<W2-1;j++){const a=i*W2+j,b=a+W2;I.push(a,a+1,b,a+1,b+1,b)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P2,3));g.setAttribute('uv',new T.Float32BufferAttribute(UV,2));g.setIndex(I);g.computeVertexNormals();K.scene.add(K.mesh(g,Arena.mat(K,{color:'#cfdcea',roughness:.6,side:T.DoubleSide},5,.16),false,true));const cp=K.std('#2f7bff',.4,0,{emissive:'#1f5fe0',emissiveIntensity:.5});for(const s of [-1,1]){const b=K.mesh(new T.BoxGeometry(.1,.1,LEN*Math.hypot(1,SL)),cp);b.position.set(s*(F+R),R+VT,-LEN/2);b.position.y-=LEN/2*SL;b.rotation.x=Math.atan(SL);K.scene.add(b)}}
+    /* 灯り・旗・観客 */const cols=['#c9303f','#2f6fe0','#e0a92e','#e9edf4','#2fa866','#7a5cd0'],r=Kit.rng('pp'),lm=new T.MeshBasicMaterial({color:new T.Color(3,3.1,3.4)}),pm=K.std('#3a4458',.5,.5);for(let i=0;i<12;i++)for(const s of [-1,1]){const z=-10-i*25,y=R+z*SL;const p=K.mesh(new T.CylinderGeometry(.1,.14,9,8),pm);p.position.set(s*13,y+4.5,z);const l=new T.Mesh(new T.BoxGeometry(1.6,.7,.3),lm);l.position.set(s*12.7,y+9,z);l.lookAt(0,y,z-2);K.scene.add(p,l)}const st=Arena.stands(K,{density:.55});for(let i=0;i<9;i++)for(const s of [-1,1]){const z=-14-i*30;st.add({x:s*9.6,z,yaw:-s*PI/2,len:20,rows:3,y:R+z*SL+.5,base:R+z*SL-3})}const cr=st.done();K.cr=cr;cr.level=.18;for(let i=0;i<14;i++)for(const s of [-1,1]){const z=-4-i*21,f=K.mesh(new T.PlaneGeometry(.7,2.6),K.std(cols[(i+(s>0?2:0))%6],.8,0,{side:T.DoubleSide}));f.position.set(s*8.1,R+1.8+z*SL,z);f.rotation.y=.5;K.scene.add(f)}
+    const h=H.make(K,H.look(0,{skin:0,hat:'goggle',hatC:'#ff7a2d',lens:'#38d0ff',kit:{shirt:'#ff7a2d',sleeve:2,shorts:'#27324d',pants:1,shoes:'#14161f',glove:'#14161f',num:null,trim:'#fff'}}));H.dress(K,h,Kit.AV.mine());const bd=new T.Group(),sh=new T.Shape();sh.absarc(0,.62,.14,0,PI);sh.absarc(0,-.62,.14,PI,2*PI);const bg=new T.ExtrudeGeometry(sh,{depth:.02,bevelEnabled:false});const b=K.mesh(bg,[K.std('#1fc7b6',.3,.1),K.std('#14161f',.5)]);b.rotation.x=-PI/2;bd.add(b);K.scene.add(bd);const root=new T.Group();K.scene.add(root);root.add(h.g);root.add(bd);
+    const RD=(c,l)=>P({hip:[0,-.2-.22*c,-.02],hr:[.35+.25*c,0,0],sp:[.22,0,0],look:[-.15,l],lf:[.29,.09,.0],rf:[-.29,.09,.0],ty:[.25,-.25],lh:[.52,-.12,.16],rh:[-.5,-.1,.12]}),GR=P({hip:[0,-.44,0],hr:[.7,0,0],sp:[.5,0,.1],look:[-.2,.7],lf:[.29,.34,.02],rf:[-.29,.34,.02],ty:[.25,-.25],lh:[.62,.2,-.1],rh:[-.03,-.62,.32]}),FL=P({hr:[-.4,0,0],lh:[.5,.1,.1],rh:[-.5,.1,.1],lf:[.25,.1,.2],rf:[-.25,.1,.1]});
+    const N=7;let s={},score=0,n=0,best=0,hold=0,last='',cnt=0;
+    const pump=()=>{if(s.st!=='ride'||s.pd||!s.ch)return;s.pd=1;const a=Math.abs(s.u),t=(F+R*.55-a)/Math.max(1,Math.abs(s.v)),e=s.u*s.v>0?Math.abs(t):9;if(e<.05){s.bo=1;pop.show('PERFECT','#7dffb0',.7,34);Kit.tone(880,.06,'triangle',.08)}else if(e<.13){s.bo=.65;pop.show('GOOD','#fff',.6,28)}else{s.bo=.2;pop.show(t>0?'早い':'遅い','#ffb199',.6,26)}};
+    const g={dbg:{s:()=>({st:s.st,u:s.u,v:s.v,n}),auto(){if(s.st==='ride'){const a=Math.abs(s.u),up=s.u*s.v>0;if(!up&&!s.pd&&!hold){hold=1;s.ch=1}if(up&&hold&&a>F+R*.55-.05){pump();hold=0}}else if(s.st==='air'){const L=s.T-s.t,tgt=Math.max(1,Math.floor((s.T*7.5)/PI))*PI;hold=1;const lf=tgt-Math.abs(s.sp);s.ix=lf>.12&&L>.05?cl(lf*1.4,0,1):0;s.iy=0}}},score:()=>score,
+      start(){score=0;n=0;best=0;last='';cnt=0;s={st:'ride',t:0,u:-UL,v:7.4,z:-6,sp:0,fl:0,ix:0,iy:0,base:0,pd:1,bo:0,sw:0};hold=0;A.stat(0,0);A.stat(1,N);A.stat(2,0);cam.cut();A.hint('底で押し、輪が重なったら離す');Kit.crowd(.25)},
+      down(t){hold=1;s.ch=1;s.ix=s.iy=0;t.k=0},move(t){const Q=Math.min(A.view.w,360)*.26;if(s.st==='air'){if(!t.k){t.k=1;t.x0=t.x-t.dx;t.y0=t.y-t.dy}s.ix=cl((t.x-t.x0)/Q,-1,1);s.iy=cl((t.y-t.y0)/Q,-1,1);if(Math.abs(s.ix)>Math.abs(s.iy)*1.3)s.iy=0;else if(Math.abs(s.iy)>Math.abs(s.ix)*1.3)s.ix=0}},up(){pump();hold=0;s.ix=s.iy=0},key(k,on){if(k===' '){if(on){hold=1;s.ch=1}else{pump();hold=0}}const a=A.axis();s.ix=a[0];s.iy=a[1]},
+      step(dt){s.t+=dt;pop.step(dt);if(s.st==='ride'||s.st==='out'){sec(s.u,o);const sl=Math.sin(Math.abs(o[2]))*Math.sign(s.u);s.v+=-sl*9.8*dt*1;s.v*=1-dt*.05;const u0=s.u;s.u+=s.v*dt;s.z-=6.2*dt;if(Math.sign(u0)!==Math.sign(s.u)){s.pd=0;s.bo=0;if(!hold)s.ch=0;if(s.st==='ride')Kit.hiss({f:900,to:500,d:.5,v:.12})}if(s.bo>0&&s.u*s.v>0){const k=Math.min(s.bo,dt*4);s.bo-=k;s.v+=Math.sign(s.v)*k*2.4}if(s.pd===0&&s.u*s.v>0&&Math.abs(s.u)>F+R*1.2&&s.ch){s.pd=1}
+          s.v=cl(s.v,-13.2,13.2);if(Math.abs(o[2])>.3&&Math.random()<dt*26)sp(o[0],o[1]+s.z*SL+.05,s.z+.3,2,1.2,1,.2);if(s.st==='out'){s.v*=1-dt*1.2;if(s.t>1.6){A.over({title:score>=2600?'会場総立ち！':'競技終了',text:'7 回の空中技',score,rows:[['得点',score+' 点'],['最高の技',best+' 点']]});s.st='end'}return}
+          if(Math.abs(s.u)>=UL&&s.u*s.v>0){s.sd=Math.sign(s.u);const vy=Math.max(3.4,Math.abs(s.v)*.93);s.st='air';s.t=0;s.vy=vy;s.T=2*vy/9.8;s.y=0;s.sp=0;s.fl=0;s.gr=0;s.ix=s.iy=0;s.hh=vy*vy/19.6;Kit.hiss({f:500,to:1500,d:.4,v:.14});if(n===0)A.hint('左右か上下へ動かして回す')}}
+        else if(s.st==='air'){s.vy-=9.8*dt;s.y+=s.vy*dt;s.z-=5.4*dt;s.wr=(s.wr||0)+(s.ix*10.5-(s.wr||0))*dt*11;s.wf=(s.wf||0)+(s.iy*9.2-(s.wf||0))*dt*11;s.sp+=s.wr*dt;s.fl+=s.wf*dt;if(hold)s.gr+=dt;if(s.y<=0&&s.t>.1){const q=s.sp/PI,rq=Math.round(q),e=Math.abs(q-rq)*180,fq=s.fl/(2*PI),rf=Math.round(fq),fe=Math.abs(fq-rf)*360,deg=Math.abs(rq)*180,fd=Math.abs(rf);const bad=e>62||fe>75,ok=e<20&&fe<28;s.u=s.sd*UL;n++;A.stat(1,N-n);let nm=(fd?(fd>1?fd+' 回 ':'')+(rf>0?'前方':'後方')+'宙返り':'')+(deg?(fd?'＋':'')+deg+'°':'');if(!nm)nm=s.gr>.35?'グラブ':'ジャンプ';if(bad){s.st='fall';s.t=0;pop.show('転倒','#ffb199',1.4,44);Kit.thump(1);Kit.buzz(70);sp(s.sd*(F+R),R+VT+s.z*SL,s.z,70,3,1,.8);K.shake(.4);last='';s.v=-s.sd*4}else{const rep=nm===last?.6:1;let pt=(60+s.hh*46+deg*.62+fd*250)*(fd&&deg?1.3:fd?1.1:1)*(1+Math.min(.35,s.gr*.4))*(ok?1.25:.85)*rep;pt=Math.round(pt/5)*5;score+=pt;A.stat(0,score);if(pt>best){best=pt;A.stat(2,pt)}last=nm;pop.show(nm+'  +'+pt,ok?'#ffd23a':'#fff',1.7,34);s.v=-s.sd*Math.max(6.4,Math.min(12,Math.sqrt(19.6*s.hh))*(ok?.99:.8));s.st='ride';s.t=0;s.pd=1;s.sw=(s.sw+Math.abs(rq))%2;cr.cheer(ok?2:.8);Kit.roar(ok?.8:.3);Kit.hiss({f:700,to:350,d:.35,v:.2});Kit.buzz(ok?16:30);sp(s.sd*(F+R),R+VT+s.z*SL,s.z,ok?16:34,1.6,1,.3)}s.wr=s.wf=0;s.sp=s.fl=0;if(n>=N&&s.st==='ride'){s.st='out';s.t=0}}}
+        else if(s.st==='fall'){s.u-=s.sd*dt*5*cl(1.4-s.t,0,1);s.z-=3*dt;if(s.t>1.6){if(n>=N){s.st='out';s.t=0;s.v=0}else{s.u=-s.sd*0-s.sd*.1;s.v=-s.sd*8.4;s.st='ride';s.t=0;s.pd=0;s.ch=0}}}},
+      frame(dt){if(s.u==null)return;sec(s.u,o);const air=s.st==='air',x=o[0]-(air?Math.sign(o[0])*0:0),y=o[1]+(air?s.y:0),yy=y+s.z*SL;const dir=s.v>=0?1:-1;/* 進む向き(断面の接線)と下りの合成 */const nx=-Math.sin(o[2]),ny=Math.cos(o[2]);const up=v3.set(nx,ny,0).clone();const tx=Math.cos(o[2])*dir,ty=Math.sin(o[2])*dir;let fw;if(air){const k=cl(s.t/s.T,0,1),a=sm(k);/* 上向き → 下向き */fw=new T.Vector3(0,0,0);up.set(-s.sd,.0,0).lerp(new T.Vector3(-s.sd*.35,1,0),Math.sin(k*PI)).normalize();fw.set(0,Math.cos(a*PI),-.75);fw.addScaledVector(up,-fw.dot(up)).normalize()}else{fw=new T.Vector3(tx*Math.max(3,Math.abs(s.v)),ty*Math.max(3,Math.abs(s.v)),-6.2).normalize();fw.addScaledVector(up,-fw.dot(up)).normalize()}
+        const rt=new T.Vector3().crossVectors(up,fw),m=new T.Matrix4().makeBasis(rt,up,fw);root.position.set(x,yy,s.z);const q=new T.Quaternion().setFromRotationMatrix(m);if(s.q0)s.q0.slerp(q,Math.min(1,dt*(air?14:16)));else s.q0=q.clone();root.quaternion.copy(s.q0);if(air){root.position.addScaledVector(up,0);root.quaternion.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),s.fl));root.quaternion.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),s.sp));const c=new T.Vector3(0,.8,0).applyQuaternion(root.quaternion),c0=new T.Vector3(0,.8,0).applyQuaternion(s.q0);root.position.add(c0.sub(c))}
+        /* 体は横向き */h.g.position.set(0,.02,0);h.yaw=-PI/2;const cp=s.st==='ride'&&hold&&!s.pd?1:air?.5:.25;h.base(s.st==='fall'?FL:air&&hold&&s.t>.12?GR:RD(cp,1.1),14);if(s.st==='fall')root.quaternion.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),Math.min(1.5,s.t*5)));h.update(dt);bd.position.set(0,.05+(air&&hold?.2:0),0);bd.rotation.y=0;if(air&&hold)bd.position.y=.27;else bd.position.y=.04;
+        const cx=x*.42;if(air){cam.to([x*.2,yy*1+mix(.4,1,cl(s.t,0,1)),s.z+7.2],[x*.8,yy+.6,s.z-.6],48,5,dt)}else cam.to([cx*.5,s.z*SL+3.0,s.z+7.4],[cx,s.z*SL+1.5+y*.35,s.z-3],50,s.t<.05?20:5,dt);K.sunAt(x,yy,s.z)},
+      hud(c,w,h2){pop.draw(c,w,h2,.26);if(s.st==='ride'&&n<N){const a=Math.abs(s.u),up=s.u*s.v>0,d=(up?F+R*.55-a:F+R*.55+a)/Math.max(2,Math.abs(s.v)),x=w/2,y=h2*.8;if(d>-.12&&!s.pd||!up){c.fillStyle='rgba(8,14,34,.6)';c.beginPath();c.arc(x,y,31,0,7);c.fill();c.lineWidth=4;c.strokeStyle='#fff';c.beginPath();c.arc(x,y,25,0,7);c.stroke();if(d<1){c.lineWidth=6;c.strokeStyle=Math.abs(d)<.05?'#5dff9a':'#ffe14a';c.globalAlpha=cl(1.2-d,0,1);c.beginPath();c.arc(x,y,25+Math.max(-.1,d)*130,0,7);c.stroke();c.globalAlpha=1}U.pill(c,hold?'離す':'押す',x,y,{s:12.5,bg:'rgba(0,0,0,0)'})}}
+        if(s.st==='air'){U.pill(c,'高さ '+(s.y).toFixed(1)+' m',w/2,h2-22,{s:14});const d=Math.round(Math.abs(s.sp)*57.3),f=Math.abs(s.fl)/6.283;U.big(c,f>.3?f.toFixed(1)+' 回転':d+'°',w/2,h2*.84,30,Math.abs(s.sp/PI-Math.round(s.sp/PI))*180<20&&Math.abs(f-Math.round(f))<.08?'#5dff9a':'#fff')}}};return g}});
+}
+</script>
+</body>
+</html>
