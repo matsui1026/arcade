@@ -17,10 +17,10 @@ if os.path.exists(HERE+'/reg_more.py'): exec(open(HERE+'/reg_more.py').read())
 THIN=globals().get('THIN',[])
 s=open('index.html').read();k=open('shared/kit.js').read();r=open('README.md').read()
 cats=set(re.findall(r"cat:'(\w+)'",s))
-old='flux soar carve wake rotor tumble shade quarry sweep charge wings beacon'.split()
+old='flux soar carve wake rotor tumble shade quarry sweep charge wings beacon onslaught colossus abyss pinfall sluice silho dimple tenpin swish tilt gravel haul shaft junction rack treads rampart galley medley gulp riposte ascend decoy gallop'.split()
 for o in old: s=re.sub(r"(\{id:'%s',.*?)isNew:1,"%o,r"\1",s,1)
 for i,(cat,kind,mx,name,genre,tag,unit,acc,mood,dark) in NEW.items():
-    if not os.path.exists('games/'+i+'.html'):continue
+    if i in old or not os.path.exists('games/'+i+'.html'):continue
     assert cat in cats,(cat,cats)
     f={'s':"img:1,",'n':"img:1,mp:3,max:%d,"%mx,'v':"d3:1,max:%d,mp:2,"%mx,'c':"d3:1,max:%d,mp:2,co:1,"%mx}[kind]
     e="{id:'%s',cat:'%s',%sisNew:1,name:'%s',genre:'%s',tag:'%s',unit:'%s'}"%(i,cat,f,name,genre,tag,unit)

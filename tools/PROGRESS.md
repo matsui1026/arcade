@@ -23,3 +23,8 @@
 - [x] 4 組目 公開済み：gulp riposte ascend decoy gallop（127 本）
 - [x] 間伐 14 本（113 本）
 - [x] 全起動（113 本）、2 台対戦（新作 10 本）、開始→決着→もう一度、公開サイトの照合：完了
+
+## 新作 13 本と大会・アバターの追加（完了）
+- 公開済み：caddy claim breach flock scram spike haunt spire bank tactic horde tempo sling。volley・beat・swing は置きかえ。計 123 本
+- 土台：shared/avatar.js（着せかえ）、shared/cup.js（大会）、versus.js のリプレイ、net.js のスタンプ、ホームの実績
+- 残りの作業なし

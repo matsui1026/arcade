@@ -10,7 +10,7 @@ Versus.run({id:'breach',title:'Breach',min:2,max:4,aw:AW,ah:AH,cpuDef:1,cpuFill:
  lead:'回る要塞を四方から囲み、球を打ち返して崩す協力ゲーム。中心の核をこわせば次の面へ。',
  help:[['動かす','指で板を左右に動かす。自分の辺を守る'],['ねらう','板のはしに当てるほど、角度がつく'],['核','まわりのブロックがなくなると、つつみがひらく。すき間からもねらえる'],['落とす','球をのがすと、全員の命がひとつ減る'],['道具','青＝広い板、黄＝球がふえる、赤＝貫通、緑＝命']],
  rot:(me)=>[0,Math.PI,-Math.PI/2,Math.PI/2][me]||0,
- init(n,o){const S={p:[],life:1+Math.round(n*2.3),lvN:LV.length,pts:0,msg:'',msgT:0,done:0,win:0,df:o.lv==null?1:+o.lv};for(let i=0;i<n;i++)S.p.push({k:span(i)/2,w:0,st:0,h:0});stage(S,0);return S},
+ init(n,o){const S={p:[],life:(n>2?2:1)+Math.round(n*2.3),lvN:LV.length,pts:0,msg:'',msgT:0,done:0,win:0,df:o.lv==null?1:+o.lv};for(let i=0;i<n;i++)S.p.push({k:span(i)/2,w:0,st:0,h:0});stage(S,0);return S},
  step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;if(S.done)return;S.T+=dt;if(S.cl>0){S.cl-=dt;if(S.cl<=0){if(S.lv+1>=LV.length){S.win=1;S.done=1;fx('win')}else{stage(S,S.lv+1);fx('next')}}return}
   const n=S.p.length,L=LV[S.lv],spd=(.56+S.lv*.035)*(.88+S.df*.12);
   S.p.forEach((p,i)=>{const v=ins[i]||{},t=i<2?v.px:v.py,s=span(i),w=PW*(p.w>0?1.5:1)/2;p.w=Math.max(0,p.w-dt);p.st=Math.max(0,p.st-dt);p.h=Math.max(0,p.h-dt*4);if(p.st>0)return;const q=cl(+t||s/2,w+.03,s-w-.03);p.k+=cl(q-p.k,-2.4*dt,2.4*dt)});
