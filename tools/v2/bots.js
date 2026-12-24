@@ -13,3 +13,4 @@ window.BOT={};for(const i of ['dash','hurdle','crawl','regatta','skate'])BOT[i]=
 {const gen=(o,t)=>{const g=o.g||World.g;g.dbg.auto&&g.dbg.auto();return JSON.stringify(g.dbg.s?g.dbg.s():'').slice(0,170).replace(/(\.\d\d)\d+/g,'$1')};BOT.final=(o,t)=>gen(World,t);BOT.vector=(o,t)=>gen(World,t);window.GEN=gen}
 BOT.topple=(o,t)=>GEN(World,t);BOT.truss=(o,t)=>GEN(World,t);
 BOT.digger=(o,t)=>GEN(World,t);
+for(const i of ['kite','kiln','wreck'])BOT[i]=(o,t)=>GEN(World,t);
