@@ -37,7 +37,7 @@ function lerp(a,b,k){
   if(a&&b&&typeof a==='object'&&typeof b==='object'&&!Array.isArray(a)&&!Array.isArray(b)){const r={};for(const k2 in b)r[k2]=(k2 in a)?lerp(a[k2],b[k2],k):b[k2];return r}
   return b}
 
-const V={COLORS,lerp,pack};window.Versus=V;
+/* 通信の遅れ（秒）：離れた端末の人が見ていた時刻と、いまの時刻との差。打つ間合いの判定から引く */const lag=(S,I)=>I&&I.z>0?Math.max(0,Math.min(.35,S.tt-I.z)):0;const V={COLORS,lerp,pack,lag};window.Versus=V;
 V.run=function(G){
   const $=id=>document.getElementById(id);
   const ID=G.id,AW=G.aw||1,AH=G.ah||1,MIN=G.min||2,MAX=G.max||4;
@@ -46,7 +46,7 @@ V.run=function(G){
   const V={COLORS,AW,AH};
   let K=null,upd=null;
   if(G.scene&&window.THREE&&window.Stage3D&&Stage3D.supported()){try{K=Stage3D.make(board,Object.assign({aw:AW,ah:AH},G.stage||{}));upd=G.scene(K,V);cv.style.zIndex=1}catch(e){console.warn('3D を使えないので平面で描きます',e);K=null;const gl=board.querySelector('.gl');gl&&gl.remove()}}
-  const SIDE=!!(G.stage&&G.stage.side);
+  const SIDE=!!(G.stage&&G.stage.side)||!!G.split;/* split:true は、横に並んで画面の左右を分けて使う */
   let local=false,play2=Kit.store.get('arcade-'+ID+'-way','cpu')==='local';
   let S=null,phase='menu',online=false,info=null,me=0,names=[],rnd=Math.random;
   let cpuN=Math.max(1,Math.min(MAX-1,+Kit.store.get('arcade-'+ID+'-cpu',G.cpuDef||1)||1)),lv=+Kit.store.get('arcade-'+ID+'-lv',1)||0;
@@ -60,7 +60,7 @@ V.run=function(G){
   const cup=()=>{try{const c=parent!==window&&parent.ArcCup;return c&&!online&&c.live(ID)?c:null}catch(e){return null}};
   const avs=()=>{if(!K)return;const c=cup();if(online&&info){const L=info.seats.map(s=>Kit.AV.ok(s.a));while(L.length<4)L.push(Kit.AV.ok([5,3,7,10][L.length]+'.0.0'));K.seatAv=L}
     else if(c&&!local)K.seatAv=c.avs();else if(!K.seatAv||!K.seatAv.solo){K.seatAv=[Kit.AV.mine(),Kit.AV.rand(),Kit.AV.rand(),Kit.AV.rand()];K.seatAv.solo=1}};
-  const newIn=()=>({x:0,y:0,a:0,c:0,px:AW/2,py:AH/2,p:0});
+  const newIn=()=>({k:0,x:0,y:0,a:0,c:0,px:AW/2,py:AH/2,p:0});
   const myIn=newIn(),in2=newIn();
   avs();let wins=+Kit.store.get('arcade-'+ID+'-wins',0)||0;if(!G.bestOf)wins=Math.max(wins,Kit.best(ID));
 
@@ -86,21 +86,21 @@ V.run=function(G){
   board.addEventListener('pointerdown',e=>{if(Kit.sheetOpen&&Kit.sheetOpen())return;if(e.target.closest('button'))return;e.preventDefault();try{board.setPointerCapture(e.pointerId)}catch(x){}
     if(rp){rp.skip=1;return}
     const [x,y]=boardXY(e),w=whose(x,y);if(!G.ui.tap)for(const [k,t] of touches)if(t.w===w)touches.delete(k);
-    const t={w,x0:x,y0:y,x,y,dx:0,dy:0,R:40};touches.set(e.pointerId,t);const I=w?in2:myIn;
+    const t={w,x0:x,y0:y,x,y,dx:0,dy:0,R:40,t0:performance.now(),W:view.w*(local&&SIDE?.5:1),H:view.h};touches.set(e.pointerId,t);const I=w?in2:myIn;if(G.ui.touch&&G.ui.touch.down)G.ui.touch.down(t,I);
     if(G.ui.point){aim(t);I.p=1;I.c++}
     if(G.ui.tap){I.c++;I.a=1;tapFx()}
     sendIn()});
-  board.addEventListener('pointermove',e=>{const t=touches.get(e.pointerId);if(!t)return;[t.x,t.y]=boardXY(e);aim(t);sendIn()});
-  const up=e=>{const t=touches.get(e.pointerId);if(!t)return;touches.delete(e.pointerId);const I=t.w?in2:myIn;I.p=0;if(G.ui.stick){I.x=0;I.y=0}if(G.ui.tap)I.a=0;sendIn()};
+  board.addEventListener('pointermove',e=>{const t=touches.get(e.pointerId);if(!t)return;[t.x,t.y]=boardXY(e);aim(t);if(G.ui.touch&&G.ui.touch.move)G.ui.touch.move(t,t.w?in2:myIn);sendIn()});
+  const up=e=>{const t=touches.get(e.pointerId);if(!t)return;touches.delete(e.pointerId);const I=t.w?in2:myIn;I.p=0;if(G.ui.stick){I.x=0;I.y=0}if(G.ui.tap)I.a=0;if(G.ui.touch&&G.ui.touch.up)G.ui.touch.up(t,I);sendIn()};
   board.addEventListener('pointerup',up);board.addEventListener('pointercancel',up);
   const KM={ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0],ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1]};
-  function keyStick(){let x=0,y=0;for(const k in keys)if(keys[k]&&KM[k]){x+=KM[k][0];y+=KM[k][1]}const m=Math.hypot(x,y)||1;
+  function keyStick(){let x=0,y=0;if(G.ui.keys){sendIn();return}for(const k in keys)if(keys[k]&&KM[k]){x+=KM[k][0];y+=KM[k][1]}const m=Math.hypot(x,y)||1;
     const [wx,wy]=vecToWorld(x/m,y/m);if(G.ui.stick){myIn.x=x||y?wx:0;myIn.y=x||y?wy:0}
     if(G.ui.point&&(x||y)){myIn.p=1}sendIn()}
-  addEventListener('keydown',e=>{if(Kit.sheetOpen&&Kit.sheetOpen())return;if(KM[e.key]){if(!keys[e.key]){keys[e.key]=1;keyStick()}e.preventDefault()}
+  addEventListener('keydown',e=>{if(Kit.sheetOpen&&Kit.sheetOpen())return;if(G.ui.keys&&!e.repeat&&G.ui.keys(e.key,1,myIn)){e.preventDefault();sendIn();return}{const i='zxcv'.indexOf(e.key);if(G.ui.btns&&i>=0&&G.ui.btns[i]&&!e.repeat){myIn.k=i;myIn.a=1;myIn.c++;sendIn();return}}if(KM[e.key]){if(!keys[e.key]){keys[e.key]=1;keyStick()}e.preventDefault()}
     if(e.key===' '||e.key==='Enter'){if(e.target.closest&&e.target.closest('button'))return;if(!e.repeat){myIn.a=1;myIn.c++;if(G.ui.tap)tapFx();sendIn()}e.preventDefault()}
     if(e.key==='Escape'||e.key==='p')pause()});
-  addEventListener('keyup',e=>{if(KM[e.key]){keys[e.key]=0;keyStick()}if(e.key===' '||e.key==='Enter'){myIn.a=0;sendIn()}});
+  addEventListener('keyup',e=>{if(G.ui.keys&&G.ui.keys(e.key,0,myIn)){sendIn();return}if(G.ui.btns&&'zxcv'.includes(e.key)){myIn.a=0;sendIn()}if(KM[e.key]){keys[e.key]=0;keyStick()}if(e.key===' '||e.key==='Enter'){myIn.a=0;sendIn()}});
   /* キーボードの「点」操作：矢印で点を動かす */
   function keyPoint(dt){if(!G.ui.point)return;let x=0,y=0;for(const k in keys)if(keys[k]&&KM[k]){x+=KM[k][0];y+=KM[k][1]}if(!x&&!y)return;
     const [wx,wy]=vecToWorld(x,y);myIn.px=Math.max(0,Math.min(AW,myIn.px+wx*dt*.8));myIn.py=Math.max(0,Math.min(AH,myIn.py+wy*dt*.8));sendIn()}
@@ -109,14 +109,14 @@ V.run=function(G){
   const ctlBox=$('controls');const LAB=G.ui.action||G.ui.tap;
   function bindBtn(b,I){b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();I.a=1;I.c++;if(G.ui.tap)tapFx();sendIn()});
     const off=()=>{I.a=0;sendIn()};b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('contextmenu',e=>e.preventDefault())}
-  function controls(){if(!ctlBox)return;ctlBox.innerHTML='';const o=board.querySelector('.vsA2');o&&o.remove();if(!LAB)return;
+  function controls(){if(!ctlBox)return;ctlBox.innerHTML='';const o=board.querySelector('.vsA2');o&&o.remove();if(G.ui.btns){for(const [I,c] of local?[[myIn,0],[in2,1]]:[[myIn,null]]){const row=document.createElement('div');row.className='vsB';G.ui.btns.forEach(([l,s],i)=>{const b=document.createElement('button');b.className='ctl big';b.innerHTML=Kit.esc(l)+(s&&!local?'<small>'+Kit.esc(s)+'</small>':'');if(c!=null)b.style.setProperty('--acc',COLORS[c]);b.addEventListener('pointerdown',()=>{I.k=i});bindBtn(b,I);row.appendChild(b)});ctlBox.appendChild(row)}return}if(!LAB)return;
     const mk=(I,c,cls)=>{const b=document.createElement('button');b.className='ctl big '+(cls||'');b.textContent=LAB;if(c!=null){b.style.setProperty('--acc',COLORS[c])}bindBtn(b,I);return b};
     const a=mk(myIn,local?0:null);a.id='vsA';ctlBox.appendChild(a);
     if(local){const b2=mk(in2,1,SIDE?'':'vsA2');if(SIDE)ctlBox.appendChild(b2);else board.appendChild(b2)}}
   controls();
-  function inOut(){return{x:r3(myIn.x),y:r3(myIn.y),a:myIn.a,c:myIn.c,px:r3(myIn.px),py:r3(myIn.py),p:myIn.p}}
+  function inOut(){return{k:myIn.k,x:r3(myIn.x),y:r3(myIn.y),a:myIn.a,c:myIn.c,px:r3(myIn.px),py:r3(myIn.py),p:myIn.p,z:online&&info&&!info.host&&shownS&&shownS.tt>0?r3(shownS.tt):undefined}}
   function sendIn(){if(online&&info&&!info.host&&me>=0)Net.input(inOut())}
-  const NONE={x:0,y:0,a:0,c:0,px:AW/2,py:AH/2,p:0};
+  const NONE={k:0,x:0,y:0,a:0,c:0,px:AW/2,py:AH/2,p:0};
 
   /* ---------- 試合 ---------- */
   function fx(name){if(!S)return;fxSeq++;S.fx=(S.fx||[]).concat([[fxSeq,name]]).slice(-6);play(name);shownS=S;burst3(name)}
@@ -137,7 +137,7 @@ V.run=function(G){
       else ins.push(i===0?inOut():local&&i===1?Object.assign({},in2):NONE)}
     G.step(S,ins,dt,fx);
     const res=G.result(S);if(res){S.ph='end';S.res=res}}
-  function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  function frame(now){const dt=Math.max(0,Math.min(.05,(now-last)/1000||0));last=now;
     keyPoint(dt);
     const sim=S&&!paused&&phase==='run'&&(!online||(info&&info.host));
     if(sim){acc+=dt;let k=0;while(acc>=1/60&&k<5){hostTick(1/60);acc-=1/60;k++}if(k===5)acc=0;
@@ -170,7 +170,7 @@ V.run=function(G){
     try{G.draw(ctx,D,online?me:0,C,names)}catch(e){console.error(e)}
     ctx.restore()}
     if(K){for(const l of K.labels){const q=K.proj(l.x,l.y,l.h||0);pill(l.text,q[0],q[1],l.color,l.size)}K.labels.length=0}
-    sticks();
+    sticks();if(G.ui.touch&&G.ui.touch.draw)for(const t of touches.values())try{G.ui.touch.draw(ctx,t,w,h)}catch(e){}
     try{(!rp||performance.now()<rp.t0)&&G.overlay&&G.overlay(ctx,D,online?me:0,w,h,names)}catch(e){console.error(e)}
     ctx.textAlign='center';
     if(D.ph==='count'){const n=Math.max(1,Math.ceil(D.cd)),f=D.cd%1,k=1+.7*Math.pow(f,4),face2=local&&!SIDE;
@@ -236,7 +236,7 @@ V.run=function(G){
 
   requestAnimationFrame(frame);
   if(cup()){start();const c=cup();c&&c.first&&Kit.toast(G.lead||'',2600)}else menu();
-  window['__'+ID]={get S(){return S},start,G,get online(){return online},myIn,end(){if(S){S.ph='end';S.res=G.result(S)||{rank:S.p.map((_,i)=>i),text:''}}},
+  window['__'+ID]={get S(){return S},get me(){return me},get local(){return local},start,G,get online(){return online},myIn,end(){if(S){S.ph='end';S.res=G.result(S)||{rank:S.p.map((_,i)=>i),text:''}}},
     auto(){},get s(){return{state:S?S.ph:'menu'}}};
 };
 })();

@@ -142,9 +142,9 @@ function make(host,o){
   const waves=[];K.wave=(x,y,color='#fff',r=2)=>{const m=new T.Mesh(new T.RingGeometry(.82,1,40),new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,side:T.DoubleSide}));if(!side)m.rotation.x=-Math.PI/2;K.put(m,x,y,.008);S.add(m);waves.push({m,t:0,r})};
   /* 景色 */
   K.tree=(x,z,s=1,c='#3f9b4b')=>{const g=new T.Group();const t=mesh(new T.CylinderGeometry(.14,.2,1,8),std('#7d5533',.9));t.position.y=.5;g.add(t);for(const [dx,y,dz,r] of [[0,1.6,0,.85],[.42,1.25,.2,.6],[-.4,1.3,-.15,.62]]){const l=mesh(new T.IcosahedronGeometry(r,1),std(c,.9,0,{flatShading:true}));l.position.set(dx,y,dz);g.add(l)}g.scale.setScalar(s);g.position.set(x,0,z);S.add(g);return g};
-  /* 観客：丸い頭の列。rows=[[x0,z0,x1,z1,高さ],...] */
-  K.crowd=(rows,n=22)=>{const cols=['#ff6b6b','#ffd166','#4dabf7','#69db7c','#da77f2','#ffa94d','#f1f3f5'];const im=new T.InstancedMesh(new T.SphereGeometry(.36,10,8),std('#fff',.7),rows.length*n);im.castShadow=true;const c=new T.Color();const B=[];rows.forEach((r,k)=>{for(let i=0;i<n;i++){const f=(i+.5)/n;const p=[r[0]+(r[2]-r[0])*f+(Math.random()-.5)*.2,r[4]+.3,r[1]+(r[3]-r[1])*f,Math.random()*6];B.push(p);const j=k*n+i;M4.makeTranslation(p[0],p[1],p[2]);im.setMatrixAt(j,M4);im.setColorAt(j,c.set(cols[(i*7+k*3+Math.floor(Math.random()*3))%7]))}});S.add(im);let ex=0,tt=0;
-    tick.push(dt=>{tt+=dt;ex=Math.max(0,ex-dt);B.forEach((p,j)=>{const a=ex>0?.5:.05;M4.makeTranslation(p[0],p[1]+Math.abs(Math.sin(tt*(ex>0?9:2)+p[3]))*a,p[2]);im.setMatrixAt(j,M4)});im.instanceMatrix.needsUpdate=true});return{cheer(t=1.6){ex=t}}};
+  /* 観客：人の形の列。rows=[[x0,z0,x1,z1,高さ],...] */
+  K.crowd=(rows,n=22)=>{const cols=['#c2473d','#d3aa4c','#3a5f9f','#43805f','#7c5c94','#c67f4f','#e9e9e4','#2c3140','#9fb0c6'],sk=['#f0c8a0','#d9a87c','#a9744d','#f6d6b4','#6e4a33'],hr=['#1d1512','#3a261a','#6a4526','#0e0b0a','#b98a4a'];n=Math.round(n*1.25);const N=rows.length*n,mk=(g,m)=>{const im=new T.InstancedMesh(g,m,N);im.frustumCulled=false;S.add(im);return im};const tg=new T.CylinderGeometry(.27,.22,.62,8);tg.scale(1,1,.62);tg.translate(0,-.12,0);const hg=new T.SphereGeometry(.17,10,8);hg.scale(.9,1.12,1);hg.translate(0,.4,0);const rg=new T.SphereGeometry(.18,10,6,0,6.3,0,1.7);rg.scale(.95,1.1,1.05);rg.translate(0,.43,-.02);const ag=new T.BoxGeometry(.09,.46,.1);const L=[mk(tg,std('#fff',.85)),mk(hg,std('#fff',.7)),mk(rg,std('#fff',.8)),mk(ag,std('#fff',.85)),mk(ag,std('#fff',.85))];L[0].castShadow=true;const c=new T.Color(),B=[];rows.forEach((r,k)=>{for(let i=0;i<n;i++){const f=(i+.5+(Math.random()-.5)*.3)/n,j=k*n+i;B.push([r[0]+(r[2]-r[0])*f,r[4]+.3,r[1]+(r[3]-r[1])*f,Math.random()*6,.92+Math.random()*.2]);const cc=cols[Math.floor(Math.random()*cols.length)];L[0].setColorAt(j,c.set(cc));L[3].setColorAt(j,c);L[4].setColorAt(j,c);L[1].setColorAt(j,c.set(sk[Math.floor(Math.random()*5)]));L[2].setColorAt(j,c.set(hr[Math.floor(Math.random()*5)]))}});let ex=0,tt=0;const e1=new T.Euler(),q=new T.Quaternion(),a=new T.Vector3(),b=new T.Vector3();
+    const go=dt=>{tt+=dt;ex=Math.max(0,ex-dt);const e=Math.min(1,ex*2);B.forEach((p,j)=>{const y=p[1]+Math.abs(Math.sin(tt*(e>0?8:1.6)+p[3]))*(.03+.32*e),s=p[4];q.identity();M4.compose(a.set(p[0],y,p[2]),q,b.set(s,s,s));L[0].setMatrixAt(j,M4);L[1].setMatrixAt(j,M4);L[2].setMatrixAt(j,M4);for(const d of [-1,1]){const up=e*(.7+.3*Math.sin(tt*9+p[3]+d));q.setFromEuler(e1.set(-.5*(1-up),0,d*(.12-up*.3)));M4.compose(a.set(p[0]+d*.29*s,y+(-.1+up*.62)*s,p[2]+.08),q,b.set(s,s,s));L[d<0?3:4].setMatrixAt(j,M4)}});for(const m of L)m.instanceMatrix.needsUpdate=true};go(0);let sk2=0;tick.push(dt=>{if(ex<=0&&(sk2=!sk2)){tt+=dt;return}go(dt)});return{cheer(t=1.6){ex=t}}};
   const tick=K.ticks=[];
 
   /* カメラ：盤の四すみ（と高さ）が画面に入るいちばん近い位置を探す */
@@ -153,7 +153,7 @@ function make(host,o){
   function corners(){const c=[];const x0=-pad[0],x1=AW+pad[1];
     if(side){for(const x of [x0,x1])for(const y of [o.y0==null?0:o.y0,o.y1==null?AH:o.y1])c.push(new T.Vector3(x*U,(AH-y)*U,0))}
     else for(const x of [x0,x1])for(const y of [-pad[3],AH+pad[2]])for(const h of [0,o.tall||0])c.push(new T.Vector3(x*U,h*U,y*U));return c}
-  let roll=0;
+  let roll=0;const home={p:new T.Vector3(),l:new T.Vector3()};
   function fit(){if(!W||!H)return;cam.aspect=W/H;cam.updateProjectionMatrix();if(o.free){K.w=W;K.h=H;K.onfit&&K.onfit(W,H);return}
     const el=flat?1.553:(o.tilt||.98);const d=new T.Vector3();
     if(side)d.set(0,Math.sin(o.tilt==null?.16:o.tilt),Math.cos(o.tilt==null?.16:o.tilt)*(rot?-1:1));
@@ -167,8 +167,10 @@ function make(host,o){
       cam.position.copy(c).addScaledVector(d,hi);cam.lookAt(c);cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
       /* 上下の中央に寄せる */
       let a=9,b=-9;for(const q of cs){v.copy(q).project(cam);a=Math.min(a,v.y);b=Math.max(b,v.y)}const mid=(a+b)/2-(o.shiftY||0);const dy=mid*hi*Math.tan(cam.fov*Math.PI/360);const up=new T.Vector3(0,1,0).applyQuaternion(cam.quaternion);c.addScaledVector(up,dy)}
-    cam.position.copy(c).addScaledVector(d,hi);look.copy(c);cam.lookAt(c);base.copy(cam.position)}
+    cam.position.copy(c).addScaledVector(d,hi);look.copy(c);cam.lookAt(c);base.copy(cam.position);home.p.copy(base);home.l.copy(look)}
   K.zoom=k=>{const f=(o.fov||32)*k;if(Math.abs(cam.fov-f)<.01)return;cam.fov=f;cam.updateProjectionMatrix()};
+  /* 寄って追うカメラ：盤全体の画角から、(x,y) のまわりへ k 倍まで寄る（stick で動かすゲーム用） */
+  const fo={x:null,y:0,h:0,k:1};K.focus=(x,y,k,dt=.016,h=0)=>{const e=fo.x==null?1:1-Math.exp(-dt*4);if(fo.x==null){fo.x=x;fo.y=y;fo.h=h;fo.k=k}fo.x+=(x-fo.x)*e;fo.y+=(y-fo.y)*e;fo.h+=(h-fo.h)*e;fo.k+=(k-fo.k)*e;const o2=K.put(fo.o||(fo.o=new T.Object3D()),fo.x,fo.y,fo.h).position;look.copy(o2);base.copy(home.p).sub(home.l).multiplyScalar(1/fo.k).add(o2);cam.position.copy(base);cam.lookAt(look);cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert()};
   K.view=(r,f)=>{if(r===rot&&f===flat)return;rot=r;flat=f;fit()};
   /* free:true のときはゲームがカメラを決める（座標は 3D の実寸）。太陽の影は sunAt の周りだけ計算する */
   K.setCam=(px,py,pz,lx,ly,lz,r=0)=>{base.set(px,py,pz);look.set(lx,ly,lz);roll=r;cam.position.copy(base);cam.lookAt(look);if(roll)cam.rotateZ(roll);cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert()};

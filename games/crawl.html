@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Crawl</title>
+<meta name="description" content="かく、伸びる、息をつぐ。ターンまで競り合う 100 m の競泳。最大 4 人が同時に泳ぐ。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">100 m 自由形</div><h1>Crawl</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Crawl の画面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/arena.js"></script>
+<script src="../shared/versus.js"></script>
+<script src="../shared/race.js"></script>
+<script>
+{
+let SP;const V3=new THREE.Vector3(),{cl,mix,sm}=Arena,P=Human.pose,L0=25;
+const DIVE=P({hip:[0,-.18,0],hr:[1.25,0,0],sp:[.4,0,0],look:[.1,0],lh:[.12,-.62,.25],rh:[-.12,-.62,.25],lf:[.1,0,.14],rf:[-.1,0,-.24]});
+const lapPos=d=>{const n=Math.floor(d/L0),r=d-n*L0;return n%2?[-(L0-r),1]:[-r,-1]};
+const FL=[];let SH=null,FM=null;Race.run({id:'crawl',title:'Crawl',len:100,mode:'hold',lane:2.2,pool:25,vmax:2.2,v0:3.2,vmin:.7,pow:.62,drag:.29,drive:.52,rec:.34,cost:.052,regen:.062,breath:1,out:0,brake:1.6,wait:12,lead:'押して水をかき、緑の所で離して伸びる。息つぎとターンで差がつく。',
+  help:[['かく','押している間、水をかく。緑の所で離すといちばん進む'],['戻す','輪が満ちて青くなったら次をかく。急ぐほど体力（緑の棒）が減る'],['息つぎ','横へはらいながら離す。青い棒が切れると力が半分になる'],['ターン','壁の手前 1.5 m で押すと、強くけり出せる'],['飛びこみ','号砲で押す。早すぎると出おくれる']],
+  look:(i,c)=>({hat:'swim',hatC:c,kit:{bare:1,shorts:c,tight:1,socks:null,shoes:null,num:null}}),
+  anim(h,p,i,S,dt,x,K){const k=h.st;if(S.st==='set'||!p.go){h.yaw=Math.PI;h.g.position.set(x,.72,.35);h.run(dt,0,0,Math.PI,{ready:S.t>S.gun-1.1||S.st==='go'?DIVE:Human.M.stand});h.update(dt);return}
+    let [z,dir]=lapPos(Math.min(p.d,99.4));const a=(S.t-(k.t0==null?k.t0=S.t:k.t0))/.75;const yaw=dir<0?Math.PI:0;if(k.d!==dir){k.d=dir;h.yaw=yaw}
+    const roll=p.m?Math.sin(p.x*3)*.45:0,s=p.arm%2?1:-1;const u=p.m?p.x*.62:.62+Math.min(1,p.x)*.38,A=(p.arm*Math.PI)+u*Math.PI;k.a=k.a==null||A<k.a-7?A:k.a+(A-k.a)*Math.min(1,dt*16);k.f=(k.f||0)+dt*(13+p.v*3);
+    const arm=(q,s)=>{const c=Math.cos(q),n=Math.sin(q);return[s*(.17+.12*Math.max(0,-n)),.56*c+.02,n>0?n*.5:n*.3]};const L=arm(k.a,1),R=arm(k.a+Math.PI,-1);const kk=Math.sin(k.f)*.17,br=p.br&&!p.m&&p.x<.9?p.br*1.1:0;
+    const glide=p.tn>0;const o=glide?{lh:[.05,.6,.05],rh:[-.05,.6,.05],lf:[.07,.02,kk*.5],rf:[-.07,.02,kk*.5]}:{lh:L,rh:R,le:[1,.1,-.5],re:[-1,.1,-.5],lf:[.09,.02,kk],rf:[-.09,.02,-kk]};
+    h.g.position.set(x,(a<1?mix(.72,-1.02,sm(a))+Math.sin(a*3.14)*.35:glide?-1.3:-1.04)-0,z+(a<1?.35*(1-a):0));const pt=a<1?mix(.9,1.75,sm(a)):1.5;h.base(P(Object.assign({all:[pt,Math.sin(k.a)*.42*(glide?0:1),0],look:[-.35,br],fp:[1.2,1.2],hip:[0,0,0]},o)),40);if(p.fin)h.base(P({hip:[0,0,0],look:[-.2,0],lh:[.3,.5*(p.rk===0?1:0)-.1,.2],rh:[-.3,-.1,.2]}),6),h.g.position.set(x,-1.22,dir*0+(-.35));
+    h.yaw=p.fin?0:yaw;h.update(dt);if(a>=1&&!p.fin){h.foot(Math.random()<.5?0:1,V3);if(Math.random()<dt*50)SP(V3.x,.0,V3.z,3,1.5);if(p.m&&!k.s){k.s=1;SP(x+s*.2,.0,z+dir*.75,10,1.5)}if(!p.m)k.s=0;if(Math.random()<dt*30)SP(x,.0,z+dir*.55,2,.9,.6,.3)}else if(a>.86&&!k.sp){k.sp=1;SP(x,.0,-2.5,70,3.4,1,.7)}},
+  cam(cam,p,x,S,dt,local,K){/* 人数が偶数の時はコースを半分ずらし、仕切りの真ん中を泳がせる */const ev=S.p.length%2===0;SH.position.x=ev?1.1:0;FM.offset.x=ev?-1.1/20:0;for(const f of FL)f.visible=Math.abs(K.cam.position.z-f.position.z)>3.6;if(S.st==='set')return cam.to([x+2.3,1.6,-4.5+S.t*.3],[x,1.25,.3],40,3,dt);const [z,dir]=lapPos(Math.min(p.d,100));if(p.fin)return cam.to([x+1.4,1.3,-3.8],[x,.1,-.2],38,3,dt);if(S.t<.55)return cam.to([x+2.3,1.6,-4.2],[x,.95,-.4],44,4,dt);if(local){cam.to([0,3.4,z+dir*-3.8],[0,-.1,z+dir*1.4],48,2.6,dt);return}cam.to([x*.85+1.5,2.5,z+dir*-3.1],[x*.92,-.1,z+dir*2],46,2.6,dt)},
+  scene(K,V,T){SH=new T.Group();K.scene.add(SH);Arena.sky(K,'hall');SP=Arena.spray(K,{size:.2,n:420});K.sun.position.set(6,18,6);const w=Arena.water(K,{w:20,d:25,color:'#2aa3cf',deep:'#0b6fa8',amp:.02,rough:.08,seg:1,op:.62});w&&w.m&&w.m.position.set(0,0,-12.5);if(w&&w.position)w.position.set(0,0,-12.5);
+    const fl=K.mesh(new T.PlaneGeometry(20,25),K.std('#fff',.7,0,{map:K.tex(1024,1280,(c,W,H)=>{c.fillStyle='#5cc3e4';c.fillRect(0,0,W,H);c.strokeStyle='rgba(255,255,255,.28)';c.lineWidth=2;for(let i=0;i<W;i+=26){c.beginPath();c.moveTo(i,0);c.lineTo(i,H);c.stroke()}for(let i=0;i<H;i+=26){c.beginPath();c.moveTo(0,i);c.lineTo(W,i);c.stroke()}c.fillStyle='#123a6e';for(let i=-4;i<=4;i++){const x=W/2+i*2.2/20*W;c.fillRect(x-6,90,12,H-180);c.fillRect(x-24,86,48,12);c.fillRect(x-24,H-98,48,12)}})}),false,true);fl.rotation.x=-Math.PI/2;fl.position.set(0,-1.9,-12.5);K.scene.add(fl);FM=fl.material.map;FM.wrapS=T.RepeatWrapping;FM.needsUpdate=true;
+    const wall=K.std('#d5e9f0',.6),dk=K.std('#e4ddd0',.7);for(const [x,z,a,b] of [[0,3.6,34,7],[0,-28.6,34,7],[-13.6,-12.5,7,26],[13.6,-12.5,7,26]]){const m=K.mesh(new T.BoxGeometry(a,2.2,b),dk,false,true);m.position.set(x,-1.0+.02,z+(b===7?(z>0?0:0):0));K.scene.add(m)}
+    /* コースロープ */const rg=new T.CylinderGeometry(.06,.06,.13,10);rg.rotateX(Math.PI/2);const N=8*150,im=new T.InstancedMesh(rg,K.std('#fff',.4),N),M=new T.Matrix4(),c=new T.Color();for(let l=0;l<8;l++)for(let i=0;i<150;i++){M.makeTranslation((l-3.5)*2.2,.02,-.4-i*.162);im.setMatrixAt(l*150+i,M);im.setColorAt(l*150+i,c.set(i<24||i>126?'#e0303c':Math.floor(i/6)%2?'#ffffff':['#2f7bff','#ffcf33'][l%2]))}im.frustumCulled=false;SH.add(im);
+    for(let i=-3;i<=3;i++){const b=K.mesh(new T.BoxGeometry(.62,.62,.8),K.std('#f3f5f9',.5));b.position.set(i*2.2,.4,.42);const n=K.mesh(new T.PlaneGeometry(.4,.4),K.std('#fff',.5,0,{map:K.tex(64,64,(x)=>{x.fillStyle='#17407c';x.fillRect(0,0,64,64);x.fillStyle='#fff';x.font='900 46px system-ui';x.textAlign='center';x.fillText(i+4,32,48)})}));n.rotation.y=Math.PI;n.position.set(i*2.2,.42,.01);SH.add(b,n)}
+    const st=Arena.stands(K,{density:.75});st.add({x:-13.5,z:-12.5,yaw:Math.PI/2,len:34,rows:10,y:1.4});st.add({x:13.5,z:-12.5,yaw:-Math.PI/2,len:34,rows:10,y:1.4});st.add({x:0,z:-31,yaw:0,len:26,rows:10,y:1.4});st.add({x:0,z:7.5,yaw:Math.PI,len:26,rows:10,y:1.4});const cr=st.done();cr.level=.16;Arena.boards(K,[[0,-29.4,0,22],[-12.6,-12.5,Math.PI/2,26],[12.6,-12.5,-Math.PI/2,26]],{h:.8,c:['#0c3f8c','#0a7a9a'],text:['SWIM','ARCADE','NICE SWIM','ARCADE']});
+    /* 旗 */for(const z of [-5,-20]){for(let i=0;i<26;i++){const f=new T.Mesh(new T.ConeGeometry(.12,.3,3),K.std(['#e0303c','#ffcf33','#2f7bff','#fff'][i%4],.7));f.rotation.x=Math.PI;f.position.set(-8.1+i*.65,2.05,z);K.scene.add(f);FL.push(f)}}return{cr}},
+  sfx:{go(){Kit.hiss({f:700,to:250,d:.6,v:.3})},perf(){Kit.hiss({f:900,to:350,d:.22,v:.14});Kit.tone(760,.05,'triangle',.05)},tap(){Kit.hiss({f:700,to:300,d:.2,v:.1})}}});
+
+}
+</script>
+</body>
+</html>

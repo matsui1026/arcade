@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Bend</title>
+<meta name="description" content="指で描いた弧のとおりに球が曲がる。壁を巻き、隅の輪を射抜く 8 本のフリーキック。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">フリーキック</div><h1>Bend</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>得点</span></div><div class="stat"><b id="s1">0</b><span>残り</span></div><div class="stat"><b id="s2">0</b><span>連続</span></div></div>
+  <div class="board" id="board" aria-label="Bend の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/arena.js"></script>
+<script src="../shared/world.js"></script>
+<script>
+{
+const {cl,mix,sm}=Arena,U=Arena.ui,H=Human,M=H.M,P=H.pose;
+World.run({id:'bend',title:'Bend',unit:'点',lead:'球からゴールへ指で弧を描く。曲げて壁をかわし、すみの輪をねらう。',net:true,
+  help:[['ける','画面をなぞって離す。離した所へ飛ぶ'],['曲げる','弧を描くと、そのとおりに曲がる'],['強さ','速くなぞるほど強い。強すぎると少しずれる'],['輪','光る輪に通すと得点 2 倍。続けて決めると倍率が上がる'],['壁','跳ぶ。上を越えるか、横を巻く']],
+  stage:{shadow:14,far:420,near:.2,fov:40},
+  make(K,A){const T=K.T,v=new T.Vector3(),ray=new T.Raycaster(),cam=Arena.cam(K),pop=Arena.pop();Arena.sky(K,'night');K.sun.position.set(-10,20,10);
+    Arena.turf(K,{w:84,d:64,z:18,stripe:5.5,edge:'#2c4c28',paint(c){const o=-18;c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=.12;c.strokeRect(-34,o,68,60);c.strokeRect(-20.16,o,40.32,16.5);c.strokeRect(-9.16,o,18.32,5.5);c.beginPath();c.arc(0,o+11,9.15,.65,Math.PI-.65);c.stroke();c.fillStyle='#fff';c.beginPath();c.arc(0,o+11,.14,0,7);c.fill()}});
+    const cr=Arena.bowl(K,{w:86,d:74,r:13,rows:15,z:16,y:1.4});cr.level=.14;Arena.lights(K,[[-44,-22],[44,-22],[-48,40],[48,40]],27);Arena.boards(K,[[0,-6.2,0,58]],{h:.95});const goal=Arena.goal(K),ball=Arena.ball(K,.11,'soccer'),tr=Arena.trail(K,30,.1,'#ffffff',.6);
+    const kk=H.make(K,H.look(0,{skin:0,kit:{shirt:'#1f6fe8',shorts:'#ffffff',socks:'#1f6fe8',shoes:'#ff8a2a',num:10}}));H.dress(K,kk,Kit.AV.mine());const gk=H.make(K,H.look(5,{kit:{shirt:'#f0a51f',shorts:'#20222c',socks:'#f0a51f',sleeve:2,glove:'#ffffff',num:1}}));const wall=Array.from({length:5},(_,i)=>H.make(K,H.look(i*2+1,{kit:{shirt:'#c9203c',shorts:'#1b1d26',socks:'#c9203c',num:i+2}})));
+    const rg=new T.Mesh(new T.TorusGeometry(.62,.05,12,48),new T.MeshBasicMaterial({color:new T.Color(1.9,1.5,.25)}));K.scene.add(rg);const lnG=new T.BufferGeometry(),ln=new T.Line(lnG,new T.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:.85}));ln.frustumCulled=false;K.scene.add(ln);
+    let s={st:'x'},score=0,left=0,chain=0,best=0,goals=0,path=null,tt=0;const N=8;
+    const next=()=>{if(left<=0){A.over({title:goals>=6?'見事なキック！':'試合終了',text:goals+' 本成功',score,rows:[['得点',score+' 点'],['成功',goals+' / '+N+' 本'],['最長連続',best+' 本']]});s={st:'end',t:0};return}const n=N-left,d=mix(18,27,Math.random()*.6+n*.05),a=(Math.random()-.5)*mix(.5,1.15,n/N);const bx=Math.sin(a)*d,bz=Math.cos(a)*d;s={st:'aim',t:0,b:[bx,.11,bz],b0:[bx,.11,bz],rx:(Math.random()<.5?-1:1)*(2.5+Math.random()*.45),ry:.75+Math.random()*1.05,nw:Math.min(5,2+Math.floor(n/2)+(Math.random()<.4?1:0)),gx:0,yaw:Math.atan2(-bx,-bz)};
+      /* 壁は球とゴールの近い柱の間 */const L=Math.hypot(bx,bz),ux=-bx/L,uz=-bz/L,side=bx>0?1:-1,off=side*.9*(Math.abs(bx)>3?1:0);s.w=[];for(let i=0;i<5;i++){const o=(i-(s.nw-1)/2)*.52+off;s.w.push([bx+ux*9.15+uz*o*-1,bz+uz*9.15+ux*o])}wall.forEach((h,i)=>{h.show(i<s.nw);h.stop();h.g.position.set(s.w[i][0],0,s.w[i][1]);h.yaw=Math.atan2(bx-s.w[i][0],bz-s.w[i][1]);h.base(P({lh:[.06,-.52,.16],rh:[-.06,-.52,.16],hr:[.05,0,0]}))});
+      s.gx=-side*.7*(Math.abs(bx)>3?1:0);gk.stop();gk.g.position.set(s.gx,0,.35);gk.yaw=0;gk.base(M.ready);kk.stop();s.kx=bx-ux*2.7-uz*1.5;s.kz=bz-uz*2.7+ux*1.5;kk.g.position.set(s.kx,0,s.kz);kk.yaw=s.yaw;kk.base(M.hips);tr.clear();A.stat(1,left);rg.position.set(s.rx,s.ry,.02);rg.scale.setScalar(mix(1.05,.72,n/N));path=null;cam.cut();if(n===0)A.hint('球からゴールへ、弧を描いて離す')};
+    const hitAt=(x,y)=>{ray.setFromCamera(new T.Vector2(x/A.view.w*2-1,1-y/A.view.h*2),K.cam);const r=ray.ray,k=-r.origin.z/r.direction.z;return[r.origin.x+r.direction.x*k,r.origin.y+r.direction.y*k]};
+    const at=(u,o)=>{const e=s.k,q=1-u;o[0]=q*q*e.a[0]+2*q*u*e.c[0]+u*u*e.z[0];o[2]=q*q*e.a[2]+2*q*u*e.c[2]+u*u*e.z[2];o[1]=mix(e.a[1],e.z[1],u)+e.h*4*u*(1-u);return o};
+    const shoot=(L)=>{const a=L[0],z=L[L.length-1],dx=z[0]-a[0],dy=z[1]-a[1],D=Math.hypot(dx,dy);if(D<A.view.h*.12)return;let c=0;for(const p of L){const q=((p[0]-a[0])*dy-(p[1]-a[1])*dx)/D;if(Math.abs(q)>Math.abs(c))c=q}c=cl(c/D,-.32,.32);const dur=Math.max(.08,(z[2]-a[2])/1000),sp=cl(D/dur/A.view.h/2.2,0,1);let [tx,ty]=hitAt(z[0],z[1]);const er=Math.max(0,sp-.75)*1.6;tx=cl(tx+(Math.random()-.5)*er,-8,8);ty=cl(ty+(Math.random()-.5)*er*.6,.12,6);
+      const b=s.b0,d=Math.hypot(b[0]-tx,b[2]),V=mix(19,31,sp),TT=d/V*(1+Math.abs(c)*.35);const nx=-b[2]/d*-1,nz=(tx-b[0])/d*-1;/* 進む向きの右 */const rx=b[2]/d,rz=(tx-b[0])/d;const k=c*d*1.25;s.k={a:b.slice(),z:[tx,ty,0],c:[(b[0]+tx)/2+rx*k,0,b[2]/2+rz*k],h:.5*9.8*TT*TT/4*.92,T:TT,V,cv:c};s.st='run';s.t=0;kk.act(M.kick,{from:0,sp:1});s.run=.55;kk.stop();A.hint('')};
+    const g={start(){score=0;left=N;chain=0;best=0;goals=0;A.stat(0,0);A.stat(2,0);next();Kit.crowd(.35)},
+      down(t){if(s.st==='aim')path=[[t.x,t.y,performance.now()]]},move(t){if(path&&s.st==='aim'){const l=path[path.length-1];if(Math.hypot(t.x-l[0],t.y-l[1])>3)path.push([t.x,t.y,performance.now()]);if(path.length>120)path.shift()}},up(t){if(path&&s.st==='aim'){path.push([t.x,t.y,performance.now()]);shoot(path)}path=null},
+      key(k,on){if(k===' '&&on&&s.st==='aim'){const p=v.set(s.rx,s.ry,0).project(K.cam),x=(p.x+1)/2*A.view.w,y=(1-p.y)/2*A.view.h,w=A.view.w/2,c=(A.axis()[0]||1)*A.view.w*.12;const L=[];for(let i=0;i<=10;i++){const u=i/10;L.push([mix(w,x,u)+Math.sin(u*3.14)*c,mix(A.view.h*.85,y,u),i*28])}shoot(L)}},
+      dbg:{auto(){if(s.st==='aim'&&s.t>.9)g.key(' ',1)}},
+      step(dt){tt+=dt;s.t+=dt;pop.step(dt);if(s.st==='run'){if(!s.kd&&s.t>=s.run-.3){s.kd=1;kk.act(M.kick,{mix:.05})}if(s.t>=s.run){s.st='fly';s.t=0;s.sl=0;Kit.thump(1);Kit.hiss({f:700,to:1600,d:.25,v:.2});Kit.buzz(18);K.shake(.08);const k=s.k,rt=.17+Math.random()*.08,tl=k.T-rt,dx=k.z[0]-s.gx,need=Math.hypot(dx,(k.z[1]-1)*.8),reach=.62+tl*(2.6+(N-left)*.16);s.on=Math.abs(k.z[0])<3.66-.06&&k.z[1]<2.44-.06;s.sv=s.on&&need<reach?1:0;s.rt=rt;s.jm=.12;/* 壁に当たるか */const dw=Math.hypot(s.w[0][0]-s.b0[0],s.w[0][1]-s.b0[2]);s.blk=0;const q=[0,0,0];for(let u=.1;u<.9&&!s.blk;u+=.01){at(u,q);if(Math.abs(Math.hypot(q[0]-s.b0[0],q[2]-s.b0[2])-dw)<.35)for(let i=0;i<s.nw;i++)if(Math.hypot(q[0]-s.w[i][0],q[2]-s.w[i][1])<.36&&q[1]<2.2)s.blk=u}
+              wall.forEach((h,i)=>{if(i<s.nw)h.act(H.clip([[0,{hip:[0,-.2,0],hr:[.2,0,0]}],[.18,{lift:.32,hip:[0,0,0],fp:[1,1],lh:[.06,-.5,.16],rh:[-.06,-.5,.16]}],[.34,{lift:.36}],[.52,{lift:0,hip:[0,-.2,0]}],[.8,{}]]),{mix:.05})})}}
+        else if(s.st==='fly'){const k=s.k,u=s.t/k.T;if(!s.gd&&s.t>s.rt){s.gd=1;const dx=k.z[0]-s.gx;if(Math.abs(dx)>.55||k.z[1]>1.7)gk.act(M.dive(dx>0?1:-1,cl(k.z[1],.2,2.2),cl(Math.abs(dx),.5,3)),{hold:true,sp:cl(.5/Math.max(.2,k.T-s.rt),.8,1.8)})}
+          if(s.blk&&u>=s.blk){s.st='dead';s.r='壁に当たった';s.t=0;at(s.blk,s.b);s.bv=[s.b0[0]*.1,2.5,5];Kit.thump(.9);chain=0}else if(u>=1){at(1,s.b);s.t=0;const x=k.z[0],y=k.z[1];if(s.sv){s.st='dead';s.r='止められた';s.bv=[(x-s.gx)*3,2.6,4.5];Kit.thump(.8);chain=0}else if(s.on){s.st='goal';goals++;chain++;best=Math.max(best,chain);const ring=Math.hypot(x-s.rx,y-s.ry)<.66*rg.scale.x,cor=cl((Math.abs(x)-1.6)/2,0,1),mult=Math.min(3,1+(chain-1)*.5)*(ring?2:1),pt=Math.round((100+cor*60+Math.abs(k.cv)*220+k.V*1.5)*mult/5)*5;score+=pt;A.stat(0,score);A.stat(2,chain);s.pt=pt;s.ring=ring;pop.show(ring?'輪を射抜いた！ +'+pt:'GOAL! +'+pt,ring?'#ffd23a':'#ffffff',1.9,40);goal.hit(x,y,k.V/22);s.bv=[(x)*.2,-.5,-k.V*.12];cr.cheer(3);Kit.roar(1);kk.act(M.joy);if(ring){K.burst(x,y,.1,['#ffd23a','#fff'],34,6);Kit.chord([659,784,988],.16,'triangle',.07)}}else{s.st='dead';const post=Math.abs(Math.abs(x)-3.72)<.16&&y<2.6||Math.abs(y-2.5)<.14&&Math.abs(x)<3.8;s.r=post?'ポスト！':'枠の外';if(post){Kit.tone(880,.3,'triangle',.12);s.bv=[-x*.6,1,7]}else s.bv=[0,0,-k.V*.5];chain=0}if(s.st==='dead')pop.show(s.r,'#cfd8ea',1.3,36)}else at(u,s.b)}
+        else if(s.st==='goal'||s.st==='dead'){if(s.bv){s.bv[1]-=9.8*dt;for(let i=0;i<3;i++)s.b[i]+=s.bv[i]*dt;if(s.b[1]<.11){s.b[1]=.11;s.bv[1]*=-.5;s.bv[0]*=.8;s.bv[2]*=.8}if(s.st==='goal'&&s.b[2]<-1.7){s.b[2]=-1.7;s.bv[2]=0}}if(s.st==='dead')A.stat(2,0);if(s.t>(s.st==='goal'?2:1.5)){left--;next()}}},
+      frame(dt){if(!s.b)return;const b=s.b,L=Math.hypot(s.b0[0],s.b0[2]),ux=-s.b0[0]/L,uz=-s.b0[2]/L;if(s.st==='run'){const e=sm(cl(s.t/s.run,0,1)),x=mix(s.kx,s.b0[0]-ux*.32-uz*.2,e),z=mix(s.kz,s.b0[2]-uz*.32+ux*.2,e);const vx=(x-kk.g.position.x)/(dt||.016),vz=(z-kk.g.position.z)/(dt||.016);kk.g.position.set(x,0,z);kk.run(dt,vx,vz,s.yaw)}else kk.run(dt,0,0,s.yaw,{ready:s.st==='aim'?M.hips:M.stand});kk.update(dt);gk.update(dt);wall.forEach(h=>h.update(dt));ball.position.set(b[0],b[1],b[2]);if(s.st==='fly'){ball.spin(-9,(s.k.cv||0)*-60,0,dt);tr.push(ball.position)}else tr.fade();rg.rotation.z+=dt;rg.material.color.setRGB(1.9,1.5+Math.sin(tt*5)*.3,.25);
+        ln.visible=false;if(s.st==='fly'&&s.t>.12||s.st==='goal'||s.st==='dead'&&s.t<.8){const f=s.st==='fly'?cl(s.t/s.k.T,0,1):1;cam.to([mix(s.b0[0]-ux*3,b[0]*.55+s.b0[0]*.2,f*.7),mix(1.9,2.3,f),mix(s.b0[2]-uz*4.6,9.5,f*.8)],[mix(0,b[0],.6),mix(1.3,b[1]*.6+.6,.6),0],mix(38,31,f),4,dt)}else cam.to([s.b0[0]-ux*4.7+uz*.1,1.75,s.b0[2]-uz*4.7],[0,1.35,0],mix(30,24,cl((L-18)/9,0,1)),s.t<.05?30:6,dt);K.sunAt(b[0],0,b[2]-3)},
+      hud(c,w,h){if(path&&path.length>1){c.save();c.lineCap='round';c.lineJoin='round';c.strokeStyle='rgba(255,226,90,.95)';c.lineWidth=7;c.shadowColor='#ffb000';c.shadowBlur=14;c.beginPath();path.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke();c.restore()}pop.draw(c,w,h,.3);if(s.st==='aim'&&s.b0)U.pill(c,Math.round(Math.hypot(s.b0[0],s.b0[2]))+' m',w/2,h-22,{s:14});if(s.st==='fly'||s.st==='goal')U.pill(c,Math.round(s.k.V*3.6)+' km/h',w/2,h-22,{s:14})}};return g}});
+}
+</script>
+</body>
+</html>

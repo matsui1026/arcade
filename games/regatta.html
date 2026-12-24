@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Regatta</title>
+<meta name="description" content="足でけって、引いて、静かに戻す。朝の湖を進む 200 m のシングルスカル。最大 4 人が同時に漕ぐ。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">ボート競漕</div><h1>Regatta</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Regatta の画面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/arena.js"></script>
+<script src="../shared/versus.js"></script>
+<script src="../shared/race.js"></script>
+<script>
+{
+let SP;const V3=new THREE.Vector3(),{cl,mix,sm}=Arena,P=Human.pose;
+Race.run({id:'regatta',title:'Regatta',len:200,mode:'hold',lane:6.6,vmax:5.6,v0:2.2,vmin:.8,pow:1.12,drag:.062,drive:.8,rec:.75,cost:.05,regen:.036,out:1.6,brake:.7,wait:14,lead:'押して引き、緑の所で離す。体力を残して、最後の 50 m で上げる。',
+  help:[['漕ぐ','押している間、オールを引く。緑の所で離すといちばん進む'],['戻す','輪が満ちて青くなったら次を引く。急ぐと体力（緑の棒）が減る'],['体力','ゆっくり戻すと回復する。空に近いと力が出ない'],['勝負所','残り 50 m までにどれだけ体力を残せるか']],
+  look:(i,c)=>({kit:{shirt:c,shorts:c,tight:1,sleeve:0,socks:null,shoes:'#1c1f2a',trim:'#ffffff',num:null}}),
+  gear(K,h,i,c,V){const T=K.T,g=new T.Group();const pr=[];for(let k=0;k<=24;k++){const u=k/24;pr.push(new T.Vector2(.26*Math.pow(Math.sin(Math.PI*u),.55),(u-.5)*7.6))}const hu=K.mesh(new T.LatheGeometry(pr,20),K.std('#fff',.18,.05,{map:K.tex(64,256,(x)=>{x.fillStyle='#fbfcff';x.fillRect(0,0,64,256);x.fillStyle=c;x.fillRect(0,0,64,44);x.fillRect(0,190,64,10);x.fillRect(0,206,64,50)})}));hu.rotation.x=Math.PI/2;hu.scale.set(1,1,.55);hu.position.y=.04;const ck=K.mesh(new T.BoxGeometry(.4,.1,2.1),K.std('#12151f',.7));ck.position.set(0,.16,.1);const m=K.std('#cdd4de',.3,.7),st=K.mesh(new T.BoxGeometry(.3,.05,.24),K.std('#22262f',.6));g.add(hu,ck,st);h.seatM=st;h.oar=[-1,1].map(s=>{const a=K.mesh(new T.CylinderGeometry(.018,.018,.75,6),m);a.rotation.z=Math.PI/2;a.position.set(s*.45,.26,-.08);g.add(a);const o=new T.Group(),sh=K.mesh(new T.CylinderGeometry(.02,.026,2.9,8),K.std('#20242e',.4));sh.rotation.x=Math.PI/2;sh.position.z=-.62;const bl=K.mesh(new T.BoxGeometry(.03,.22,.52),K.std(c,.4));bl.position.z=-2.05;o.add(sh,bl);o.bl=bl;o.s=s;o.position.set(s*.82,.32,-.08);g.add(o);return o});K.scene.add(g);h.boat=g},
+  anim(h,p,i,S,dt,x,K){const k=h.st;k.t=(k.t||i*2)+dt;const bob=Math.sin(k.t*1.3)*.02,z=-p.d;const tg=p.m?sm(p.x):1-sm(Math.min(1,p.x));k.s=k.s==null?0:k.s+(tg-k.s)*Math.min(1,dt*14);const s=S.st==='set'?0:k.s;h.boat.position.set(x,bob,z);h.boat.rotation.set(-.006+(p.m?.012:-.006),0,Math.sin(k.t*1.1)*.012);h.g.position.set(x,bob,z);h.yaw=0;const sl=mix(.36,-.16,sm(cl(s*1.35,0,1))),ln=mix(.5,-.34,sm(cl(s*1.2-.15,0,1))),ar=sm(cl(s*1.9-.9,0,1));h.seatM.position.set(0,.2,sl);
+    /* 手はオールの握りへ */const an=mix(.95,-.62,s);const lift=p.m?0:.05;h.base(P({hip:[0,-.7,sl],hr:[ln*.7,0,0],sp:[ln*.6,0,0],look:[-ln*.5,0],lf:[.1,.2,.78],rf:[-.1,.2,.78],fp:[-.7,-.7],lh:[mix(.16,.2,ar),mix(-.12,-.26,ar),mix(.55,.17,ar)],rh:[mix(-.16,-.2,ar),mix(-.12,-.26,ar)-.03,mix(.55,.17,ar)],fist:1}),24);h.update(dt);
+    h.oar.forEach((o,j)=>{h.hand(o.s>0?0:1,V3);h.boat.updateMatrixWorld();h.boat.worldToLocal(V3);const dx=V3.x-o.position.x,dz=V3.z-o.position.z,yw=Math.atan2(dx,dz);const dip=p.m&&p.go?.11:-.06;o.rotation.order='YXZ';o.rotation.set(0,yw,0);o.rotation.x=dip*1;o.bl.rotation.z=p.m?0:1.35;if(p.m&&p.go&&Math.random()<dt*30&&p.x>.05){o.bl.getWorldPosition(V3);SP(V3.x,0,V3.z,3,1.1)}});if(p.fin&&!k.f&&p.rk===0){k.f=1}},
+  cam(cam,p,x,S,dt,local){if(local){const d=(S.p[0].d+S.p[1].d)/2;return cam.to([0,4.2,-d+10.5],[0,.1,-d-1.5],46,S.t<.2?20:4,dt)}if(S.st==='set')return cam.to([x+4.6-S.t*.6,1.5,3.4],[x,.6,-.6],38,3,dt);if(p.fin)return cam.to([x+4.4,1.4,-p.d+3.4],[x,.7,-p.d-.4],38,1.6,dt);cam.to([x+1.9,1.75,-p.d+4.9],[x*.99,.5,-p.d-1.6],40,S.t<.2?20:5,dt)},
+  scene(K,V,T){Arena.sky(K,'dusk');SP=Arena.spray(K,{size:.2});K.sun.position.set(-16,12,-14);Arena.water(K,{w:300,d:560,color:'#2f6f92',deep:'#123f5e',amp:.045,rough:.1});
+    const r=Kit.rng('lake'),gm=K.std('#4f7a45',.95);for(const s of [-1,1]){const b=K.mesh(new T.BoxGeometry(80,1.2,560),gm,false,true);b.position.set(s*72,-.1,-150);K.scene.add(b)}const N=260,tg=new T.ConeGeometry(1.5,5.4,7),tm=new T.InstancedMesh(tg,K.std('#fff',.95),N),M=new T.Matrix4(),q=new T.Quaternion(),c=new T.Color();for(let i=0;i<N;i++){const s=i%2?1:-1,k=.6+r()*.9;M.compose(new T.Vector3(s*(36+r()*26),.4+2.7*k,60-r()*420),q,new T.Vector3(k,k,k));tm.setMatrixAt(i,M);tm.setColorAt(i,c.set(['#2f5a3c','#3d6b3e','#5a7a3c','#28503a'][i%4]))}K.scene.add(tm);
+    const bg=new T.SphereGeometry(.16,10,8),bn=5*62,bm=new T.InstancedMesh(bg,K.std('#fff',.4),bn);for(let l=0;l<5;l++)for(let i=0;i<62;i++){M.makeTranslation((l-2)*6.6,.03,10-i*5.5);bm.setMatrixAt(l*62+i,M);bm.setColorAt(l*62+i,c.set(i<4||i>37?'#ff4a3a':'#ffd23a'))}K.scene.add(bm);
+    const st=Arena.stands(K,{density:.7});for(let i=0;i<4;i++)st.add({x:22,z:-122-i*27,yaw:-Math.PI/2,len:25,rows:8,y:1.6});for(let i=0;i<2;i++)st.add({x:-24,z:-185-i*27,yaw:Math.PI/2,len:25,rows:7,y:1.6});const cr=st.done();cr.level=.12;
+    for(const [d,t] of [[100,'100'],[150,'50'],[200,'FINISH']]){for(const x of [-15,15]){const p=K.mesh(new T.CylinderGeometry(.1,.1,4.6,8),K.std('#fff',.5));p.position.set(x,2.2,-d);K.scene.add(p)}const tx=K.tex(1024,64,(x,w)=>{x.fillStyle=d===200?'#c8283a':'#14326a';x.fillRect(0,0,w,64);x.fillStyle='#fff';x.font='900 46px system-ui';x.textAlign='center';for(let i=0;i<3;i++)x.fillText(d===200?t:'のこり '+t+' m',w*(i+.5)/3,48)});const b=K.mesh(new T.PlaneGeometry(30,1.5),new T.MeshBasicMaterial({map:tx,side:T.DoubleSide}));b.position.set(0,4.4,-d);K.scene.add(b)}
+    /* 桟橋と艇庫 */for(let i=0;i<4;i++){const b=K.mesh(new T.BoxGeometry(6,3.4,7),K.std(['#c96a4a','#e0c9a0','#6f8fa8','#b85048'][i],.9));b.position.set(33,2,12-i*8);const rf=K.mesh(new T.ConeGeometry(5.4,2,4),K.std('#4a3a3a',.9));rf.rotation.y=Math.PI/4;rf.position.set(33,4.7,12-i*8);K.scene.add(b,rf)}return{cr}},
+  sfx:{perf(){Kit.hiss({f:500,to:220,d:.35,v:.16});Kit.tone(560,.05,'triangle',.05)},tap(){Kit.hiss({f:450,to:200,d:.3,v:.12})}}});
+
+}
+</script>
+</body>
+</html>

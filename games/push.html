@@ -29,9 +29,12 @@
 <script src="../shared/net.js"></script>
 <script src="../shared/vendor/three.min.js"></script>
 <script src="../shared/stage3d.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/arena.js"></script>
 <script src="../shared/versus.js"></script>
 <script>
 {
+const SUM1=Human.pose({hip:[0,-.3,-.05],hr:[.42,0,0],sp:[.22,0,0],lf:[.34,0,.06],rf:[-.34,0,.02],ty:[.6,-.6],lh:[.3,-.26,.38],rh:[-.3,-.26,.38],look:[-.05,0]}),SUM2=Human.pose({hip:[0,-.3,.1],hr:[.62,0,0],sp:[.3,0,0],lf:[.3,0,.3],rf:[-.3,0,-.3],lh:[.14,.0,.54],rh:[-.14,.0,.54],look:[-.15,0]});
 const hud=(c,t,x,y,hot)=>{c.save();c.font='800 15px -apple-system,"Hiragino Sans",system-ui';c.textAlign='center';const w=c.measureText(t).width+26;c.fillStyle=hot?'rgba(255,59,48,.9)':'rgba(14,16,30,.62)';c.beginPath();c.roundRect(x-w/2,y-14,w,28,14);c.fill();c.fillStyle='#fff';c.fillText(t,x,y+5.5);c.restore()};
 const R=.40,PR=.055;
 function ringR(S){return Math.max(.24,R-Math.max(0,(S.rt||0)-18)*.007)}
@@ -82,9 +85,9 @@ Versus.run({id:'push',title:'Push',min:2,max:4,cpuDef:1,cpuFill:true,ui:{stick:t
     /* 四方の房と、奥の観客 */
     [['#e8453c',-1],['#3a7bff',1]].forEach(([k,sx])=>{const po=K.mesh(new T.CylinderGeometry(.16,.16,7,10),K.std('#7a4a2c',.7));po.position.set(5+sx*6.3,1.9,-1.4);K.add(po);const t=K.mesh(new T.ConeGeometry(.42,1.7,14),K.std(k,.7));t.position.set(5+sx*6.3,4,-1.4);t.rotation.x=Math.PI;K.add(t)});
     const cr=K.crowd([[-3,-3.2,13,-3.2,-.6],[-4,-4.4,14,-4.4,.1],[-5,-5.6,15,-5.6,.8],[-6,-6.8,16,-6.8,1.5]],24);K.cr=cr;
-    const team=K.team(V.COLORS,.66,(w,p,i,v,dt,S,q)=>{if(p.out){q.fall=(q.fall||0)+dt;const f=q.fall,a=Math.atan2(p.y-.5,p.x-.5);w.g.position.set(p.x*10+Math.cos(a)*f*3.2,Math.max(-1.6,.2+f*3-f*f*9),p.y*10+Math.sin(a)*f*3.2);w.body.rotation.x=0;return{hold:1,v:0,roll:Math.min(1.5,f*4),arms:.8,noRing:1}}q.fall=0;
-      return{dir:p.fx||p.fy?Math.atan2(p.fx,p.fy):null,arms:p.dT>0?.9:p.dash<=0?.12:0,lean:p.dT>0?.5:.06}},{band:i=>['#fff','#1c1c1e','#fff','#1c1c1e'][i]});
-    return(S,me,dt,names,local)=>{const RR=ringR(S)*10;if(Math.abs(RR-last)>.02){last=RR;rope.children.forEach(m=>{m.position.x=Math.cos(m.userData.a)*(RR+.13);m.position.z=Math.sin(m.userData.a)*(RR+.13);m.scale.setScalar(RR/4)});danger.geometry.dispose();danger.geometry=new T.RingGeometry(RR+.28,4.6,64);danger.visible=RR<3.95}
+    const team=Human.team(K,V.COLORS,.6,(w,p,i,v,dt,S,q)=>{if(p.out){q.fall=(q.fall||0)+dt;const f=q.fall,a=Math.atan2(p.y-.5,p.x-.5);w.g.position.set(p.x*10+Math.cos(a)*f*3.2,Math.max(-1.6,.2+f*3-f*f*9),p.y*10+Math.sin(a)*f*3.2);return{hold:1,v:0,roll:Math.min(1.5,f*4),arms:.8,noRing:1}}q.fall=0;
+      return{dir:p.fx||p.fy?Math.atan2(p.fx,p.fy):null,ready:p.dT>0?SUM2:SUM1,lean:p.dT>0?.5:.06}},{look:(i,c)=>({fat:.95,hs:1.12,style:'bun',hair:'#15110f',skin:[0,1,2,0][i%4],kit:{bare:1,shorts:c,trim:c,tight:1,shoes:null,socks:null,num:null}})});
+    return(S,me,dt,names,local)=>{{const L=S.p.filter(p=>!p.out);let x=0,y=0,r=.1;for(const p of L){x+=p.x/L.length;y+=p.y/L.length}for(const p of L)r=Math.max(r,Math.hypot(p.x-x,p.y-y));if(L.length&&!local)K.focus(.5+(x-.5)*.8,.5+(y-.5)*.8,Math.min(2.3,Math.max(1.15,.42/(r+.09))),dt,.04)}const RR=ringR(S)*10;if(Math.abs(RR-last)>.02){last=RR;rope.children.forEach(m=>{m.position.x=Math.cos(m.userData.a)*(RR+.13);m.position.z=Math.sin(m.userData.a)*(RR+.13);m.scale.setScalar(RR/4)});danger.geometry.dispose();danger.geometry=new T.RingGeometry(RR+.28,4.6,64);danger.visible=RR<3.95}
       team(S,me,dt,local);S.p.forEach((p,i)=>{if(!p.out&&i===me&&p.dash>0)K.label(p.x,p.y,.2,'●'.repeat(Math.ceil((1-p.dash/1.3)*3))||'…','rgba(16,18,30,.45)',8)})}},
   on3d:{dash(S,K){S.p.forEach(p=>{if(p.dT>.2)K.sparks(p.x,p.y,.02,['#d9ab6c','#f0d2a0'],10,3)})},hit(S,K){let b=[9];for(let i=0;i<S.p.length;i++)for(let j=i+1;j<S.p.length;j++){const a=S.p[i],c=S.p[j],d=Math.hypot(a.x-c.x,a.y-c.y);if(d<b[0])b=[d,(a.x+c.x)/2,(a.y+c.y)/2]}if(b[1]){K.sparks(b[1],b[2],.07,['#fff','#ffd66b'],14,6);K.wave(b[1],b[2],'#ffffff',1.5);K.shake(.22)}},out(S,K){K.shake(.5);K.cr&&K.cr.cheer(2.2);Kit.thump(.9)}},
   draw(ctx,S,me,C){ctx.fillStyle='#2b1d14';ctx.fillRect(-1,-1,3,3);

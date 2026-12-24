@@ -50,7 +50,7 @@ W.run=G=>{
   /* 浮かぶ数字 */
   let fl=[];A.pop=(t,x,y,z,c='#ffe08a',sz=18)=>{fl.push({t,x,y,z,c,sz,l:0});if(fl.length>24)fl.shift()};
   let big=null;A.big=(t,c='#ffe08a',s=1.3)=>{big={t,c,l:0,s}};
-  function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;if(document.hidden)return;
+  function loop(now){requestAnimationFrame(loop);const dt=Math.max(0,Math.min(.05,(now-last)/1000||0));last=now;if(document.hidden)return;
     try{if(state==='play'){acc+=dt;let n=0;while(acc>=1/60&&n++<4&&state==='play'){acc-=1/60;g.step(1/60)}if(n>4)acc=0;if(net()&&g.score)Net.score(g.score())}
       if(state!=='pause')g.frame(dt,state==='play');K.render(state==='pause'?0:dt);
       ctx.clearRect(0,0,view.w,view.h);if(state!=='menu'){g.hud&&g.hud(ctx,view.w,view.h);

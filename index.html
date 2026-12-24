@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Arcade</title>
-<meta name="description" content="スマートフォンで遊べるミニゲーム 123 本。友だちやオンラインの相手と同時に対戦できます。">
+<meta name="description" content="スマートフォンで遊べるミニゲーム 134 本。友だちやオンラインの相手と同時に対戦できます。">
 <meta name="theme-color" content="#efeaff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d0b1c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icon-180.png"><link rel="icon" type="image/png" href="assets/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Arcade"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="shared/apple.css">
@@ -144,9 +144,9 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
     <button class="feature" id="feature" aria-label="今日のゲームを開く"></button>
     <section class="goals" id="goals" aria-label="今日の目標"></section>
     <section id="recentSec" hidden><h2>続けて遊ぶ</h2><div class="recent" id="recent"></div></section>
-    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 13 本</h2><p class="sub2">ひとり用 6 本、対戦 5 本、協力 2 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
-    <div class="shelf" tabindex="0" aria-label="新着の 13 本"></div></section>
-    <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 38 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
+    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 17 本</h2><p class="sub2">ひとり用 8 本、対戦 9 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
+    <div class="shelf" tabindex="0" aria-label="新着の 17 本"></div></section>
+    <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 47 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="3D 対戦アリーナ"></div></section>
     <section class="shelf-sec" data-shelf="mp"><div class="shelf-head"><div><h2>みんなで遊ぶ</h2><p class="sub2">同時対戦、対局、スコア勝負</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="みんなで遊ぶ"></div></section>
@@ -197,11 +197,6 @@ const G=[
  {id:'bloom',cat:'puzzle',name:'Bloom',genre:'タップ・パズル',tag:'つながる色を咲かせて、大きく消す。',unit:'点',
   art:`<defs><linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd1dc"/><stop offset="1" stop-color="#ff7aa2"/></linearGradient></defs><rect width="100" height="100" fill="url(#bg1)"/>
   <g>${[[30,30,'#ff2d55'],[50,30,'#ff2d55'],[70,30,'#ffcc00'],[30,50,'#af52de'],[50,50,'#ff2d55'],[70,50,'#ffcc00'],[30,70,'#af52de'],[50,70,'#34c759'],[70,70,'#34c759']].map(([x,y,c])=>`<circle cx="${x}" cy="${y}" r="8.5" fill="${c}"/><circle cx="${x-2.5}" cy="${y-2.5}" r="2.6" fill="#fff" opacity=".45"/>`).join('')}</g>`},
- {id:'shatter',cat:'action',name:'Shatter',genre:'ブロック崩し',tag:'ガラスのブロックを、一球で砕く。',unit:'点',
-  art:`<defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient></defs><rect width="100" height="100" fill="url(#sg)"/>
-  ${[['#ff453a',0],['#ff9f0a',1],['#30d158',2],['#0a84ff',3]].map(([c,r])=>[0,1,2,3,4].map(i=>(r===2&&i===2)?'':`<rect x="${12+i*16}" y="${16+r*9}" width="13" height="6" rx="2" fill="${c}"/><rect x="${13+i*16}" y="${16.8+r*9}" width="11" height="1.6" rx=".8" fill="#fff" opacity=".35"/>`).join('')).join('')}
-  <path d="M44 38l-3 2M47 37l2-3M46 41l3 2" stroke="#30d158" stroke-width="1.2" stroke-linecap="round"/>
-  <circle cx="58" cy="66" r="3.5" fill="#fff"/><circle cx="54" cy="72" r="2.5" fill="#fff" opacity=".35"/><rect x="36" y="82" width="30" height="5" rx="2.5" fill="#fff"/>`},
  {id:'orbit',cat:'puzzle',name:'Orbit',genre:'重力パズル',tag:'惑星の重力を借りて、ゴールへ届け。',unit:'星',
   art:`<defs><radialGradient id="og" cx="50%" cy="30%" r="80%"><stop offset="0" stop-color="#1e2a5a"/><stop offset="1" stop-color="#05070f"/></radialGradient><radialGradient id="op" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff7a1a"/></radialGradient></defs><rect width="100" height="100" fill="url(#og)"/>
   ${[[12,14],[84,20],[70,88],[22,80],[90,60],[40,10]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r=".9" fill="#fff" opacity=".7"/>`).join('')}
@@ -229,11 +224,6 @@ const G=[
   <g transform="rotate(-10 40 55)"><rect x="20" y="26" width="38" height="54" rx="6" fill="url(#kg)"/><rect x="24" y="30" width="30" height="46" rx="3" fill="none" stroke="#fff" stroke-width="1" opacity=".5"/></g>
   <g transform="rotate(8 62 50)"><rect x="42" y="22" width="38" height="54" rx="6" fill="#fff" stroke="#d1d1d6" stroke-width=".8"/><text x="48" y="36" font-family="-apple-system,system-ui,sans-serif" font-weight="700" font-size="11" fill="#ff3b30">A</text>
   <path d="M61 46c-3-4-10-2-8 4 1 4 8 8 8 8s7-4 8-8c2-6-5-8-8-4z" fill="#ff3b30"/></g>`},
- {id:'vector',cat:'vehicle',name:'Vector',genre:'シューティング',tag:'弾幕の隙間を縫って、空を切り拓く。',unit:'点',
-  art:`<defs><linearGradient id="vg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1a3a"/><stop offset="1" stop-color="#1f4fa8"/></linearGradient></defs><rect width="100" height="100" fill="url(#vg)"/>
-  ${[[20,18],[78,24],[50,12],[30,36],[70,40]].map(([x,y],i)=>i<3?`<path d="M${x} ${y+6}l-5-8h10z" fill="#ff375f"/>`:`<circle cx="${x}" cy="${y}" r="2.2" fill="#ffd60a"/>`).join('')}
-  <path d="M50 46v-18M44 52v-14M56 52v-14" stroke="#64d2ff" stroke-width="2" stroke-linecap="round"/>
-  <path d="M50 54l16 22-16-5-16 5z" fill="#fff"/><path d="M50 54l4 17h-8z" fill="#0a84ff"/><path d="M46 77l4 12 4-12z" fill="#ff9f0a"/>`},
  {id:'valet',cat:'vehicle',name:'Valet',genre:'駐車パズル',tag:'ぶつけずに、全員を枠の中へ。',unit:'星',
   art:`<rect width="100" height="100" fill="#48484a"/>${[18,38,58,78].map(x=>`<path d="M${x} 8V36" stroke="#fff" stroke-width="1.6"/>`).join('')}<path d="M18 36H78" stroke="#fff" stroke-width="1.6"/>
   <rect x="42" y="13" width="12" height="20" rx="2" fill="none" stroke="#ff9f0a" stroke-width="2" stroke-dasharray="3 2"/>
@@ -388,13 +378,6 @@ const G=[
   ${[[44,40,'#ffcc00'],[62,28,'#ff3b30'],[58,52,'#ffcc00']].map(([x,y,c])=>`<g transform="translate(${x} ${y})"><circle r="7" fill="#8e8e93"/><circle r="5" fill="${c}"/><rect x="-3.5" y="-1.2" width="7" height="2.4" rx="1.2" fill="#fff" opacity=".8"/></g>`).join('')}
   <path d="M46 96Q38 72 44 48" stroke="#0a84ff" stroke-width="1.4" fill="none" stroke-dasharray="2 2.5"/>
   <g transform="translate(46 92)"><circle r="7" fill="#8e8e93"/><circle r="5" fill="#ffcc00"/></g>`},
- {id:'salvo',cat:'other',max:2,mp:1,name:'Salvo',genre:'砲撃戦',tag:'風を読んで、山の向こうへ撃ち込む。',unit:'Lv',
-  art:`<defs><linearGradient id="svs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb36b"/><stop offset="1" stop-color="#ffe2c2"/></linearGradient></defs><rect width="100" height="100" fill="url(#svs)"/>
-  <path d="M0 78Q20 66 34 72T56 50T80 70T100 66V100H0Z" fill="#8a6a46"/><path d="M0 84Q26 76 44 82T100 78V100H0Z" fill="#6b4f33"/>
-  <g transform="translate(18 72)"><rect x="-8" y="-6" width="16" height="7" rx="2" fill="#0a84ff"/><path d="M0-5L10-14" stroke="#0a84ff" stroke-width="3" stroke-linecap="round"/></g>
-  <g transform="translate(84 68)"><rect x="-8" y="-6" width="16" height="7" rx="2" fill="#ff3b30"/><path d="M0-5L-9-13" stroke="#ff3b30" stroke-width="3" stroke-linecap="round"/></g>
-  <path d="M28 58Q50 4 76 56" stroke="#1c1c1e" stroke-width="1.4" fill="none" stroke-dasharray="2 2.5" opacity=".7"/><circle cx="60" cy="28" r="2.8" fill="#1c1c1e"/>
-  <path d="M10 16H30M24 12L30 16L24 20" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>`},
  {id:'bumper',cat:'action',d3:1,max:4,mp:2,name:'Bumper',genre:'バンパーカー相撲',tag:'ぶつけて、押して、最後に残る。',unit:'勝'},
  {id:'carrom',cat:'sports',max:8,mp:3,name:'Carrom',genre:'キャロム',tag:'引いて弾いて、四隅の穴へ。',unit:'点',
   art:`<rect width="100" height="100" fill="#5d3a1a"/><rect x="6" y="6" width="88" height="88" fill="#f0d9a8"/>
@@ -416,7 +399,7 @@ const G=[
   <path d="M0 70Q20 58 40 66T70 62Q86 60 100 64V100H0Z" fill="#43a047"/><path d="M40 66Q50 70 58 66" stroke="#e6cf8b" stroke-width="6" fill="none"/><path d="M70 62Q86 60 100 64" stroke="#6fd35a" stroke-width="5" fill="none"/>
   <path d="M84 62V30" stroke="#fff" stroke-width="2"/><path d="M84 30L96 34L84 38Z" fill="#ff3b30"/><path d="M0 100V80Q20 74 40 84 60 92 100 82V100Z" fill="#8a6a45" opacity=".5"/>
   <path d="M16 62Q40 10 70 50" stroke="#fff" stroke-width="2" stroke-dasharray="3 4" fill="none"/><circle cx="16" cy="62" r="3.5" fill="#fff"/>`},
- {id:'swat',cat:'sports',img:1,max:8,mp:3,name:'Swat',genre:'ホームラン競争',tag:'来た瞬間にその位置を押して、スタンドへ。',unit:'本'},
+ {id:'swat',cat:'sports',img:1,mp:3,max:8,name:'Swat',genre:'ホームラン競争',tag:'軌道を見きわめ、芯でとらえて客席へ。',unit:'点'},
  {id:'crown',cat:'other',max:2,mp:2,name:'Crown',genre:'対戦ストラテジー',tag:'エリクサーでユニットを出し、相手の塔を崩す。',unit:'連勝',
   art:`<rect width="100" height="100" fill="#64b85c"/><rect y="45" width="100" height="10" fill="#3a9ad9"/><rect x="14" y="43" width="12" height="14" fill="#a2845e"/><rect x="74" y="43" width="12" height="14" fill="#a2845e"/>
   <g><rect x="12" y="8" width="16" height="16" rx="4" fill="#8e8e93"/><rect x="14" y="9" width="12" height="12" rx="3" fill="#ff3b30"/><rect x="72" y="8" width="16" height="16" rx="4" fill="#8e8e93"/><rect x="74" y="9" width="12" height="12" rx="3" fill="#ff3b30"/></g>
@@ -427,23 +410,12 @@ const G=[
   <path d="M16 62v-14h4v-6h4v20M80 62V44h4v-5h4v23" fill="#2a0f0d"/><rect x="18" y="74" width="64" height="16" rx="8" fill="#30d158"/><text x="50" y="86.5" font-family="-apple-system,system-ui,sans-serif" font-weight="800" font-size="12" fill="#fff" text-anchor="middle">撃て！</text>`},
  {id:'splat',cat:'action',d3:1,max:4,mp:2,name:'Splat',genre:'ペイント対戦',tag:'走った所が自分の色。75 秒で塗り広げる。',unit:'%'},
  {id:'coil',cat:'action',d3:1,max:4,mp:2,name:'Coil',genre:'ライトサイクル',tag:'走った跡が光の壁になる。跳んで、囲んで、残る。',unit:'勝'},
- {id:'siege',cat:'action',name:'Siege',genre:'投石機パズル',tag:'角度と強さを決めて、石で砦を崩す。',unit:'面',
-  art:`<rect width="100" height="100" fill="#cfe8ff"/><rect y="78" width="100" height="22" fill="#8bc34a"/>
-  <path d="M10 78l14-22 14 22z" fill="#8d6e63"/><rect x="20" y="40" width="4" height="34" rx="2" transform="rotate(-35 22 72)" fill="#6d4c41"/><circle cx="44" cy="30" r="5" fill="#636366"/>
-  <rect x="64" y="56" width="10" height="22" fill="#c7a26b"/><rect x="78" y="56" width="10" height="22" fill="#c7a26b"/><rect x="62" y="48" width="28" height="8" fill="#a1887f"/><path d="M76 34l8 14H68z" fill="#ff3b30"/>`},
  {id:'cross',cat:'action',img:1,max:8,mp:3,name:'Cross',genre:'道路横断アクション',tag:'車と川と線路のすき間を読んで、どこまでも前へ跳ぶ。',unit:'歩'},
- {id:'duel',cat:'action',max:2,mp:2,name:'Duel',genre:'対戦ブロック崩し',tag:'上下に分かれて玉を打ち合い、相手の壁を先にこわす。',unit:'連勝',
-  art:`<rect width="100" height="100" fill="#141a2e"/><g fill="#ff3b30"><rect x="6" y="6" width="18" height="6" rx="2"/><rect x="28" y="6" width="18" height="6" rx="2"/><rect x="54" y="6" width="18" height="6" rx="2"/><rect x="76" y="6" width="18" height="6" rx="2"/></g>
-  <g fill="#0a84ff"><rect x="6" y="88" width="18" height="6" rx="2"/><rect x="50" y="88" width="18" height="6" rx="2"/><rect x="76" y="88" width="18" height="6" rx="2"/></g><rect x="40" y="18" width="22" height="5" rx="2.5" fill="#ff9f9a"/><rect x="30" y="78" width="26" height="5" rx="2.5" fill="#64d2ff"/>
-  <g fill="#ffcc00"><rect x="20" y="44" width="14" height="7" rx="2"/><rect x="66" y="44" width="14" height="7" rx="2"/></g><circle cx="52" cy="58" r="4" fill="#fff"/><path d="M44 74l8-16" stroke="#fff" stroke-opacity=".4" stroke-width="2" stroke-dasharray="2 3"/>`},
  {id:'crane',cat:'other',max:8,mp:3,name:'Crane',genre:'クレーンゲーム',tag:'アームを景品の真上で止めて、取り出し口まで運ぶ。',unit:'個',
   art:`<rect width="100" height="100" fill="#ffe3ef"/><rect x="8" y="8" width="84" height="84" rx="10" fill="#eaf6ff"/><rect x="12" y="14" width="76" height="3" fill="#c7c7cc"/><path d="M60 17v18" stroke="#8e8e93" stroke-width="1.5"/>
   <rect x="55" y="34" width="10" height="5" fill="#636366"/><path d="M57 39l-6 9 4 3M63 39l6 9-4 3" stroke="#48484a" stroke-width="2.5" fill="none" stroke-linecap="round"/><rect x="8" y="80" width="22" height="12" fill="#2c2c2e"/><rect x="29" y="66" width="3" height="26" fill="#ff9fc0"/>
   <g><circle cx="46" cy="80" r="9" fill="#ff9f0a"/><circle cx="64" cy="80" r="9" fill="#5ac8fa"/><circle cx="82" cy="80" r="8" fill="#34c759"/><circle cx="56" cy="66" r="9" fill="#ff2d55"/><circle cx="74" cy="66" r="8" fill="#ffcc00"/></g>
   <g fill="#1c1c1e"><circle cx="53" cy="65" r="1.3"/><circle cx="59" cy="65" r="1.3"/><circle cx="43" cy="79" r="1.3"/><circle cx="49" cy="79" r="1.3"/><circle cx="61" cy="79" r="1.3"/><circle cx="67" cy="79" r="1.3"/></g>`},
- {id:'ripple',cat:'puzzle',name:'Ripple',genre:'波紋パズル',tag:'舟にはさわれない。小石を落とした波で、港まで運ぶ。',unit:'面',
-  art:`<rect width="100" height="100" fill="#3c8fb8"/><g fill="none" stroke="#fff"><circle cx="40" cy="72" r="8" stroke-opacity=".8" stroke-width="2"/><circle cx="40" cy="72" r="16" stroke-opacity=".5" stroke-width="1.6"/><circle cx="40" cy="72" r="25" stroke-opacity=".28" stroke-width="1.4"/></g><circle cx="40" cy="72" r="3" fill="#636366"/>
-  <g transform="rotate(-25 56 48)"><path d="M56 34l7 14-3 9h-8l-3-9z" fill="#f5f5f0"/><path d="M56 34l7 14-7 3z" fill="#dcdcd5"/><path d="M56 43l4 6-4 1z" fill="#ff453a"/></g><circle cx="70" cy="18" r="9" fill="none" stroke="#ffd60a" stroke-width="2" stroke-dasharray="3 3"/><rect x="58" y="6" width="24" height="4" fill="#8a5a32"/><circle cx="70" cy="5" r="2.5" fill="#ffd60a"/><ellipse cx="22" cy="34" rx="9" ry="7" fill="#8e8e93"/>`},
  {id:'scope',cat:'action',max:8,mp:3,name:'Scope',genre:'スナイパー',tag:'スコープで遠くの鉄の的を狙う。弾の落ちと風を読んで撃つ。',unit:'点',
   art:`<rect width="100" height="100" fill="#0b0b0d"/><circle cx="50" cy="50" r="42" fill="#d8c48e"/><rect x="8" y="30" width="84" height="12" fill="#9fb7c9"/><path d="M8 42h84v6H8z" fill="#b9a26c"/><rect x="58" y="44" width="2" height="12" fill="#3a3a3c"/><circle cx="59" cy="44" r="6" fill="#f2f2f2"/><circle cx="59" cy="44" r="2.8" fill="#ff3b30"/><path d="M8 50h84M50 8v84" stroke="#111" stroke-width="1.4"/><path d="M8 50h28M64 50h28M50 64v28" stroke="#111" stroke-width="4"/><g fill="#111"><circle cx="50" cy="57" r="1.3"/><circle cx="50" cy="64" r="1.3"/><circle cx="43" cy="50" r="1.3"/><circle cx="57" cy="50" r="1.3"/></g>`},
  {id:'pitch',cat:'sports',max:2,mp:2,name:'Pitch',genre:'野球',tag:'球種とコースと緩急で打ち取る。2 人なら投げて打つ対決。',unit:'点',
@@ -524,19 +496,36 @@ const G=[
  {id:'ascend',cat:'action',d3:1,max:4,mp:2,name:'Ascend',genre:'登り競争',tag:'下から溶岩。仲間の頭も、ふみ台にする。',unit:'勝'},
  {id:'decoy',cat:'other',d3:1,max:4,mp:2,name:'Decoy',genre:'人混みに紛れる',tag:'全員が同じ羊の姿。怪しい一頭を見抜け。',unit:'勝'},
  {id:'gallop',cat:'vehicle',d3:1,max:4,mp:2,name:'Gallop',genre:'障害競馬',tag:'体力を配り、柵を跳び、直線で差しきる。',unit:'勝'},
- {id:'spike',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Spike',genre:'ビーチバレー',tag:'落ちる所へ走り、跳んで打ちこむ。2 対 2 も。',unit:'勝'},
- {id:'scram',cat:'vehicle',d3:1,max:4,mp:2,isNew:1,name:'Scram',genre:'置き去りレース',tag:'先頭が画面を引っぱる。遅れたら、そこで脱落。',unit:'勝'},
- {id:'haunt',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Haunt',genre:'幽霊と灯り',tag:'見えない幽霊を、灯りで追いつめる。役は交代。',unit:'勝'},
- {id:'claim',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Claim',genre:'囲んで陣取り',tag:'線で囲んだ所が、ぜんぶ自分の色になる。',unit:'勝'},
- {id:'caddy',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Caddy',genre:'同時ミニゴルフ',tag:'順番待ちなし。全員いっせいに、カップをねらう。',unit:'勝'},
- {id:'breach',cat:'other',d3:1,max:4,mp:2,co:1,isNew:1,name:'Breach',genre:'協力ブロック崩し',tag:'四方を囲んで打ち返す。1 人が落とせば全員の傷。',unit:'勝'},
- {id:'flock',cat:'action',d3:1,max:4,mp:2,co:1,isNew:1,name:'Flock',genre:'協力シューティング',tag:'寄りそって飛ぶほど、弾が太い光に変わる。',unit:'勝'},
- {id:'spire',cat:'puzzle',img:1,mp:3,max:8,isNew:1,name:'Spire',genre:'塔のブロック崩し',tag:'回る塔のまわりを走り、上から下まで崩す。',unit:'点'},
- {id:'bank',cat:'sports',img:1,isNew:1,name:'Bank',genre:'ひと突きビリヤード',tag:'ひと突きで、ぜんぶ落とす。全 24 面。',unit:'星'},
- {id:'tactic',cat:'puzzle',img:1,isNew:1,name:'Tactic',genre:'先読みの戦い',tag:'敵の次の一手は見えている。押して、かわす。',unit:'星'},
- {id:'horde',cat:'puzzle',img:1,isNew:1,name:'Horde',genre:'攻めるタワーディフェンス',tag:'塔のならぶ道へ、兵を送りこむ側になる。',unit:'星'},
- {id:'tempo',cat:'other',img:1,mp:3,max:8,isNew:1,name:'Tempo',genre:'3D リズム',tag:'その場で生まれる曲に、指を合わせる。',unit:'点'},
- {id:'sling',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Sling',genre:'ワイヤー飛行',tag:'谷に浮かぶ灯へ、ワイヤーをつないで飛ぶ。',unit:'点'}
+ {id:'spike',cat:'sports',d3:1,max:4,mp:2,name:'Spike',genre:'ビーチバレー',tag:'落ちる所へ走り、跳んで打ちこむ。2 対 2 も。',unit:'勝'},
+ {id:'scram',cat:'vehicle',d3:1,max:4,mp:2,name:'Scram',genre:'置き去りレース',tag:'先頭が画面を引っぱる。遅れたら、そこで脱落。',unit:'勝'},
+ {id:'haunt',cat:'action',d3:1,max:4,mp:2,name:'Haunt',genre:'幽霊と灯り',tag:'見えない幽霊を、灯りで追いつめる。役は交代。',unit:'勝'},
+ {id:'claim',cat:'action',d3:1,max:4,mp:2,name:'Claim',genre:'囲んで陣取り',tag:'線で囲んだ所が、ぜんぶ自分の色になる。',unit:'勝'},
+ {id:'caddy',cat:'sports',d3:1,max:4,mp:2,name:'Caddy',genre:'同時ミニゴルフ',tag:'順番待ちなし。全員いっせいに、カップをねらう。',unit:'勝'},
+ {id:'breach',cat:'other',d3:1,max:4,mp:2,co:1,name:'Breach',genre:'協力ブロック崩し',tag:'四方を囲んで打ち返す。1 人が落とせば全員の傷。',unit:'勝'},
+ {id:'flock',cat:'action',d3:1,max:4,mp:2,co:1,name:'Flock',genre:'協力シューティング',tag:'寄りそって飛ぶほど、弾が太い光に変わる。',unit:'勝'},
+ {id:'spire',cat:'puzzle',img:1,mp:3,max:8,name:'Spire',genre:'塔のブロック崩し',tag:'回る塔のまわりを走り、上から下まで崩す。',unit:'点'},
+ {id:'bank',cat:'sports',img:1,name:'Bank',genre:'ひと突きビリヤード',tag:'ひと突きで、ぜんぶ落とす。全 24 面。',unit:'星'},
+ {id:'tactic',cat:'puzzle',img:1,name:'Tactic',genre:'先読みの戦い',tag:'敵の次の一手は見えている。押して、かわす。',unit:'星'},
+ {id:'horde',cat:'puzzle',img:1,name:'Horde',genre:'攻めるタワーディフェンス',tag:'塔のならぶ道へ、兵を送りこむ側になる。',unit:'星'},
+ {id:'tempo',cat:'other',img:1,mp:3,max:8,name:'Tempo',genre:'3D リズム',tag:'その場で生まれる曲に、指を合わせる。',unit:'点'},
+ {id:'sling',cat:'action',img:1,mp:3,max:8,name:'Sling',genre:'ワイヤー飛行',tag:'谷に浮かぶ灯へ、ワイヤーをつないで飛ぶ。',unit:'点'},
+ {id:'rally',cat:'sports',d3:1,max:2,mp:2,isNew:1,name:'Rally',genre:'テニス',tag:'走って、ひきつけて、振り抜く。ラリーの読み合い。',unit:'勝'},
+ {id:'dash',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Dash',genre:'100 m 走',tag:'号砲から 10 秒。足の運びを刻みきる。',unit:'勝'},
+ {id:'hurdle',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Hurdle',genre:'110 m ハードル',tag:'十台の障害を、歩調を乱さず越えていく。',unit:'勝'},
+ {id:'crawl',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Crawl',genre:'競泳',tag:'かく拍と息つぎ。折り返しで差をつける。',unit:'勝'},
+ {id:'regatta',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Regatta',genre:'ボート競漕',tag:'漕いで、滑らせる。水をつかむ拍を合わせる。',unit:'勝'},
+ {id:'keirin',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Keirin',genre:'自転車競走',tag:'後ろで風をよけ、最後の直線で差しきる。',unit:'勝'},
+ {id:'skate',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Skate',genre:'スピードスケート',tag:'左右へ押して、氷の上をのびていく。',unit:'勝'},
+ {id:'spar',cat:'sports',d3:1,max:2,mp:2,isNew:1,name:'Spar',genre:'ボクシング',tag:'かわして、差しこむ。体力と読みの打ち合い。',unit:'勝'},
+ {id:'dunk',cat:'sports',d3:1,max:2,mp:2,isNew:1,name:'Dunk',genre:'1 対 1 バスケ',tag:'切り返しで抜き、頂点で放す。先に 15 点。',unit:'勝'},
+ {id:'bend',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Bend',genre:'フリーキック',tag:'指で描いた弧のとおりに、壁を巻いて隅へ。',unit:'点'},
+ {id:'telemark',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Telemark',genre:'スキージャンプ',tag:'踏み切り、風に乗り、着地を決める。',unit:'点'},
+ {id:'javelin',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Javelin',genre:'やり投げ',tag:'助走の拍を刻み、角度を決めて放つ。',unit:'cm'},
+ {id:'plunge',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Plunge',genre:'高飛込',tag:'抱えて回り、ほどいて止める。しぶきを立てない。',unit:'点'},
+ {id:'clamber',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Clamber',genre:'ボルダリング',tag:'指の力が尽きる前に、次の突起へ。',unit:'cm'},
+ {id:'halfpipe',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Halfpipe',genre:'ハーフパイプ',tag:'縁から高く飛び出し、回して、合わせて降りる。',unit:'点'},
+ {id:'tryline',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Tryline',genre:'ラグビー・ランバック',tag:'かわして、いなして、独走する。',unit:'m'},
+ {id:'swell',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Swell',genre:'サーフィン',tag:'崩れる波に追われて、筒の中をくぐる。',unit:'点'}
 ];
 const ico=(g,k)=>g.d3||g.img?`<svg viewBox="0 0 100 100" aria-hidden="true"><image href="assets/${g.id}.jpg" x="-17" y="0" width="134" height="100" preserveAspectRatio="xMidYMid slice"/></svg>`:`<svg viewBox="0 0 100 100" aria-hidden="true">${g.art.replace(/id="(\w+)"/g,`id="$1${k}"`).replace(/url\(#(\w+)\)/g,`url(#$1${k})`)}</svg>`;
 
