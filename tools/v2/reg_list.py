@@ -1,16 +1,16 @@
 NEW={
-'rally':('sports','v',2,'Rally','テニス','走って、ひきつけて、振り抜く。ラリーの読み合い。','勝','4f8fe8 c8e04a','race',0),
-'dash':('sports','v',4,'Dash','100 m 走','号砲から 10 秒。足の運びを刻みきる。','勝','ff5a4a ffb02e','race',0),
-'hurdle':('sports','v',4,'Hurdle','110 m ハードル','十台の障害を、歩調を乱さず越えていく。','勝','ff7a3d 3f8fe8','race',0),
-'crawl':('sports','v',4,'Crawl','競泳','かく拍と息つぎ。折り返しで差をつける。','勝','1f9fd6 4fe0d8','race',0),
-'regatta':('sports','v',4,'Regatta','ボート競漕','漕いで、滑らせる。水をつかむ拍を合わせる。','勝','2f7fb8 ffc04a','calm',0),
+'rally':('sports','v',2,'Rally','テニス','指でラケットを動かし、面と振りで打ち分ける。','勝','4f8fe8 c8e04a','race',0),
+'dash':('sports','v',4,'Dash','100 m 走','左右の指で脚を回し、体を起こして走りきる。','勝','ff5a4a ffb02e','race',0),
+'hurdle':('sports','v',4,'Hurdle','110 m ハードル','脚を回し、はらって十台を越える。','勝','ff7a3d 3f8fe8','race',0),
+'crawl':('sports','v',4,'Crawl','競泳','両腕で水をかき、壁を蹴って差をつける。','勝','1f9fd6 4fe0d8','race',0),
+'regatta':('sports','v',4,'Regatta','ボート競漕','両手のオールで水を押し、舵も自分でとる。','勝','2f7fb8 ffc04a','calm',0),
 'keirin':('sports','v',4,'Keirin','自転車競走','後ろで風をよけ、最後の直線で差しきる。','勝','ff8a2c 5a6af0','race',1),
-'skate':('sports','v',4,'Skate','スピードスケート','左右へ押して、氷の上をのびていく。','勝','4fb8f0 a0e8ff','race',1),
+'skate':('sports','v',4,'Skate','スピードスケート','体を左右へ振り、氷を押してのびていく。','勝','4fb8f0 a0e8ff','race',1),
 'spar':('sports','v',2,'Spar','ボクシング','かわして、差しこむ。体力と読みの打ち合い。','勝','e8323c 3f7bff','brave',1),
 'dunk':('sports','v',2,'Dunk','1 対 1 バスケ','切り返しで抜き、頂点で放す。先に 15 点。','勝','ff7a2c 1f4fa8','race',1),
 'bend':('sports','n',8,'Bend','フリーキック','指で描いた弧のとおりに、壁を巻いて隅へ。','点','2f9e5a ffd23a','brave',1),
 'telemark':('sports','n',8,'Telemark','スキージャンプ','踏み切り、風に乗り、着地を決める。','点','3f7fe0 ff5a4a','race',0),
-'javelin':('sports','n',8,'Javelin','やり投げ','助走の拍を刻み、角度を決めて放つ。','cm','c8562f ffd23a','brave',0),
+'javelin':('sports','n',8,'Javelin','やり投げ','脚で助走し、腕を振って角度を決める。','cm','c8562f ffd23a','brave',0),
 'plunge':('sports','n',8,'Plunge','高飛込','抱えて回り、ほどいて止める。しぶきを立てない。','点','1f8fc9 7de8ff','calm',1),
 'clamber':('sports','n',8,'Clamber','ボルダリング','指の力が尽きる前に、次の突起へ。','cm','ff6a3d ffcf33','brave',0),
 'halfpipe':('sports','n',8,'Halfpipe','ハーフパイプ','縁から高く飛び出し、回して、合わせて降りる。','点','2f7bff ff7a2d','race',1),
@@ -20,8 +20,8 @@ NEW={
 'kick':('sports','v',2,'Kick','PK 戦','狙って、ためて、蹴る。守る番は読んで跳ぶ。','勝','2f9e5a ffffff','brave',1),
 'pitch':('sports','v',2,'Pitch','野球','球種と隅を選んで投げ、引きつけて打つ。1 打席の駆け引き。','勝','2f7a45 ff5a4a','brave',1),
 'swat':('sports','n',8,'Swat','ホームラン競争','軌道を見きわめ、芯でとらえて客席へ。','点','1f5fae ffd23a','race',1),
-'shuttle':('sports','v',4,'Shuttle','バドミントン','落とすか、打ちこむか。羽根の駆け引き。','勝','2f9e7a ffffff','race',1),
-'spin':('sports','v',2,'Spin','卓球','回転と緩急で崩す、速いラリー。','勝','2f66d8 ff5a4a','race',1),
+'shuttle':('sports','v',4,'Shuttle','バドミントン','ラケットを自分で振り、落とすか打ちこむ。','勝','2f9e7a ffffff','race',1),
+'spin':('sports','v',2,'Spin','卓球','ラケットを指で動かし、こすって回転をかける。','勝','2f66d8 ff5a4a','race',1),
 'futsal':('sports','v',4,'Futsal','3 対 3 サッカー','通して、はがして、隅へ打つ。2 人の協力も。','勝','2f9e5a 3f8fff','race',1),
 'curl':('sports','v',2,'Curl','カーリング','放して、こすって、中心を奪う。','勝','3f8fd0 e8404a','calm',1),
 'arrow':('sports','n',8,'Arrow','アーチェリー','引いて、息を整え、風を読んで放す。','点','4f9e4a ffd23a','calm',0),
@@ -32,5 +32,17 @@ NEW={
 'slice':('action','n',8,'Slice','果物切り','ひと太刀で、まとめて割る。','点','e0454f ffa02a','brave',1),
 'carrom':('sports','v',2,'Carrom','キャロム','弾いて当てて、四隅へ落とす。','勝','c98a45 3f7bff','calm',0),
 }
-RE='kick pitch swat shuttle spin futsal curl arrow dart fairway draw scope slice carrom'.split()
-THIN='shatter vector duel salvo siege ripple'.split()
+NEW.update({
+'final':('vehicle','s',0,'Final','操縦席からの着陸','横風に機首を向け、滑走路へそっと降ろす。','星','2f6fb8 ffb84a','calm',0),
+'vector':('puzzle','n',8,'Vector','航空管制','進路を指で引き、風下から滑走路へ導く。','機','1f8fa8 ffd04a','calm',0),
+'topple':('puzzle','s',0,'Topple','ドミノ倒し','並べて、押して、すべての鐘を鳴らす。','星','c8553a f0c060','calm',0),
+'truss':('puzzle','s',0,'Truss','橋づくり','三角形で支え、予算の中で車を渡す。','星','4a78a8 f08a3a','calm',0),
+'digger':('vehicle','n',8,'Digger','油圧ショベル','二本のレバーで掘り、荷台へ積む。','点','e8a020 5a4632','brave',0),
+'kite':('action','n',8,'Kite','スポーツカイト','二本の糸を引き分け、輪をたどる。','点','2f8fe0 ff5a5a','calm',0),
+'kiln':('other','n',8,'Kiln','ろくろの陶芸','回る土を指で押し、器の形にする。','点','b8683c e8d0b0','calm',0),
+'wreck':('puzzle','s',0,'Wreck','解体クレーン','鉄球を振り、となりを守って崩す。','星','d88a1c 6a7078','brave',0),
+'drone':('vehicle','v',4,'Drone','ドローンレース','両手で傾け、光る門を縫って飛ぶ。','勝','2fd6a8 4a6cff','night',1),
+'whip':('vehicle','v',4,'Whip','モトクロス','斜面に合わせて降り、宙返りで加速する。','勝','d8602c 2f6fe0','race',0),
+})
+RE='kick pitch swat shuttle spin futsal curl arrow dart fairway draw scope slice carrom rally dash hurdle crawl regatta keirin skate spar dunk bend telemark javelin plunge clamber halfpipe tryline swell'.split()
+THIN=[]

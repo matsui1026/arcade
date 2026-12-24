@@ -21,16 +21,19 @@ old=[x for x in re.findall(r"\{id:'(\w+)'",s) if x not in NEW]
 #old='flux soar carve wake rotor tumble shade quarry sweep charge wings beacon onslaught colossus abyss pinfall sluice silho dimple tenpin swish tilt gravel haul shaft junction rack treads rampart galley medley gulp riposte ascend decoy gallop'.split()
 for o in old: s=re.sub(r"(\{id:'%s',.*?)isNew:1,"%o,r"\1",s,1)
 for i,(cat,kind,mx,name,genre,tag,unit,acc,mood,dark) in NEW.items():
-    if i in old or not os.path.exists('games/'+i+'.html'):continue
+    if i in old and i not in RE or not os.path.exists('games/'+i+'.html'):continue
     assert cat in cats,(cat,cats)
     f={'s':"img:1,",'n':"img:1,mp:3,max:%d,"%mx,'v':"d3:1,max:%d,mp:2,"%mx,'c':"d3:1,max:%d,mp:2,co:1,"%mx}[kind]
     e="{id:'%s',cat:'%s',%s%sname:'%s',genre:'%s',tag:'%s',unit:'%s'}"%(i,cat,f,'' if i in RE else 'isNew:1,',name,genre,tag,unit)
-    if "{id:'%s',"%i in s: s=re.sub(r"\{id:'%s',.*?\}(?=,?\n)"%i,lambda m:e,s,1)
+    if "{id:'%s',"%i in s: s=re.sub(r"\{id:'%s',.*?\}(?=,?\n(?: \{id:'|\];))"%i,lambda m:e,s,1,flags=re.S)
     else:
         a=s.index('const G=[');b=s.index('\n];',a);s=s[:b].rstrip().rstrip(',')+',\n '+e+s[b:]
+    k=re.sub(r"([{,])%s:'[^']*',"%i,r"\1",k,1)
     if not re.search(r"[{,]%s:'"%i,k): k=k.replace("const ACC={","const ACC={%s:'%s',"%(i,acc),1)
+    m=re.search(r"const STAGE=\[.*?\]",k)[0]
+    if not dark:k=k.replace(m,re.sub(r"'%s',?"%i,"",m),1)
     if dark and "'%s'"%i not in re.search(r"const STAGE=\[.*?\]",k)[0]: k=k.replace("const STAGE=[","const STAGE=['%s',"%i,1)
-    m=re.search(r"const MU=\{.*?\};",k,re.S)[0]
+    m=re.search(r"const MU=\{.*?\};",k,re.S)[0];m2=re.sub(r"(?<=[ '])%s( |(?='))"%i,"",m).replace(" '","'");k=k.replace(m,m2,1);m=m2
     if mood!='play' and not re.search(r"[ ']%s[ ']"%i,m): k=k.replace(m,m.replace(mood+":'",mood+":'"+i+' ',1),1)
 for i in THIN:
     s=re.sub(r"\n \{id:'%s',.*?(?=\n \{id:'|\n\];)"%i,"",s,1,flags=re.S)

@@ -56,7 +56,7 @@ World.run({id:'sling',title:'Sling',unit:'点',net:1,lead:'押している間、
    dist=Math.max(dist,-P[2]);A.stat(0,Math.round(dist)+' m');A.stat(1,Math.round(score+dist).toLocaleString());A.stat(2,Math.round(Math.hypot(...V)*3.6))}
   const oh=o=>9+Math.sin(o.t)*2.5;
   /* 見た目 */
-  const c1=new T.Color('#b8604a'),c2=new T.Color('#e8a070'),c3=new T.Color('#7a3f5a'),gr=new T.Color('#6fae5a'),sn=new T.Color('#ffd9b0');
+  const c1=new T.Color('#a56a4e'),c2=new T.Color('#b98560'),c3=new T.Color('#8a5847'),gr=new T.Color('#6fae5a'),sn=new T.Color('#ffd9b0');
   const land=World.land(K,{w:78,cols:26,len:40,rows:14,n:9,h:H,cx,paint:(c,x,z,y,up)=>{const b=Math.floor((y+60)/2.2)%3;c.copy(b===0?c1:b===1?c2:c3);if(up>.72)c.lerp(y>14?sn:gr,.75);c.multiplyScalar(.92+noise(x,z)*.16)}});
   const riv=K.mesh(new T.PlaneGeometry(120,460),new T.MeshPhysicalMaterial({color:'#2f8fc8',roughness:.12,metalness:.1,clearcoat:1}),false);riv.rotation.x=-1.5708;K.add(riv);
   const hero=K.pawn('#2f8bff',.62,{me:1,band:'#ffcf33'});const rope=new T.Mesh(new T.CylinderGeometry(.045,.045,1,8),new T.MeshBasicMaterial({color:'#fff2c0'}));K.add(rope);

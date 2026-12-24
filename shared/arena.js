@@ -9,7 +9,7 @@ const NOISE='float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5
 A.NOISE=NOISE;
 /* 地面の細かい模様を足した素材。grain: こまかさ, amt: 強さ */
 /* 写真の質感を重ねた地面の素材。種類は tex で指定し、なければ色から決める */
-A.mat=(K,o,grain=8,amt=.3,tex)=>{const c=o.color||'#777',n=(tex||o.tex||(o.map||o.vertexColors?'dirt':K.guess(c,{ground:1}))).replace('paint','concrete');const q=Object.assign({},o);delete q.tex;const m=new K.T.MeshStandardMaterial(Object.assign({roughness:.9,metalness:0},q));return K.photo(m,n==='dirt'&&(o.map||o.vertexColors)?'wild':n,{amt:Math.min(1,.5+amt*1.3),nrm:n==='snow'?.6:n==='grass'?.8:1,tri:o.map?0:1,mix2:1,alt:n==='dirt'&&(o.map||o.vertexColors)?'dirt':null,hue:n==='wild'||n==='grass'?.55:.3})};
+A.mat=(K,o,grain=8,amt=.3,tex)=>{const c=o.color||'#777',n=(tex||o.tex||(o.map||o.vertexColors?'dirt':K.guess(c,{ground:1}))).replace('paint','concrete');const q=Object.assign({},o);delete q.tex;const m=new K.T.MeshStandardMaterial(Object.assign({roughness:.9,metalness:0},q));return K.photo(m,n==='dirt'&&(o.map||o.vertexColors)?'wild':n,{amt:Math.min(1,.5+amt*1.3),nrm:n==='snow'?.6:n==='grass'?.8:1,tri:1,mix2:1,alt:n==='dirt'&&(o.map||o.vertexColors)?'dirt':null,hue:n==='wild'||n==='grass'?.55:.3})};
 /* 空と光 */
 const SKY={day:{g:['#2f7fd6','#7dbdf0','#cfe7f7'],hz:'#5f8f5a',hz2:'#83ab78',cl:.95,sun:['#fff4e0',2.7],he:['#dbeeff','#6f7f58',.85],ex:1.04},
   dusk:{g:['#27356f','#b5628a','#ffb978'],hz:'#3a3350',hz2:'#57466a',cl:.8,clc:'#ffc9a0',sun:['#ffc08a',2.2],he:['#c9b6e6','#6a5a50',.75],ex:1.05},
