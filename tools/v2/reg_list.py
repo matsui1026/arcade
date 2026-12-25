@@ -44,5 +44,19 @@ NEW.update({
 'drone':('vehicle','v',4,'Drone','ドローンレース','両手で傾け、光る門を縫って飛ぶ。','勝','2fd6a8 4a6cff','night',1),
 'whip':('vehicle','v',4,'Whip','モトクロス','斜面に合わせて降り、宙返りで加速する。','勝','d8602c 2f6fe0','race',0),
 })
-RE='kick pitch swat shuttle spin futsal curl arrow dart fairway draw scope slice carrom rally dash hurdle crawl regatta keirin skate spar dunk bend telemark javelin plunge clamber halfpipe tryline swell'.split()
-THIN=[]
+NEW.update({
+'osho':('puzzle','v',2,'Osho','将棋','本式の将棋。三段階の相手と、待ったあり。','勝','b8863a 5a3a20','calm',0),
+'riichi':('puzzle','v',4,'Riichi','四人麻雀','役を読み、リーチで攻め、危ない牌を止める。','勝','1f7a52 e8c04a','calm',0),
+'foos':('sports','v',2,'Foos','テーブルサッカー','四本の棒をすべらせ、ひねって打ちぬく。','勝','2f8a4a e84a3a','race',0),
+'pack':('puzzle','s',0,'Pack','積み込みパズル','重さと向きを考え、荷台へすき間なく。','星','d8923a 3f7fb8','calm',0),
+'tack':('vehicle','v',4,'Tack','ヨットレース','風をとらえ、帆を合わせ、印を回る。','勝','1f7fc0 ffd23a','calm',0),
+'reel':('other','n',8,'Reel','ルアー釣り','水の中で餌を泳がせ、竿をさばいて寄せる。','点','1f8a7a ffd23a','calm',0),
+'rapids':('sports','n',8,'Rapids','急流カヤック','両側の櫂で流れを読み、門を抜けて谷を下る。','点','1f8fa0 ff7a2a','race',0),
+'latch':('puzzle','s',0,'Latch','脱出ゲーム','道具と手がかりをつなぎ、三つの部屋から出る。','星','6a4a2a c9a04a','calm',1),
+'blaze':('action','c',4,'Blaze','協力消防','燃える建物へ入り、水で道をひらき、人を運び出す。','勝','e8482a 3fa8ff','brave',1),
+'roof':('action','v',4,'Rooftop','パルクール競走','跳んで、すべって、壁を走る屋上の一直線。','勝','ff7a3d 2f4a8a','race',0),
+})
+RE='kick pitch swat shuttle spin futsal curl arrow dart fairway draw scope slice carrom rally dash hurdle crawl regatta keirin skate spar dunk bend telemark javelin plunge clamber halfpipe tryline swell '.split()
+THIN='strata helix draw tug crane cake dress scoop pinfall tide lander leap slice bloom dart'.split()
+
+for _i in THIN: NEW.pop(_i,None)

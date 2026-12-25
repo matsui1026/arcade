@@ -8,7 +8,7 @@ const NAMES=['ソラ','ミナ','レン','ユズ','カイ','ノア','ハル','リ
 let api=null,C=null,root=null,opt={n:'3',way:'cpu',lv:'1'},animT=0;
 const save=()=>{try{C?localStorage.setItem('cup-now',JSON.stringify(C)):localStorage.removeItem('cup-now')}catch(e){}};
 const game=id=>api.games.find(g=>g.id===id);
-const pool=n=>api.games.filter(g=>g.d3&&!g.co&&(g.max||2)>=n);
+const pool=n=>api.games.filter(g=>g.d3&&!g.co&&!g.ln/* 長い勝負は大会に入れない */&&(g.max||2)>=n);
 /* 種類が続かないように選ぶ */
 function draw(n,ppl,rnd=Math.random){const L=pool(ppl).slice(),o=[];while(o.length<n&&L.length){const last=o.length&&game(o[o.length-1]).cat,F=L.filter(g=>g.cat!==last),S=F.length?F:L,g=S[Math.floor(rnd()*S.length)];o.push(g.id);L.splice(L.indexOf(g),1)}return o}
 const points=(L,rank,ids,last)=>{const T=PT[Math.max(2,Math.min(4,rank.length))];rank.forEach((s,i)=>{const id=ids?ids[i]:s;L[id]=(L[id]||0)+(T[i]||0)*(last?2:1)})};

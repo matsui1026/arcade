@@ -23,6 +23,7 @@
      stage?:{sky,tilt,pad,...}           Stage3D.make への設定（side:true なら横から見る）
      on3d?:{名前:(S,K,me)=>{}}           効果音と同じ合図で出す粒や揺れ
      nolocal:true                       1 台で 2 人を出さない（手札などをかくすゲーム）
+     netMin:2                           別々の端末で始められる人数。min に足りない席は CPU が座る
      replay:true                         決着の瞬間をゆっくり見せる（時間切れで終わるゲームには付けない）
      predict?(S,me,input,dt)             みんなでのとき、自分の分だけ先に動かして見せる
    })
@@ -213,7 +214,7 @@ V.run=function(G){
     if(MAX>2)body+='<div class="cap">'+(G.coop?'いっしょに戦う仲間':'相手の数')+'</div>'+Kit.seg(ID+'-cpu',Array.from({length:MAX-1},(_,i)=>[String(i+1),(i+1)+' 人']),String(cpuN),v=>{cpuN=+v;Kit.store.set('arcade-'+ID+'-cpu',v)});
     body+='<div class="cap">'+(G.coop?'むずかしさ':'コンピューターの強さ')+'</div>'+Kit.seg(ID+'-lv',[['0','やさしい'],['1','ふつう'],['2',G.coop?'むずかしい':'つよい']],String(lv),v=>{lv=+v;Kit.store.set('arcade-'+ID+'-lv',v)});
     body+='<div class="cap">遊び方</div>'+Kit.list(G.help||[])+(!G.nolocal?'<p style="margin:-6px 4px 14px;font-size:13px">「1 台で 2 人」は'+(SIDE?'画面の左半分がプレイヤー 1、右半分がプレイヤー 2。':'端末をはさんで向かい合い、手前がプレイヤー 1、奥がプレイヤー 2。')+'</p>':'');
-    body+=Kit.list([['勝った回数',wins+' 回'],['みんなで','右上の「みんなで」から、別々の端末で '+MIN+(MAX>MIN?'〜'+MAX:'')+' 人']])+Kit.soundRow();
+    body+=Kit.list([['勝った回数',wins+' 回'],['みんなで','右上の「みんなで」から、別々の端末で '+(G.netMin||MIN)+(MAX>(G.netMin||MIN)?'〜'+MAX:'')+' 人']])+Kit.soundRow();
     Kit.sheet({title:G.title,text:G.lead||'',body,primary:{label:'はじめる',on:start},secondary:S&&S.ph==='play'?{label:'続ける',on:()=>{paused=false}}:null})}
   function pause(){if(online||!S||S.ph!=='play')return;menu()}
   Kit.onHide(()=>{if(!online&&S&&S.ph==='play'){paused=true;menu()}});
@@ -223,9 +224,9 @@ V.run=function(G){
   function seatNames(i){return i.seats.map((s,k)=>s.n||('P'+(k+1)))}
   const netOpts=(G.netOptions||[]).slice();
   if(G.cpuFill&&MAX>2)netOpts.push({k:'cpu',label:'空いた席',ch:[['0','人だけ'],['1','CPU で埋める']],d:'0'});
-  Net.init({game:ID,title:G.title,min:G.cpuFill?Math.max(2,MIN):MIN,max:MAX,mode:'live',options:netOpts,
+  Net.init({game:ID,title:G.title,min:G.netMin||(G.cpuFill?Math.max(2,MIN):MIN),max:MAX,mode:'live',options:netOpts,
     onStart(i){online=true;local=false;rec=[];rp=null;K&&K.zoom(1);controls();info=i;me=i.me;avs();names=seatNames(i);Kit.hideSheet();buf=[];fxSeen=0;shownEnd=-1;phase='run';paused=false;myIn.c=0;
-      let n=i.n;cpuSeats=[];if(G.cpuFill&&i.o&&i.o.cpu==='1'){while(n<MAX){cpuSeats.push(n);names.push('CPU');n++}}
+      let n=i.n;cpuSeats=[];if(n<MIN||G.cpuFill&&i.o&&i.o.cpu==='1'){while(n<MAX){cpuSeats.push(n);names.push('CPU');n++}}
       if(i.host){S=newMatch(n,i.o||{});S.cpus=cpuSeats.slice()}else{S=null}},
     onState(st,i){info=i;me=i.me;if(!st||typeof st!=='object'||!Array.isArray(st.p))return;
       if(buf.length&&buf[buf.length-1].s.mid!==st.mid){buf=[];fxSeen=0}
