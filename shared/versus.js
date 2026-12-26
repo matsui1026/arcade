@@ -126,7 +126,8 @@ V.run=function(G){
   function play(name){try{G.sfx&&G.sfx[name]&&G.sfx[name]()}catch(e){}}
   function burst3(name){if(!K)return;const f=G.on3d&&G.on3d[name];if(f)try{f(shownS||S,K,online?Math.max(0,me):0)}catch(e){console.error(e)}}
   let msgL=0,msgM=0,shownS=null,S0=null;/* S0：メニューの後ろに見せる盤 */
-  function newMatch(n,opts){rnd=Math.random;const s=G.init(n,opts||{},rnd);s.ph='count';s.cd=2.2;s.mid=(S&&S.mid||0)+1;s.fx=[];s.n=n;return s}
+  /* 試合の番号。メニューの後ろに見せる盤とも、前の試合とも重ならないようにする */let midN=Math.floor(Math.random()*9e5);
+  function newMatch(n,opts){rnd=Math.random;const s=G.init(n,opts||{},rnd);s.ph='count';s.cd=2.2;s.mid=++midN;s.fx=[];s.n=n;return s}
   function soloNames(n){if(local)return['プレイヤー 1','プレイヤー 2'];const out=['あなた'];for(let i=1;i<n;i++)out.push('CPU'+(n>2?' '+i:''));return out}
   function start(){const cu=(online=false,cup());Kit.hideSheet();info=null;me=0;if(cu){play2=!G.nolocal&&cu.way==='local';lv=cu.lv;cpuN=Math.min(MAX-1,3)}local=play2;rec=[];rp=null;const n=local?2:Math.max(MIN,Math.min(MAX,1+cpuN));names=soloNames(n);if(cu&&!local)names=cu.names().slice(0,n);avs();cpuSeats=[];
     if(!local)for(let i=1;i<n;i++)cpuSeats.push(i);Object.assign(myIn,newIn());Object.assign(in2,newIn());touches.clear();controls();S=newMatch(n,{lv});phase='run';paused=false;shownEnd=-1;stats();Kit.tone(660,.06)}
@@ -143,7 +144,7 @@ V.run=function(G){
   function frame(now){const dt=Math.max(0,Math.min(.05,(now-last)/1000||0));last=now;
     keyPoint(dt);
     const sim=S&&!paused&&phase==='run'&&(!online||(info&&info.host));
-    if(sim){acc+=dt;let k=0;while(acc>=1/60&&k<5){hostTick(1/60);acc-=1/60;k++}if(k===5)acc=0;
+    if(sim){acc+=dt;let k=0;while(acc>=1/60&&k<5){try{hostTick(1/60)}catch(e){console.error(e)/* 1 コマの失敗で画面ごと止めない */}acc-=1/60;k++}if(k===5)acc=0;
       if(online)Net.state(pack(S))}
     let D=S;
     if(online&&info&&!info.host){D=guestView(now);if(D&&G.predict&&D.ph==='play'&&me>=0)try{G.predict(D,me,inOut(),dt)}catch(e){}}

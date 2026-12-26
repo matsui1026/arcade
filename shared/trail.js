@@ -96,7 +96,7 @@ const mkUI=(kind,action,o={})=>{const two=kind==='pad';const Qf=t=>Math.min(t.W,
 
 /* ---------- 進行 ---------- */
 X.run=G=>{const C=G.C,ID=G.id,api=()=>window['__'+ID]||{};let D=[],mid=-1,shots=[],acc=0,own=null,seen=+Kit.store.get('arcade-'+ID+'-runs',0)||0;const lens=G.size||[2,1.1];
-  const fresh=S=>{if(S.mid===mid)return;mid=S.mid;D=S.p.map(()=>({c:null,f:null,v:null,t:0,go:0,sc:0,say:'',sT:0,dr:0,rs:0,mem:{}}));shots=[];acc=0;own=null};
+  const fresh=S=>{if(S.mid===mid&&D.length===S.p.length)return;mid=S.mid;D=S.p.map(()=>({c:null,f:null,v:null,t:0,go:0,sc:0,say:'',sT:0,dr:0,rs:0,mem:{}}));shots=[];acc=0;own=null};
   const mineIs=(S,i)=>{const a=api();return a.online?i===a.me:i===0||a.local&&i===1};
   const sfx=(n,i)=>{const f=G.sfx&&G.sfx[n];if(f)f()};
   const bestHuman=S=>{let b=-99;S.p.forEach((p,i)=>{if(!D[i].cpu)b=Math.max(b,p.s)});return b};
