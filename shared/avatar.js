@@ -11,10 +11,10 @@ const OPT={aw:1,ah:1,free:true,alpha:true,fov:26,shadow:4,noFloor:1,sunI:2.5};
 let St=null,q=[],busy=false,off=0;
 function stage(){if(St)return St;const h=document.createElement('div');h.style.cssText='position:fixed;left:-400px;top:0;width:180px;height:180px;pointer-events:none';document.body.appendChild(h);const K=Stage3D.make(h,OPT);K.setCam(0,2.6,8.4,0,1.55,0);K.sunAt(0,1,0);return St={h,K,p:{}}}
 function drop(){if(!St)return;try{St.K.renderer.dispose();St.K.renderer.forceContextLoss()}catch(e){}St.h.remove();St=null}
-async function run(){if(busy)return;busy=true;try{await lib();if(!Stage3D.supported())return;const s=stage();clearTimeout(off);await new Promise(r=>setTimeout(r,60));
+async function run(){if(busy)return;busy=true;try{await lib();if(!Stage3D.supported()){q.length=0;/* 3D が使えない端末では絵を出さない。残したままだと下の finally で呼び直し続けて画面が固まる */return}const s=stage();clearTimeout(off);await new Promise(r=>setTimeout(r,60));
     while(q.length){const [k,code,color]=q.shift();const w=s.p[color]||(s.p[color]=s.K.pawn(color,1,{yaw:-.32}));for(const c in s.p)s.p[c].g.visible=s.p[c]===w;s.K.dress(w,code);w.pose(.016,0,null,{});s.K.render(.016);mem[k]=s.K.cv.toDataURL('image/png');
       if(k===mine()){try{localStorage.setItem(KEY,JSON.stringify({c:k,u:mem[k]}))}catch(e){}}const L=wait[k]||[];delete wait[k];for(const f of new Set(L))try{f()}catch(e){console.error(e)}}
-    off=setTimeout(drop,1500)}catch(e){console.warn(e)}finally{busy=false;if(q.length)run()}}
+    off=setTimeout(drop,1500)}catch(e){q.length=0;console.warn(e)}finally{busy=false;if(q.length)run()}}
 const key=(c,col)=>c+col,mine=()=>key(Kit.AV.mine(),COL[0]);
 function img(code,color,cb){code=Kit.AV.ok(code);const k=key(code,color||COL[0]);if(mem[k])return '<img class="avi" alt="" src="'+mem[k]+'">';if(!wait[k]){wait[k]=[];q.push([k,code,color||COL[0]]);setTimeout(run,0)}if(cb)wait[k].push(cb);return''}
 
