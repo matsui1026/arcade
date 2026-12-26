@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Arcade</title>
-<meta name="description" content="スマートフォンで遊べるミニゲーム 149 本。友だちやオンラインの相手と同時に対戦できます。">
+<meta name="description" content="スマートフォンで遊べるミニゲーム 164 本。友だちやオンラインの相手と同時に対戦できます。">
 <meta name="theme-color" content="#efeaff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d0b1c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icon-180.png"><link rel="icon" type="image/png" href="assets/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Arcade"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="shared/apple.css">
@@ -144,9 +144,9 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
     <button class="feature" id="feature" aria-label="今日のゲームを開く"></button>
     <section class="goals" id="goals" aria-label="今日の目標"></section>
     <section id="recentSec" hidden><h2>続けて遊ぶ</h2><div class="recent" id="recent"></div></section>
-    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 10 本</h2><p class="sub2">対戦 10 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
-    <div class="shelf" tabindex="0" aria-label="新着の 10 本"></div></section>
-    <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 69 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
+    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 25 本</h2><p class="sub2">ひとり用 8 本、対戦 16 本、協力 1 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
+    <div class="shelf" tabindex="0" aria-label="新着の 25 本"></div></section>
+    <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 76 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="3D 対戦アリーナ"></div></section>
     <section class="shelf-sec" data-shelf="mp"><div class="shelf-head"><div><h2>みんなで遊ぶ</h2><p class="sub2">同時対戦、対局、スコア勝負</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="みんなで遊ぶ"></div></section>
@@ -453,6 +453,21 @@ const G=[
  {id:'latch',cat:'puzzle',img:1,name:'Latch',genre:'脱出ゲーム',tag:'道具と手がかりをつなぎ、三つの部屋から出る。',unit:'星'},
  {id:'blaze',cat:'action',d3:1,nl:1,max:4,mp:2,co:1,name:'Blaze',genre:'協力消防',tag:'燃える建物へ入り、水で道をひらき、人を運び出す。',unit:'勝'},
  {id:'roof',cat:'action',d3:1,max:4,mp:2,name:'Rooftop',genre:'パルクール競走',tag:'跳んで、すべって、壁を走る屋上の一直線。',unit:'勝'},
+ {id:'helio',cat:'puzzle',img:1,isNew:1,name:'Helio',genre:'光のタワーディフェンス',tag:'一本の光を鏡で折り、押しよせる影を焼きはらう。',unit:'星'},
+ {id:'arcana',cat:'puzzle',img:1,isNew:1,name:'Arcana',genre:'カードで登る塔',tag:'森・炎・水の順につなぎ、手札を育てて 18 階へ。',unit:'階'},
+ {id:'express',cat:'vehicle',img:1,isNew:1,name:'Express',genre:'電車の運転',tag:'信号と坂を読み、ホームの印にぴたりと止める。',unit:'星'},
+ {id:'autoball',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Autoball',genre:'車のサッカー',tag:'噴射と宙返りで、大きな球をゴールへ打ち込む。',unit:'勝'},
+ {id:'snap',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Snap',genre:'アメフトの司令塔',tag:'作戦を選び、空いた味方へ投げ、そのまま走る。',unit:'点'},
+ {id:'isles',cat:'puzzle',d3:1,max:4,mp:2,isNew:1,name:'Isles',genre:'島の奪い合い',tag:'風を読んで船団を送り、海の島を塗りかえる。',unit:'勝'},
+ {id:'graze',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Graze',genre:'弾返しシューティング',tag:'ぎりぎりでかわし、指を離してまとめて返す。',unit:'点'},
+ {id:'periscope',cat:'action',d3:1,nl:1,max:4,mp:2,isNew:1,name:'Periscope',genre:'潜水艦の探り合い',tag:'音で居場所をさぐり、魚雷の行く先を読む。',unit:'勝'},
+ {id:'movers',cat:'action',d3:1,max:4,mp:2,co:1,isNew:1,name:'Movers',genre:'協力引っ越し',tag:'重い家具を息を合わせて運び、戸口を抜ける。',unit:'勝'},
+ {id:'barrage',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Barrage',genre:'玉の雨ブロック崩し',tag:'一斉に放ち、落ちる玉を皿で受けてもう一撃。',unit:'点'},
+ {id:'koikoi',cat:'puzzle',d3:1,nl:1,ln:1,max:2,mp:2,isNew:1,name:'Koikoi',genre:'花札',tag:'役を作り、あがるか、もっと上をねらうか。',unit:'勝'},
+ {id:'meteor',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Meteor',genre:'流星の迎撃',tag:'落ちる先を読み、爆風の連鎖で町を守る。',unit:'点'},
+ {id:'swirl',cat:'puzzle',d3:1,nl:1,max:4,mp:2,isNew:1,name:'Swirl',genre:'宝石の対戦パズル',tag:'四つ回してそろえ、連鎖で相手に石を送る。',unit:'勝'},
+ {id:'gateball',cat:'sports',d3:1,max:2,mp:2,isNew:1,name:'Gateball',genre:'ゲートボール',tag:'三つの門を通し、相手の球をはじき出す。',unit:'勝'},
+ {id:'fold',cat:'puzzle',img:1,isNew:1,name:'Fold',genre:'折り紙パズル',tag:'角をつまんで折り、手本と同じ形に仕上げる。',unit:'星'},
  {id:'sled',cat:'vehicle',d3:1,max:4,mp:2,isNew:1,name:'Sled',genre:'街のソリ競走',tag:'雪の街の坂を駆けおり、雪玉で前の人を止める。',unit:'勝'},
  {id:'schuss',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Schuss',genre:'スキークロス',tag:'かがんで速く、跳んで抜き、肩で押し合う。',unit:'勝'},
  {id:'flume',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Flume',genre:'ウォータースライダー',tag:'壁を高く登って加速し、近道へ飛びこむ。',unit:'勝'},
