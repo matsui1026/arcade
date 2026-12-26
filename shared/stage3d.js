@@ -293,6 +293,7 @@ varying vec3 cN,cV,cP;float ch(vec3 p){return fract(sin(dot(p,vec3(12.98,78.23,3
     for(let i=waves.length-1;i>=0;i--){const w=waves[i];w.t+=dt*2.6;const s=w.r*(1-Math.pow(1-Math.min(1,w.t),3))+.2;w.m.scale.set(s,s,s);w.m.material.opacity=Math.max(0,.85*(1-w.t));if(w.t>=1){S.remove(w.m);w.m.geometry.dispose();w.m.material.dispose();waves.splice(i,1)}}
     shake=Math.max(0,shake-dt*1.4);cam.position.copy(base);if(shake>0&&!K.calm){cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake}cam.lookAt(look);if(roll)cam.rotateZ(roll);
     WT.value=(WT.value+Math.min(.05,dt||.016))%600;if(dome){dome.visible=!S.background;const f=dome.material.uniforms.fg.value;if(S.fog){f.set(S.fog.color.r,S.fog.color.g,S.fog.color.b,.85)}else f.w=0}
+    if(K.views){/* 画面を上下に分けて 2 人分を描く。views=[手前の人のカメラ, 奥の人のカメラ] */const h2=Math.floor(H/2);R.setScissorTest(true);K.views.forEach((f,i)=>{cam.aspect=W/h2;cam.updateProjectionMatrix();f(W,h2);const y=i?H-h2:0;R.setViewport(0,y,W,h2);R.setScissor(0,y,W,h2);R.render(S,cam)});R.setScissorTest(false);R.setViewport(0,0,W,H);if(dt>0)adapt();return}
     if(LV[q][1]&&POST)POST.render(S,cam,K.glow,q<1&&!o.noAO?(K.ao==null?.9:K.ao):0,K.aoR||.03);else R.render(S,cam);
     if(dt>0)adapt()};
   /* 空の指定があり、光る世界（宇宙・水中など）でなければ写真の空にする */

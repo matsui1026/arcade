@@ -26,6 +26,7 @@
      netMin:2                           別々の端末で始められる人数。min に足りない席は CPU が座る
      replay:true                         決着の瞬間をゆっくり見せる（時間切れで終わるゲームには付けない）
      predict?(S,me,input,dt)             みんなでのとき、自分の分だけ先に動かして見せる
+     （trail.js）                         myIn.f / myIn.b があれば入力と一緒に送る。f 指のはじき、b 自分の端末で動かした自分の様子
    })
    ひとり／1 台で 2 人（盤の手前と奥、横から見るゲームは左右に分かれて同時に操作）／みんなで（別々の端末）
 */
@@ -116,7 +117,7 @@ V.run=function(G){
     const a=mk(myIn,local?0:null);a.id='vsA';ctlBox.appendChild(a);
     if(local){const b2=mk(in2,1,SIDE?'':'vsA2');if(SIDE)ctlBox.appendChild(b2);else board.appendChild(b2)}}
   controls();
-  function inOut(){return{k:myIn.k,x:r3(myIn.x),y:r3(myIn.y),a:myIn.a,c:myIn.c,px:r3(myIn.px),py:r3(myIn.py),p:myIn.p,z:online&&info&&!info.host&&shownS&&shownS.tt>0?r3(shownS.tt):undefined}}
+  function inOut(){return{k:myIn.k,x:r3(myIn.x),y:r3(myIn.y),a:myIn.a,c:myIn.c,px:r3(myIn.px),py:r3(myIn.py),p:myIn.p,f:myIn.f,pt:online?undefined:myIn.pt,b:myIn.b,z:online&&info&&!info.host&&shownS&&shownS.tt>0?r3(shownS.tt):undefined}}
   function sendIn(){if(online&&info&&!info.host&&me>=0)Net.input(inOut())}
   const NONE={k:0,x:0,y:0,a:0,c:0,px:AW/2,py:AH/2,p:0};
 

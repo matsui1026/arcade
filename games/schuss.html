@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Schuss</title>
+<meta name="description" content="こぶと雪の壁とジャンプ台のコースを、4 人が同時に滑る 3D スキーレース。2〜4 人で同時に。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:64px;font-size:18px;touch-action:none}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">スキークロス</div><h1>Schuss</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Schuss の画面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/body.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/arena.js"></script>
+<script src="../shared/world.js"></script>
+<script src="../shared/versus.js"></script>
+<script src="../shared/trail.js"></script>
+<script>
+{
+/* スキークロス：指で押さえている間はエッジを立てて曲がり、離すとしゃがんで直滑降。どこで手を放すかの勝負 */
+const {cl,mix,sm}=Trail,PI=Math.PI,H=Human,P=H.pose,R=Kit.rng('schuss-9');
+const segs=[[70,0,17,6],[60,58,13,6.4],[40,0,10,5.6],[80,-96,17,6.6],[90,0,26,5.6],[70,70,15,6.4],[60,-54,12,6],[110,0,33,6],[80,104,17,6.8],[60,0,15,5.6],[70,-80,14,6.6],[70,58,14,6],[130,0,40,6.4],[80,-88,17,6.8],[60,40,12,6],[130,0,34,7]];
+/* こぶの列 [始まり, 終わり, 間, 高さ] と、ジャンプ台 */
+const ROLL=[[172,232,12,.75],[482,540,14.5,.95],[842,890,12,.8],[1010,1050,13,.8]];
+const kicks=[[268,2.0],[316,1.7],[560,2.5],[755,1.8],[985,2.7],[1220,2.9]].map(([s,h])=>({s,d:0,w:15,l:9.5,h}));
+let C;C=Trail.course({segs,kicks,bank:9,relief(s,d,c){const w=c.w(s),k=c.k(s),o=Math.abs(d)-w;let y=0;/* 曲がりの外側は、せり上がった雪の壁 */const out=-Math.sign(k)*d,t=cl(Math.abs(k)*75,0,1);if(out>w*.25)y+=t*Math.pow((Math.min(out,w+1.2)-w*.25)/w,2)*3.1;for(const q of ROLL)if(s>q[0]&&s<q[1])y+=(1-Math.cos((s-q[0])/q[2]*2*PI))*.5*q[3];if(o>0)y+=Math.min(1.4,o*.35);if(o>6)y+=(o-6)*(.32+.12*Math.sin(s*.031+Math.sign(d)*2));return y}});
+const PAD=[];for(let s=120,i=0;s<C.L-80;s+=94,i++){const d=((i*7)%5-2)*1.7;PAD.push({s,d,n:i})}Trail.items(PAD);
+Trail.run({id:'schuss',title:'Schuss',C,action:'肩でおす',size:[1.7,1.05],draft:1,shove:1.15,flat:['#d5e6f5','#ffffff'],
+  lead:'4 人で同時に滑るスキークロス。指を置くと曲がり、離すとしゃがんで加速する。',
+  help:[['曲がる','指を置いて左右へずらす。エッジを立てる間は少し遅い'],['しゃがむ','指を離すと直滑降。いちばん速いが、向きは変えられない'],['雪の壁','曲がりの外側のせり上がりに乗ると、速さが落ちない'],['跳ぶ','こぶの頂上で上へはじくと、次のこぶを飛びこえる'],['着地','下り坂に合わせて降りると、加速する'],['肩でおす','並んだ相手をボタンで横へ押し出す']],
+  tips:[[4,'指を置いて左右へずらすと曲がる'],[8,'まっすぐな所では、指を離してしゃがむ'],[(p,S)=>S.p.some(q=>q!==p&&Math.abs(q.s-p.s)<2.4&&Math.abs(q.d-p.d)<3),'並んだらボタンで押し出す'],[(p,S,m)=>ROLL.some(q=>p.s>q[0]-12&&p.s<q[1]),'こぶの頂上で上へはじく']],
+  me(p){p.cr=0;p.sp=0;p.pc=0;p.ps=0},
+  step(p,I,dt,E){if(p.sp>0)p.sp-=dt;if(p.pc>0)p.pc-=dt;if(p.ps>0)p.ps-=dt;const free=!E.down&&Math.abs(I.x)<.05&&!E.done;p.cr+=((free?1:0)-p.cr)*Math.min(1,dt*5);if(E.fl===1&&!E.done)p.jq=.16;
+    const k=C.k(p.s),w=C.w(p.s),out=-Math.sign(k)*p.d,wall=Math.abs(k)>.006&&out>w*.42&&p.g;p.wl=wall?1:0;const j=p.jq>0&&p.g;
+    Trail.ride(p,p.sp>0?I.x*.3:I.x,dt,E,{turn:2.9,amax:.95,back:2.6,out:wall?.24:.5,g:18,slope:.6,top:23+p.cr*5.2+(wall?3:0),acc:.6,fric:.3+(p.cr<.3?.18*Math.abs(I.x):0),hop:5.2,air:.35,boost:1.26,stick:1.1,min:3});if(j)E.fx('jump');
+    if(p.land&&p.at>.32){const sl=C.g(p.s+2);if(p.land<5.2&&p.at>.45){E.boost(.75);E.say('きれいな着地！','#7dffb0');E.fx('nice')}else if(p.land>11){p.v*=.8;E.say('着地が重い','#ffb199')}E.fx('land')}
+    const o=Trail.edge(p,dt,E,{pad:.4,slow:.85});if(o>1.5&&p.v>14&&p.sp<=0){p.sp=.9;p.v*=.62;E.say('ネットに当たった','#ffb199');E.fx('crash');E.buzz(40)}if(Math.abs(p.d)>w+1.2){p.d=Math.sign(p.d)*(w+1.2);p.vd=0}
+    if(E.done)return;PAD.near(p.s,q=>{if(p.lp!==q.n&&Math.abs(q.s-p.s)<1.5&&Math.abs(q.d-p.d)<1.35&&p.h<.8){p.lp=q.n;E.boost(.9);E.fx('boost')}});
+    if(E.act&&p.pc<=0){p.pc=1.5;p.ps=.35;let sd=Math.sign(I.x)||1,b=3.6;E.S.p.forEach((q,j)=>{if(j!==E.i&&Math.abs(q.s-p.s)<2.6&&Math.abs(q.d-p.d)<b){b=Math.abs(q.d-p.d);sd=Math.sign(q.d-p.d)||1}});p.vd=sd*7.5;p.pd=sd;E.fx('shove')}},
+  think(p,S,i,lv,rnd,m,D){m.t=D.t;const x=Trail.drive(p,m,lv,rnd,C,{good:[PAD],turn:2.9,out:.5}),r={x,p:1};const k=Math.abs(C.k(p.s+p.v*.5));if(k<.007&&Math.abs(p.a)<.12&&Math.abs(p.d)<C.w(p.s)-1.6&&Math.abs(x)<.28&&(lv||Math.sin(m.t)>.0)){r.x=0;r.p=0}
+    if(p.g&&lv>0)for(const q of ROLL)if(p.s>q[0]&&p.s<q[1]-q[2]){const u=((p.s-q[0])/q[2])%1;if(u>.4&&u<.5&&!m.mis)m.fl=1}m.cd=(m.cd||2)-1/60;if(m.cd<=0&&p.pc<=0&&S.p.some((q,j)=>j!==i&&Math.abs(q.s-p.s)<1.8&&Math.abs(q.d-p.d)<2.2)){m.cd=[6,3.5,2][lv]+rnd()*2;if(rnd()<.6)m.act=1}return r},
+  gauge:p=>[p.cr,'#7dffb0',p.cr>.6?'直滑降':'エッジ'],
+  cam:(v,p)=>({back:5.4+p.v*.05,up:2.75-p.cr*.25,ahead:11,look:.4,fov:51+p.cr*4,roll:-v.a*.13,ak:.38}),
+  stage:{fog:'#dcecfa',fogNear:90,fogFar:700,shadow:19},
+  scene(K,V,C){const T=K.T;Arena.sky(K,'snow');K.scene.fog.color.set('#d6e6f6');K.sun.position.set(-16,18,8);
+    const sn=K.photo(new T.MeshStandardMaterial({vertexColors:true,roughness:.75}),'snow',{amt:.6,nrm:1,tri:1});const N=World.noise;
+    Trail.ribbon(K,C,{step:1.5,cross:s=>{const w=C.w(s);return[-75,-48,-28,-w-6,-w-2,-w,-w*.75,-w*.5,-w*.25,0,w*.25,w*.5,w*.75,w,w+2,w+6,28,48,75]},mat:sn,fit:1,skirt:60,yf:(s,d)=>C.Y(s,d)+(Math.abs(d)>20?(N(s*.03,d*.05+9)-.35)*Math.min(12,(Math.abs(d)-20)*.35):0),paint(c,s,d,j,up){const w=C.w(s),a=Math.abs(d);c.set(a<=w?'#dce9fa':'#f3f8ff');if(a<=w&&j%2)c.set('#cddef4');if(ROLL.some(q=>s>q[0]&&s<q[1])&&a<=w){const q=ROLL.find(q=>s>q[0]&&s<q[1]),u=((s-q[0])/q[2])%1;if(u>.36&&u<.56)c.set('#6fb2f2')}for(const k of kicks)if(a<=w&&s>k.s-2.6&&s<=k.s)c.set('#ff6a4d');if(up<.7&&a>w+8)c.set('#8d97a8')}});
+    /* 台のふち、旗門、ネット */const L1=[],L2=[],PO=[],FA=[];for(let s=24;s<C.L;s+=30){const w=C.w(s)+.5,i=Math.round(s/30);for(const e of [-1,1]){PO.push([s,e*w,.85]);(i%2?L1:L2).push([s,e*(w+.05),1.25,1,1,1,0])}}
+    const pg=new T.CylinderGeometry(.045,.045,2,8);Trail.place(K,C,pg,Trail.flat(K,'#f4f6fb',.4),PO);const fg=new T.PlaneGeometry(1.15,.75),fm=c=>K.std(c,.7,0,{side:T.DoubleSide,emissive:c,emissiveIntensity:.12});Trail.place(K,C,fg,fm('#e8344a'),L1);Trail.place(K,C,fg,fm('#2468e0'),L2);
+    const nt=K.tex(64,64,c=>{c.clearRect(0,0,64,64);c.strokeStyle='#f0522e';c.lineWidth=5;for(let i=-1;i<4;i++){c.beginPath();c.moveTo(i*21,0);c.lineTo(i*21+64,64);c.moveTo(i*21+64,0);c.lineTo(i*21,64);c.stroke()}},[1,1]);const nm=new T.MeshBasicMaterial({map:nt,transparent:true,alphaTest:.3,side:T.DoubleSide,color:'#ffd9cc'});
+    for(const e of [-1,1])for(let a=0;a<C.L;a+=60){const A=[],U=[],I=[],o={};let n=0;for(let s=a;s<=a+60;s+=3){const d=e*(C.w(s)+1.25);C.at(s,d,0,o);A.push(o.x,o.y-.05,o.z,o.x,o.y+1.15,o.z);U.push(s*.9,0,s*.9,1.1);if(n){const q=n*2;I.push(q-2,q-1,q,q-1,q+1,q)}n++}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(A,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setIndex(I);K.scene.add(new T.Mesh(g,nm))}
+    const pm=new T.MeshBasicMaterial({map:K.tex(64,64,x=>{x.fillStyle='#ffb21f';x.fillRect(0,0,64,64);x.fillStyle='#fff6d8';for(let i=0;i<3;i++){x.beginPath();x.moveTo(8,24+i*20);x.lineTo(32,6+i*20);x.lineTo(56,24+i*20);x.lineTo(56,32+i*20);x.lineTo(32,14+i*20);x.lineTo(8,32+i*20);x.fill()}})});for(const o of PAD){const g=new T.Group(),m=new T.Mesh(new T.PlaneGeometry(2.1,2.8),pm);m.rotation.set(-PI/2,0,PI);g.add(m);C.pose(g,o.s,o.d,.08);K.scene.add(g)}
+    const TR=[];for(let s=-40;s<C.L+90;s+=2.3){const e=R()<.5?-1:1;TR.push([s,e*(C.w(s)+5+R()*R()*46),.8+R()*.9])}Trail.trees(K,C,TR.filter(q=>Math.abs(q[1])>8),{col:'#4a7a62',snow:1});
+    const FN=[];for(let s=0;s<C.L+30;s+=1.6+R()*2.4)if(s>C.L-70||kicks.some(k=>Math.abs(s-k.s-8)<14))for(const e of [-1,1])FN.push([s,e*(C.w(s)+2.4+R()*2)]);const cr=Trail.fans(K,C,FN);
+    /* 山なみ */const o={};for(let i=0;i<13;i++){C.at(C.L*(i/12)*1.15,(i%2?-1:1)*(420+R()*120),0,o);const h=95+R()*90,m=K.mesh(K.peak(110+R()*50,h,'#8791a3',i+3,.32),K.photo(new T.MeshStandardMaterial({vertexColors:true,roughness:.95}),'rock',{obj:1,s:12,amt:.7}),false);yE=C.cy(C.L)-30,HH=h+Math.max(0,o.y-yE)*.6;m.scale.set(2.5,HH/h,2.5);m.position.set(o.x,yE+HH/2,o.z);K.scene.add(m)}
+    Trail.gate(K,C,0,'S C H U S S',['#2468e0','#3ac0ff']);Trail.gate(K,C,C.L,'G O A L',['#e8344a','#ffb02e']);
+    const dust=Arena.spray(K,{n:320,size:.4,color:'#ffffff',g:5,life:.75,op:.7});
+    const pose=(c,l)=>P({hip:[0,mix(-.2,-.4,c),mix(-.02,-.12,c)],hr:[mix(.35,.95,c),0,l*-.1],sp:[mix(.25,.55,c),0,l*-.12],look:[mix(-.1,-.95,c),0],lf:[.13,l>0?.05:0,.02],rf:[-.13,l<0?.05:0,.02],ty:[0,0],lh:[mix(.42,.14,c),mix(-.22,-.12,c),mix(.4,.52,c)],rh:[mix(-.42,-.14,c),mix(-.22,-.12,c),mix(.4,.52,c)],fist:1});
+    const AIR=P({hip:[0,-.32,-.08],hr:[.6,0,0],sp:[.4,0,0],look:[-.6,0],lf:[.14,.2,.08],rf:[-.14,.2,.08],ty:[0,0],lh:[.55,-.1,.3],rh:[-.55,-.1,.3],fist:1}),HIT=P({hip:[0,-.35,-.2],hr:[-.3,0,.35],sp:[-.1,.2,.3],lf:[.2,.1,.1],rf:[-.2,0,0],ty:[0,0],lh:[.6,.45,.1],rh:[-.6,.1,.3]}),JOY=P({hip:[0,-.05,0],lf:[.14,0,0],rf:[-.14,0,0],ty:[0,0],lh:[.35,.6,.1],rh:[-.35,.6,.1],fist:1}),SV=e=>P({hip:[e*-.12,-.3,0],hr:[.4,0,e*.35],sp:[.25,e*-.4,e*.2],look:[-.2,0],lf:[.16,0,.02],rf:[-.16,0,.02],ty:[0,0],lh:[.36,-.2,.35],rh:[-.36,-.2,.35],fist:1});const S1=SV(1),S2=SV(-1);
+    return{make(i,c){const g=new T.Group(),b=new T.Group();g.add(b);K.scene.add(g);const h=H.make(K,H.look(i*2+1,{hat:'goggle',hatC:c,lens:'#ffcf5a',kit:{shirt:c,sleeve:2,shorts:['#1c2740','#2a2230','#20302a','#33281c'][i],pants:1,shoes:'#e8ebf2',glove:'#1c1f28',num:i+1}}));b.add(h.g);h.g.position.y=.07;
+        const sk=[1,-1].map(e=>{const q=new T.Group();q.add(K.slab(.1,1.55,.025,.05,K.std(c,.3,.2),.008));const t=K.mesh(new T.BoxGeometry(.1,.02,.24),K.std(c,.3,.2));t.position.set(0,.07,.86);t.rotation.x=-.5;q.add(t);q.position.set(e*.13,.03,.08);b.add(q);return q});const pl=[1,-1].map(e=>{const q=K.mesh(new T.CylinderGeometry(.012,.012,1.1,6),K.std('#d9dee8',.3,.6));b.add(q);return q});const v0=new T.Vector3();const o={};
+        return{g,h,update(v,p,dt,S){H.seat(K,h,i);const hit=p.sp>0,e=-v.a-cl(((p.vd||0))*.03,-.3,.3);v.ln=(v.ln||0)+((cl(v.a*1.1,-1,1))-(v.ln||0))*Math.min(1,dt*10);C.pose(g,v.s,v.d,v.h,v.a,{air:p.g?0:.5,pitch:p.g?0:cl(-p.vy*.03,-.25,.3)});b.rotation.set(0,hit?Math.sin(p.sp*7)*1.2:0,p.g?v.ln*.55:v.ln*.2,'YXZ');h.base(p.fn?JOY:hit?HIT:p.ps>0?(p.pd>0?S2:S1):p.g?pose(p.cr,v.ln):AIR,p.g?12:9);h.update(dt);
+          const P0=h.P;sk[0].position.y=.03+P0[24];sk[1].position.y=.03+P0[27];sk[0].position.z=.08+P0[25];sk[1].position.z=.08+P0[28];b.updateMatrixWorld(true);pl.forEach((q,j)=>{h.hand(j,v0);b.worldToLocal(v0);q.position.set(v0.x,v0.y-.12+p.cr*.1,v0.z-.42);q.rotation.x=1.15+p.cr*.25});
+          if(S.ph==='play'&&p.g&&p.v>7&&Math.random()<.25+Math.abs(v.ln)*1.6){C.at(v.s-.6,v.d-Math.sign(v.ln)*.3,0,o);dust(o.x,o.y+.08,o.z,1+(Math.abs(v.ln)*6|0),1.5+Math.abs(v.ln)*4,1,.4)}if(p.land&&!this.l){C.at(v.s,v.d,0,o);dust(o.x,o.y+.1,o.z,18,4,.8,1)}this.l=!!p.land}}},
+      tick(S,dt){if(S.p.some(p=>p.s>C.L-80||kicks.some(k=>Math.abs(k.s-p.s)<14)))cr.cheer(.6)}}},
+  sfx:{jump(){Kit.hiss({f:700,to:1700,d:.14,v:.14})},land(){Kit.thump(.6);Kit.hiss({f:1000,to:400,d:.2,v:.18})},nice(){Kit.tone(784,.08,'triangle',.07);Kit.tone(1175,.12,'triangle',.06)},crash(){Kit.thump(1);Kit.hiss({f:600,d:.3,v:.2})},shove(){Kit.hiss({f:400,to:900,d:.12,v:.2});Kit.thump(.5)}}});
+}
+</script>
+</body>
+</html>
