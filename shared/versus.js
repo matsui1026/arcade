@@ -44,10 +44,10 @@ function lerp(a,b,k){
 /* 相手の強さは 8 段。0〜3 は「やさしい」頭脳、4・5 は「ふつう」、6・7 は「つよい」。
    弱い段ほど、反応が遅れ（d コマ）、ときどき手が止まる（g）。どのゲームの CPU にも同じようにかかる */
 const STEP=[[0,11,.42],[0,7,.26],[0,3,.1],[0,0,0],[1,4,.08],[1,0,0],[2,4,.06],[2,0,0]];
-V.STEP=STEP;V.brain=(G,S,i,k,rnd)=>{const [lv,d,g]=STEP[k],o=G.cpu(S,i,lv,rnd);if(!d||G.even)return o;
+V.STEP=STEP;V.brain=(G,S,i,k,rnd)=>{const [lv,d,g]=STEP[k],o=G.cpu(S,i,lv,rnd,k);if(!d||G.even)return o;
   const M=S.p[i],q=M._q||(Object.defineProperty(M,'_q',{value:{a:[],h:0,t:0},enumerable:false}),M._q);q.a.push(Object.assign({},o));
   const dd=Math.min(d,G.lagMax==null?99:G.lagMax);let v=q.a.length>dd?q.a[q.a.length-1-dd]:q.a[0];if(q.a.length>dd+1)q.a.shift();
-  if(q.h>0){q.h--;v=q.l?Object.assign({},q.l,{x:q.l.x*.3||0,y:q.l.y*.3||0}):v}else{q.l=v;if(++q.t>40){q.t=0;if(rnd()<g)q.h=14+rnd()*22|0}}return v};
+  if(q.h>0){q.h--;v=q.l?Object.assign({},q.l,{x:q.l.x*.3||0,y:q.l.y*.3||0}):v}else{q.l=v;if(!G.steady&&++q.t>40){q.t=0;if(rnd()<g)q.h=14+rnd()*22|0}}return v};
 V.run=function(G){
   const $=id=>document.getElementById(id);
   const ID=G.id,AW=G.aw||1,AH=G.ah||1,MIN=G.min||2,MAX=G.max||4;

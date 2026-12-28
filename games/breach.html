@@ -49,9 +49,9 @@ Versus.run({id:'breach',title:'Breach',min:2,max:4,aw:AW,ah:AH,cpuDef:1,cpuFill:
  lead:'回る要塞を四方から囲み、球を打ち返して崩す協力ゲーム。中心の核をこわせば次の面へ。',
  help:[['動かす','指で板を左右に動かす。自分の辺を守る'],['ねらう','板のはしに当てるほど、角度がつく'],['核','まわりのブロックがなくなると、つつみがひらく。すき間からもねらえる'],['落とす','球をのがすと、全員の命がひとつ減る'],['道具','青＝広い板、黄＝球がふえる、赤＝貫通、緑＝命']],
  rot:(me)=>[0,Math.PI,-Math.PI/2,Math.PI/2][me]||0,
- init(n,o){const S={p:[],life:(n>2?2:1)+Math.round(n*2.3),lvN:LV.length,pts:0,msg:'',msgT:0,done:0,win:0,df:o.lv==null?1:+o.lv};for(let i=0;i<n;i++)S.p.push({k:span(i)/2,w:0,st:0,h:0});stage(S,0);return S},
+ init(n,o){const S={p:[],life:(n>2?2:1)+Math.round(n*2.3)+(o.lv==0?4:o.lv==2?0:1),lvN:LV.length,pts:0,msg:'',msgT:0,done:0,win:0,df:o.lv==null?1:+o.lv};for(let i=0;i<n;i++)S.p.push({k:span(i)/2,w:0,st:0,h:0});stage(S,0);return S},
  step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;if(S.done)return;S.T+=dt;if(S.cl>0){S.cl-=dt;if(S.cl<=0){if(S.lv+1>=LV.length){S.win=1;S.done=1;fx('win')}else{stage(S,S.lv+1);fx('next')}}return}
-  const n=S.p.length,L=LV[S.lv],spd=(.56+S.lv*.035)*(.88+S.df*.12);
+  const n=S.p.length,L=LV[S.lv],spd=(.56+S.lv*.035)*(.7+S.df*.16);
   S.p.forEach((p,i)=>{const v=ins[i]||{},t=i<2?v.px:v.py,s=span(i),w=PW*(p.w>0?1.5:1)/2;p.w=Math.max(0,p.w-dt);p.st=Math.max(0,p.st-dt);p.h=Math.max(0,p.h-dt*4);if(p.st>0)return;const q=cl(+t||s/2,w+.03,s-w-.03);p.k+=cl(q-p.k,-2.4*dt,2.4*dt)});
   if(L.gun){S.gt-=dt;if(S.gt<=0){S.gt=L.gun*(1.2-S.df*.15);const i=Math.floor(R()*n),[x,y]=pos(i,S.p[i].k),a=Math.atan2(y-CY,x-CX);S.sh.push([CX+Math.cos(a)*.09,CY+Math.sin(a)*.09,Math.cos(a)*.3,Math.sin(a)*.3]);fx('gun')}}
   S.sh=S.sh.filter(s=>{s[0]+=s[2]*dt;s[1]+=s[3]*dt;for(let i=0;i<n;i++){const [x,y]=pos(i,S.p[i].k),w=PW*(S.p[i].w>0?1.5:1)/2;const a=i<2?s[0]-x:s[1]-y,b=i<2?s[1]-y:s[0]-x;if(Math.abs(b)<.022&&Math.abs(a)<w){S.p[i].st=1.1;S.lx=s[0];S.ly=s[1];fx('stun');return false}}return s[0]>-.05&&s[0]<1.05&&s[1]>-.05&&s[1]<AH+.05});
@@ -72,7 +72,7 @@ Versus.run({id:'breach',title:'Breach',min:2,max:4,aw:AW,ah:AH,cpuDef:1,cpuFill:
    if(Math.abs(b[2])<spd*.06)b[2]+=(R()-.5)*.05;if(Math.abs(b[3])<spd*.06)b[3]+=(R()-.5)*.05;const m=Math.hypot(b[2],b[3])||1;b[2]*=spd/m;b[3]*=spd/m;
    if(b[0]<-.04||b[0]>AW+.04||b[1]<-.04||b[1]>AH+.04)out.push(b)});
   if(S.cl>0)return;if(out.length){S.b=S.b.filter(b=>!out.includes(b));for(const b of out){S.lx=cl(b[0],.03,.97);S.ly=cl(b[1],.03,AH-.03);let i=0,bd=9;for(let j=0;j<n;j++){const [x,y]=pos(j,j<2?b[0]:b[1]),d=Math.hypot(x-b[0],y-b[1]);if(d<bd){bd=d;i=j}}if(S.b.length>=Math.min(3,n)){fx('soft');continue}S.life--;fx('miss');if(S.life<=0){S.life=0;S.done=1;return}say(S,'のこり '+S.life,null,.9);serve(S,i,1.1)}}},
- cpu(S,i,lv,rnd){const p=S.p[i],N=nor[i],o={px:.5,py:AH/2},s=span(i);let t=s/2,bt=9;p.er=p.er==null||rnd()<.02?(rnd()-.5)*[.16,.1,.05][lv]:p.er;for(const b of S.b){if(b[6]>0)continue;const [x,y]=pos(i,0),vn=b[2]*N[0]+b[3]*N[1],d=(b[0]-(i<2?b[0]:x))*N[0]+(b[1]-(i<2?y:b[1]))*N[1];if(vn>=0)continue;const tm=d/-vn;if(tm<bt&&tm>0){bt=tm;t=(i<2?b[0]+b[2]*tm:b[1]+b[3]*tm);const lo=.03,hi=s-.03;if(t<lo)t=2*lo-t;if(t>hi)t=2*hi-t}}
+ cpu(S,i,lv,rnd){const p=S.p[i],N=nor[i],o={px:.5,py:AH/2},s=span(i);let t=s/2,bt=9;p.er=p.er==null||rnd()<.02?(rnd()-.5)*[.12,.09,.05][lv]:p.er;for(const b of S.b){if(b[6]>0)continue;const [x,y]=pos(i,0),vn=b[2]*N[0]+b[3]*N[1],d=(b[0]-(i<2?b[0]:x))*N[0]+(b[1]-(i<2?y:b[1]))*N[1];if(vn>=0)continue;const tm=d/-vn;if(tm<bt&&tm>0){bt=tm;t=(i<2?b[0]+b[2]*tm:b[1]+b[3]*tm);const lo=.03,hi=s-.03;if(t<lo)t=2*lo-t;if(t>hi)t=2*hi-t}}
   if(bt>1.4)for(const q of S.it){const v=q[2]*N[0]+q[3]*N[1];if(v<-.1)t=i<2?q[0]:q[1]}t+=p.er;const k=p.k+cl(t-p.k,-[.016,.021,.028][lv],[.016,.021,.028][lv]);if(i<2)o.px=k;else o.py=k;return o},
  stage:{sky:['#0c1030','#2a1f5c','#5a3a8a'],pad:[.02,.02,.02,.02],tall:.05,tilt:1.16,sunI:1.7,hemi:'#b8c4ff',hemiG:'#40306a',hemiI:.75,glow:.7},
  scene(K,V){const T=K.T;K.ground('#141238',-3);const r=Kit.rng(3);const sp=new T.InstancedMesh(new T.SphereGeometry(.05,6,5),new T.MeshBasicMaterial({color:'#cfd8ff'}),160),M=new T.Matrix4();for(let i=0;i<160;i++){M.makeTranslation(-14+r()*38,-2.8,-14+r()*42);sp.setMatrixAt(i,M)}K.add(sp);

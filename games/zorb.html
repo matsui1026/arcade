@@ -45,7 +45,7 @@ const C=Trail.course({segs,kicks,bank:8,relief(s,d,c){const w=c.w(s),o=Math.abs(
 const OB=[],PAD=[],STAR=[];for(let s=70;s<C.L-60;s+=10+R()*9){if(kicks.some(k=>s>k.s-13&&s<k.s+12))continue;const w=C.w(s)-1.3,n=R(),d=(R()*2-1)*w,k=n<.36?0:n<.66?1:n<.86?2:3;OB.push({s,d,k,r:[1.05,.75,1.0,1.7][k],n:OB.length,ph:R()*6});if(k===0&&R()<.6)OB.push({s:s+3.2,d:d+(d>0?-3.4:3.4),k:0,r:.85,n:OB.length,ph:R()*6})}
 for(let s=130,i=0;s<C.L-80;s+=118,i++)PAD.push({s,d:[-3,3,0][i%3],n:i});for(let s=50;s<C.L-30;s+=16+R()*12)STAR.push({s,d:(R()*2-1)*(C.w(s)-1.6),n:STAR.length});
 const dOf=(q,t)=>q.k===1?q.d+Math.sin(t*.7+q.ph)*1.5:q.d;for(const q of OB)q.dt=t=>dOf(q,t);Trail.items(OB);Trail.items(PAD);Trail.items(STAR);
-Trail.run({id:'zorb',hide:4.2,title:'Zorb',C,action:'ぶちかまし',size:[2.15,2.15],bw:2.15,shove:1.35,draft:0,flat:['#7cc25e','#a5dd7f'],
+Trail.run({id:'zorb',ck:[1.1,1.06,1.03],hide:4.2,title:'Zorb',C,action:'ぶちかまし',size:[2.15,2.15],bw:2.15,shove:1.35,draft:0,flat:['#7cc25e','#a5dd7f'],
   lead:'透明な大玉の中に入って、牧場の丘を転がり落ちる。重くて止まらず、よく弾み、ぶつかると飛ぶ。',
   help:[['転がす','指を左右へずらして体重をかける。すぐには曲がらないので早めに'],['弾む','上へはじくと跳ぶ。着地の瞬間にはじくと、もっと高く'],['きのこ','当たると強く弾き返される。横へ飛ぶ道具にもなる'],['ぶちかまし','星を 5 つ集めるとたまる。相手へ突進して弾き飛ばす'],['羊と柵','羊はころがるだけ。柵はこわせるが少し遅くなる']],
   tips:[[4.5,'左右へ体重をかける。早めに！'],[9,'上へはじくと跳ぶ。着地に合わせると高い'],[p=>p.st>=5,'ボタンでぶちかまし！']],
