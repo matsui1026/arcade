@@ -144,7 +144,7 @@ V.run=function(G){
     if(S.ph!=='play')return;
     const ins=[];const net=online?Net.inputs():null;
     for(let i=0;i<S.p.length;i++){
-      if(cpuSeats.indexOf(i)>=0){ins.push(online||G.coop?G.cpu(S,i,online?1:lv,rnd):V.brain(G,S,i,Math.max(0,Math.min(7,sk+(S.p.length>2?[0,0,-1,1][i]||0:0))),rnd));continue}
+      if(cpuSeats.indexOf(i)>=0){ins.push(online||G.coop?G.cpu(S,i,online?1:lv,rnd):Versus.brain(G,S,i,Math.max(0,Math.min(7,sk+(S.p.length>2?[0,0,-1,1][i]||0:0))),rnd));continue}
       if(online){const v=net&&net[i];ins.push(i===me?inOut():(v&&typeof v==='object'?Object.assign({},NONE,v):NONE))}
       else ins.push(i===0?inOut():local&&i===1?Object.assign({},in2):NONE)}
     G.step(S,ins,dt,fx);
