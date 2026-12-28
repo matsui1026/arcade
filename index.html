@@ -535,7 +535,7 @@ function renderList(){for(const b of $('filt').children)b.setAttribute('aria-pre
   let html='';
   if(!q&&cat==='all'&&sort==='cat'){const fl=G.filter(g=>F.has(g.id));if(fl.length)html+=group('fav','★ お気に入り',fl,F);
     for(const k of Object.keys(CAT)){const cl=L.filter(g=>g.cat===k);if(cl.length)html+=group(k,CAT[k][0],cl,F)}}
-  else if(!q&&cat==='top')html=`<p class="lhint">まず遊んでほしい ${L.length} 本。すべて見るには「すべて」を押します。</p>`+items(L,F);
+  else if(!q&&cat==='top')html=`<p class="lhint">まず遊んでほしい ${L.length} 本です。</p>`+items(L,F);
   else if(!q&&cat==='mp')html=`<p class="lhint">「みんなで遊ぶ」で部屋を作ると、同じ顔ぶれのままゲームを次々に変えられます。「スコア勝負」は全員が同じ条件で同時に遊び、終わると順位が出ます。</p>`+items(L,F);
   else if(!q&&cat!=='all'&&cat!=='fav'&&sort==='cat')html=`<div style="height:8px"></div>`+items(L,F);
   else html=`<div style="height:8px"></div>`+items(L,F);
