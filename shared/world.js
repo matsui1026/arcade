@@ -10,26 +10,31 @@ W.run=G=>{
   const $=id=>document.getElementById(id),ID=G.id,board=$('board'),view=Kit.canvas($('cv')),ctx=view.ctx;$('cv').style.zIndex=1;$('cv').style.pointerEvents='none';
   let K=null,g=null,state='menu',acc=0,last=performance.now(),cur=0,shown={},hintT=0;
   const ST=G.stages,sk='arcade-'+ID+'-stars';let stars=[];try{stars=JSON.parse(Kit.store.get(sk,'[]'))||[]}catch(e){}
+  /* 速さの手加減。すぐに終わってしまう間は少しゆっくり進め、続くようになったら元へ戻す。音楽に合わせるゲーム（G.fixed）と、みんなでの時は使わない */
+  const PK='arcade-'+ID+'-pace',PM='arcade-'+ID+'-pmode';let pace=Math.max(.7,Math.min(1,+Kit.store.get(PK,1)||1)),pMode=Kit.store.get(PM,'a'),lived=0;
+  const spd=()=>G.fixed||net()||pMode!=='a'?1:pace;
+  const judge=o=>{if(G.fixed||net()||pMode!=='a'||o.stars>0)return'';const a=pace;if(lived<18)pace=Math.max(.7,pace-.1);else if(lived>45)pace=Math.min(1,pace+.1);pace=Math.round(pace*10)/10;Kit.store.set(PK,pace);return pace<a?'次は少しゆっくり進みます':pace>a?'次は少し速くなります':''};
+  const paceUI=()=>G.fixed?'':'<div class="cap">速さ</div>'+Kit.seg(ID+'-pm',[['a','おまかせ'],['n','いつも同じ']],pMode,v=>{pMode=v;Kit.store.set(PM,v)});
   const open=()=>{let n=1;while(n<ST.n&&stars[n-1]>0)n++;return n};
   const net=()=>!!(window.Net&&Net.on&&Net.info&&Net.info.me>=0);
   const A={keys:{},get state(){return state},get stage(){return cur},get net(){return net()},view,ctx,
     stat(i,v){v=String(v);if(shown[i]!==v){shown[i]=v;$('s'+i).textContent=v}},
     hint(t,s=4){$('hint').textContent=t||'';hintT=t?s:0;$('hint').style.opacity=t?1:0},
     best:()=>Kit.best(ID),
-    over(o){if(state!=='play')return;state='over';const sc=Math.round(o.score||0);let rec=false;
+    over(o){if(state!=='play')return;state='over';const pt=judge(o);const sc=Math.round(o.score||0);let rec=false;
       if(ST){const b=stars[cur]||0;if((o.stars||0)>b){stars[cur]=o.stars;Kit.store.set(sk,JSON.stringify(stars))}rec=Kit.best(ID,stars.reduce((a,x)=>a+(x||0),0))&&(o.stars||0)>0}else if(!net()||G.net)rec=Kit.best(ID,sc);
       if(net()){Net.score(sc,true);setTimeout(()=>{if(net())Net.waitRank()},700);return}
       setTimeout(()=>{if(state!=='over')return;const s3=ST?'<div class="w3s" aria-label="星 '+(o.stars||0)+' つ">'+[1,2,3].map(k=>'<i class="'+(k<=(o.stars||0)?'on':'')+'">★</i>').join('')+'</div>':'';
-        const nx=ST&&o.stars&&cur+1<ST.n;Kit.sheet({title:o.title,text:o.text||'',body:s3+Kit.list((o.rows||[]).concat(ST?[]:[[rec?'自己ベスト更新':'ベスト',Kit.best(ID)+' '+(G.unit||''),rec]])),
+        const nx=ST&&o.stars&&cur+1<ST.n;Kit.sheet({title:o.title,text:o.text||'',body:s3+Kit.list((o.rows||[]).concat(ST?[]:[[rec?'自己ベスト更新':'ベスト',Kit.best(ID)+' '+(G.unit||''),rec]]).concat(pt?[['速さ',pt]]:[])),
           primary:nx?{label:'次へ',on:()=>go(cur+1)}:{label:'もう一度',on:()=>go(cur)},secondary:nx?{label:'もう一度',on:()=>go(cur)}:{label:'メニュー',on:menu}})},o.wait==null?700:o.wait)}};
   const st=document.createElement('style');st.textContent='.w3g{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px}.w3g.wide{grid-template-columns:repeat(2,minmax(0,1fr))}.w3g button{height:58px;border:0;border-radius:14px;background:var(--card);color:var(--ink);font:800 18px var(--display);cursor:pointer;padding:4px;box-shadow:0 4px 0 light-dark(#d5d5df,#101014)}.w3g.wide button{font-size:15px}.w3g small{display:block;font:700 11px var(--font);letter-spacing:.08em;color:#e09b00}.w3g button[aria-pressed=true]{background:var(--ui);color:#fff}.w3g button[aria-pressed=true] small{color:#ffe08a}.w3g button:disabled{opacity:.38;box-shadow:none}.w3s{text-align:center;font-size:50px;line-height:1;margin:2px 0 16px}.w3s i{font-style:normal;color:var(--fill);margin:0 4px;display:inline-block}.w3s i.on{color:#ffb300;text-shadow:0 3px 0 #b97700;animation:w3p .5s backwards cubic-bezier(.3,1.7,.5,1)}.w3s i:nth-child(2){animation-delay:.18s}.w3s i:nth-child(3){animation-delay:.36s}@keyframes w3p{from{transform:scale(0) rotate(-60deg)}}';document.head.appendChild(st);
   if(!Stage3D.supported()||!window.THREE){Kit.sheet({title:'3D を表示できません',text:'このゲームには WebGL が必要です。ブラウザーを新しくするか、別の端末でお試しください。',primary:{label:'閉じる',on:()=>{}}});return}
   K=Stage3D.make(board,Object.assign({aw:1,ah:1,free:true,shadow:22},G.stage||{}));g=G.make(K,A);W.g=g;W.A=A;W.K=K;
-  function go(i){Kit.hideSheet();cur=i||0;state='play';acc=0;touch.clear();A.keys={};shown={};g.start(cur);Kit.tone(660,.06)}
+  function go(i){Kit.hideSheet();cur=i||0;state='play';acc=0;lived=0;touch.clear();A.keys={};shown={};g.start(cur);Kit.tone(660,.06)}
   W.go=go;
   function menu(){state='menu';if(ST)cur=Math.min(cur,open()-1);const list=()=>ST?'<div class="cap">'+(ST.label||'ステージ')+'</div><div class="w3g'+(ST.name?' wide':'')+'">'+Array.from({length:ST.n},(_,i)=>'<button data-stg="'+i+'" aria-pressed="'+(i===cur)+'"'+(i<open()?'':' disabled')+'>'+(ST.name?ST.name(i):i+1)+'<small>'+('★'.repeat(stars[i]||0)||'・・・')+'</small></button>').join('')+'</div>':'';
     if(ST&&!menu.t){menu.t=1;cur=open()-1}
-    Kit.sheet({title:G.title,text:G.lead,body:list()+Kit.list(G.help)+(ST?'':Kit.list([['ベスト',Kit.best(ID)+' '+(G.unit||'')]]))+Kit.soundRow(),primary:{label:'はじめる',on:()=>go(cur)}})}
+    Kit.sheet({title:G.title,text:G.lead,body:list()+Kit.list(G.help)+(ST?'':Kit.list([['ベスト',Kit.best(ID)+' '+(G.unit||'')]]))+paceUI()+Kit.soundRow(),primary:{label:'はじめる',on:()=>go(cur)}})}
   document.addEventListener('click',e=>{const b=e.target.closest('[data-stg]');if(!b)return;cur=+b.dataset.stg;for(const x of b.parentElement.children)x.setAttribute('aria-pressed',x===b);Kit.tone(520,.04)});
   function pause(){if(state==='play'&&!net()){state='pause';Kit.sheet({title:'一時停止',body:Kit.list(G.help)+Kit.soundRow(),primary:{label:'つづける',on:()=>{state='play'}},secondary:{label:'やめてメニューへ',on:menu}})}else if(state==='menu'||state==='over'&&!Kit.sheetOpen())menu()}
   $('pause').addEventListener('click',pause);Kit.onHide(()=>pause());
@@ -51,7 +56,7 @@ W.run=G=>{
   let fl=[];A.pop=(t,x,y,z,c='#ffe08a',sz=18)=>{fl.push({t,x,y,z,c,sz,l:0});if(fl.length>24)fl.shift()};
   let big=null;A.big=(t,c='#ffe08a',s=1.3)=>{big={t,c,l:0,s}};
   function loop(now){requestAnimationFrame(loop);const dt=Math.max(0,Math.min(.05,(now-last)/1000||0));last=now;if(document.hidden)return;
-    try{if(state==='play'){acc+=dt;let n=0;while(acc>=1/60&&n++<4&&state==='play'){acc-=1/60;g.step(1/60)}if(n>4)acc=0;if(net()&&g.score)Net.score(g.score())}
+    try{if(state==='play'){acc+=dt*spd();let n=0;while(acc>=1/60&&n++<4&&state==='play'){acc-=1/60;lived+=1/60;g.step(1/60)}if(n>4)acc=0;if(net()&&g.score)Net.score(g.score())}
       if(state!=='pause')g.frame(dt,state==='play');K.render(state==='pause'?0:dt);
       ctx.clearRect(0,0,view.w,view.h);if(state!=='menu'){g.hud&&g.hud(ctx,view.w,view.h);
         fl=fl.filter(f=>(f.l+=dt)<.9);for(const f of fl){const p=K.xyz(f.x,f.y+f.l*1.4,f.z);if(p[2]){ctx.globalAlpha=Math.min(1,(.9-f.l)*3);A.text(f.t,p[0],p[1],f.sz*(1+Math.max(0,.15-f.l)*3),f.c)}}ctx.globalAlpha=1;

@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Arcade</title>
-<meta name="description" content="スマートフォンで遊べるミニゲーム 164 本。友だちやオンラインの相手と同時に対戦できます。">
+<meta name="description" content="スマートフォンで遊べるミニゲーム 165 本。友だちやオンラインの相手と同時に対戦できます。">
 <meta name="theme-color" content="#efeaff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d0b1c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icon-180.png"><link rel="icon" type="image/png" href="assets/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Arcade"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="shared/apple.css">
@@ -76,6 +76,13 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
 .ico{box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 0 0 .5px rgba(0,0,0,.08),0 8px 16px -8px rgba(0,0,0,.45)}.gc .ico,.rc .ico,.app-row .ico{position:relative}.gc .ico::after,.rc .ico::after,.app-row .ico::after,.hero::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(165deg,rgba(255,255,255,.34),rgba(255,255,255,0) 42%,rgba(0,0,0,.14));pointer-events:none}
 .tile,.sum div{box-shadow:0 1px 0 light-dark(#fff,rgba(255,255,255,.12)) inset,0 16px 30px -18px rgba(0,0,0,.5)}
 .cat{box-shadow:0 1.5px 0 rgba(255,255,255,.35) inset,0 18px 30px -18px rgba(0,0,0,.6)}
+.pick{margin:0 0 18px;padding:16px;border-radius:24px;background:var(--card);box-shadow:0 1px 0 light-dark(#fff,rgba(255,255,255,.12)) inset,0 16px 30px -20px rgba(0,0,0,.4)}
+.pk-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.pk-h b{font:700 21px/1.2 var(--display)}
+.pk-r{display:flex;align-items:center;gap:8px;margin-top:8px}.pk-r>span{flex:none;width:34px;font-size:12px;font-weight:700;color:var(--ink2)}.pk-r div{display:flex;gap:6px;flex:1;overflow-x:auto;scrollbar-width:none}.pk-r div::-webkit-scrollbar{display:none}
+.chipb{flex:1 0 auto;min-height:38px;padding:0 11px;border:0;border-radius:12px;background:var(--fill);color:var(--ink);font-size:13.5px;font-weight:600;white-space:nowrap;cursor:pointer}.chipb[aria-pressed=true]{background:var(--blue);color:#fff}
+.pk-o{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 12px}.pk-o button{border:0;padding:0;background:none;color:inherit;text-align:left;cursor:pointer;min-width:0}.pk-o .pic{display:block;aspect-ratio:4/3;border-radius:14px;overflow:hidden;box-shadow:0 10px 18px -12px rgba(0,0,0,.6);background:var(--fill)}.pk-o img,.pk-o svg{width:100%;height:100%;object-fit:cover;display:block}.pk-o b{display:block;font-size:14px;margin-top:6px}.pk-o small{display:block;font-size:11.5px;line-height:1.35;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.pk-o button:active .pic{transform:scale(.96)}
+.pk-b{display:grid;grid-template-columns:1fr 1.5fr;gap:10px}.pk-b button{height:46px;border:0;border-radius:14px;font-size:15px;font-weight:700;cursor:pointer;background:var(--fill);color:var(--ink)}.pk-b .go{background:var(--blue);color:#fff}
+.nb.re{background:#a2683a!important}
 .foot{margin-top:28px;font-size:13px;color:var(--ink2);text-align:center}
 /* ゲームの全画面表示 */
 .player{position:fixed;inset:0;z-index:40;background:var(--bg);transform:translateY(100%);transition:transform .5s cubic-bezier(.32,.72,0,1);visibility:hidden}
@@ -99,7 +106,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
 @media(min-width:680px){.cats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .cat{position:relative;border:0;border-radius:18px;padding:14px 14px 12px;min-height:118px;text-align:left;color:#fff;cursor:pointer;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 10px 26px -16px rgba(0,0,0,.45);transition:transform .2s}
 .cat:active{transform:scale(.97)}.cat b{font:700 19px/1.1 var(--display)}.cat small{display:block;font-size:12px;opacity:.85;margin-top:3px;font-weight:600}.cat small.n{margin-top:1px;opacity:.7}
-@media(max-width:679px){.cat:last-child{grid-column:1/-1;min-height:96px}}
+
 .cat .mini{display:flex;gap:0;margin-top:10px}.cat .mini .ico{display:block;width:34px;height:34px;border-radius:9px;margin-right:-6px;box-shadow:0 0 0 2px rgba(255,255,255,.55)}
 .search{display:flex;align-items:center;gap:8px;height:38px;border-radius:11px;background:var(--fill);padding:0 10px;color:var(--ink2);margin-bottom:6px}
 .search svg{width:16px;height:16px;flex:none}.search input{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--ink);font:inherit;font-size:16px}.search input::-webkit-search-cancel-button{display:none}
@@ -140,26 +147,27 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
   <section class="view" id="v-today" aria-label="Today">
     <div class="top"><div><div class="date" id="date"></div><h1>Arcade</h1></div><button class="me" id="toStats" aria-label="記録を見る"><span class="fc" id="meF"></span><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="4"/><circle id="meR" cx="32" cy="32" r="30" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 189" transform="rotate(-90 32 32)"/></svg><span class="lv">Lv <span id="meN">1</span></span></button></div>
     <button class="party" id="partyBtn"><span class="orbs" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="pt"><small>同時プレイ</small><b>みんなで遊ぶ</b><span>QR コードで集まる・オンラインで相手を探す・1 台で 2 人</span></span><span class="get">はじめる</span></button>
+    <section class="pick" id="pick" aria-label="ゲームをさがす"></section>
     <div class="duo" id="duo"></div>
     <button class="feature" id="feature" aria-label="今日のゲームを開く"></button>
     <section class="goals" id="goals" aria-label="今日の目標"></section>
     <section id="recentSec" hidden><h2>続けて遊ぶ</h2><div class="recent" id="recent"></div></section>
-    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新着の 25 本</h2><p class="sub2">ひとり用 8 本、対戦 16 本、協力 1 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
-    <div class="shelf" tabindex="0" aria-label="新着の 25 本"></div></section>
-    <section class="shelf-sec" data-shelf="d3"><div class="shelf-head"><div><h2>3D 対戦アリーナ</h2><p class="sub2">同時に動く 76 本。1 台で 2 人、別々の端末で最大 4 人</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
-    <div class="shelf" tabindex="0" aria-label="3D 対戦アリーナ"></div></section>
-    <section class="shelf-sec" data-shelf="mp"><div class="shelf-head"><div><h2>みんなで遊ぶ</h2><p class="sub2">同時対戦、対局、スコア勝負</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 8 8-8 8"/></svg></button></div></div>
-    <div class="shelf" tabindex="0" aria-label="みんなで遊ぶ"></div></section>
+    <section class="shelf-sec" data-shelf="rec"><div class="shelf-head"><div><h2>あなたへのおすすめ</h2><p class="sub2">遊び方に合わせて毎日変わります</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button></div></div>
+    <div class="shelf" tabindex="0" aria-label="あなたへのおすすめ"></div></section>
+    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新作と作り直し</h2><p class="sub2">新作 5 本と、一から作り直した 7 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button></div></div>
+    <div class="shelf" tabindex="0" aria-label="新作と作り直し"></div></section>
+    <section class="shelf-sec" data-shelf="duel"><div class="shelf-head"><div><h2>2 人で熱くなる</h2><p class="sub2">1 台でも、別々の端末でも</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button></div></div>
+    <div class="shelf" tabindex="0" aria-label="2 人で熱くなる"></div></section>
+    <section class="shelf-sec" data-shelf="solo"><div class="shelf-head"><div><h2>ひとりでじっくり</h2><p class="sub2">考える、育てる、読み合う</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button></div></div>
+    <div class="shelf" tabindex="0" aria-label="ひとりでじっくり"></div></section>
     <h2>カテゴリ</h2><p class="sub2">気分で選ぶ。</p>
     <div class="cats" id="cats"></div>
-    <section class="shelf-sec" data-shelf="vehicle"><div class="shelf-head"><div><h2>乗り物シリーズ</h2><p class="sub2">走る、飛ぶ、停める</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button></div></div>
-    <div class="shelf" tabindex="0" aria-label="乗り物シリーズ"></div></section>
     <p class="foot"><span class="count">0</span> 本のゲーム ・ 広告なし ・ 登録なし</p>
   </section>
   <section class="view" id="v-games" aria-label="ゲーム" hidden>
     <div class="top"><h1>ゲーム</h1></div>
     <label class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="q" type="search" placeholder="名前・ジャンルで検索" autocomplete="off" enterkeyhint="search" aria-label="ゲームを検索"><button id="qx" class="qx" aria-label="検索をクリア" hidden>×</button></label>
-    <div class="seg filt" id="filt" role="group" aria-label="ジャンル"><button data-c="all" aria-pressed="true">すべて</button><button data-c="fav" aria-pressed="false">★ お気に入り</button><button data-c="mp" aria-pressed="false">みんなで</button><button data-c="vehicle" aria-pressed="false">乗り物</button><button data-c="action" aria-pressed="false">アクション</button><button data-c="puzzle" aria-pressed="false">パズル</button><button data-c="sports" aria-pressed="false">スポーツ</button><button data-c="other" aria-pressed="false">その他</button></div>
+    <div class="seg filt" id="filt" role="group" aria-label="ジャンル"><button data-c="top" aria-pressed="true">厳選</button><button data-c="all" aria-pressed="false">すべて</button><button data-c="fav" aria-pressed="false">★ お気に入り</button><button data-c="mp" aria-pressed="false">みんなで</button><button data-c="vehicle" aria-pressed="false">乗り物</button><button data-c="action" aria-pressed="false">アクション</button><button data-c="puzzle" aria-pressed="false">パズル</button><button data-c="sports" aria-pressed="false">スポーツ</button><button data-c="board" aria-pressed="false">対局・カード</button><button data-c="other" aria-pressed="false">その他</button></div>
     <div class="tools"><div class="seg" id="sort" role="group" aria-label="並び順"><button data-s="cat" aria-pressed="true">カテゴリ別</button><button data-s="play" aria-pressed="false">よく遊ぶ</button><button data-s="new" aria-pressed="false">新しい順</button><button data-s="name" aria-pressed="false">名前</button></div><button class="vt" id="vt" aria-label="表示を切り替え"></button></div>
     <p class="lhint">長押しでお気に入りに追加・解除できます。</p>
     <div id="apps"></div>
@@ -207,26 +215,12 @@ const G=[
   art:`<rect width="100" height="100" fill="#fff"/><rect x="16" y="16" width="68" height="68" rx="4" fill="#f2f2f7"/>
   ${['01010','11111','11111','01110','00100'].map((r,y)=>[...r].map((v,x)=>v==='1'?`<rect x="${26+x*10}" y="${26+y*10}" width="9" height="9" rx="1.5" fill="#ff3b30"/>`:`<rect x="${26+x*10}" y="${26+y*10}" width="9" height="9" rx="1.5" fill="#e5e5ea"/>`).join('')).join('')}
   <path d="M30 22h4M48 22h2M66 22h4" stroke="#8e8e93" stroke-width="1.6" stroke-linecap="round"/>`},
- {id:'pop',cat:'action',name:'Pop',genre:'バブルシューター',tag:'狙って、跳ね返して、まとめて弾く。',unit:'点',
-  art:`<defs><linearGradient id="bg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5e5ce6"/><stop offset="1" stop-color="#bf5af2"/></linearGradient></defs><rect width="100" height="100" fill="url(#bg2)"/>
-  ${[[22,20,'#ff375f'],[38,20,'#ff375f'],[54,20,'#ffd60a'],[70,20,'#30d158'],[30,34,'#64d2ff'],[46,34,'#ff375f'],[62,34,'#ffd60a'],[38,48,'#64d2ff']].map(([x,y,c])=>`<circle cx="${x}" cy="${y}" r="7.5" fill="${c}"/><circle cx="${x-2.5}" cy="${y-2.5}" r="2.4" fill="#fff" opacity=".55"/>`).join('')}
-  <path d="M50 80L64 58" stroke="#fff" stroke-width="1.6" stroke-dasharray="2 3" stroke-linecap="round" opacity=".8"/><circle cx="50" cy="82" r="7.5" fill="#ff375f"/><circle cx="47.5" cy="79.5" r="2.4" fill="#fff" opacity=".55"/>`},
- {id:'trio',cat:'puzzle',name:'Trio',genre:'3つそろえ',tag:'重なりを読んで、3つずつそろえる。',unit:'面',
-  art:`<defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffcc66"/><stop offset="1" stop-color="#ff8a00"/></linearGradient></defs><rect width="100" height="100" fill="url(#tg)"/>
-  <rect x="24" y="16" width="24" height="26" rx="6" fill="#fff" opacity=".7"/><rect x="52" y="16" width="24" height="26" rx="6" fill="#fff" opacity=".7"/>
-  <rect x="38" y="26" width="24" height="26" rx="6" fill="#fff"/><circle cx="50" cy="39" r="6" fill="#34c759"/>
-  <rect x="14" y="66" width="72" height="22" rx="7" fill="#fff" opacity=".35"/>${[24,40,56].map(x=>`<rect x="${x}" y="69" width="14" height="16" rx="4" fill="#fff"/><circle cx="${x+7}" cy="77" r="3.6" fill="#34c759"/>`).join('')}`},
- {id:'deck',cat:'other',name:'Deck',genre:'ソリティア',tag:'静かな一人遊びを、指先で。',unit:'点',
+ {id:'deck',cat:'board',name:'Deck',genre:'ソリティア',tag:'静かな一人遊びを、指先で。',unit:'点',
   art:`<defs><linearGradient id="kg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a84ff"/><stop offset="1" stop-color="#0040a8"/></linearGradient></defs><rect width="100" height="100" fill="#e9eef6"/>
   <g transform="rotate(-10 40 55)"><rect x="20" y="26" width="38" height="54" rx="6" fill="url(#kg)"/><rect x="24" y="30" width="30" height="46" rx="3" fill="none" stroke="#fff" stroke-width="1" opacity=".5"/></g>
   <g transform="rotate(8 62 50)"><rect x="42" y="22" width="38" height="54" rx="6" fill="#fff" stroke="#d1d1d6" stroke-width=".8"/><text x="48" y="36" font-family="-apple-system,system-ui,sans-serif" font-weight="700" font-size="11" fill="#ff3b30">A</text>
   <path d="M61 46c-3-4-10-2-8 4 1 4 8 8 8 8s7-4 8-8c2-6-5-8-8-4z" fill="#ff3b30"/></g>`},
- {id:'valet',cat:'vehicle',name:'Valet',genre:'駐車パズル',tag:'ぶつけずに、全員を枠の中へ。',unit:'星',
-  art:`<rect width="100" height="100" fill="#48484a"/>${[18,38,58,78].map(x=>`<path d="M${x} 8V36" stroke="#fff" stroke-width="1.6"/>`).join('')}<path d="M18 36H78" stroke="#fff" stroke-width="1.6"/>
-  <rect x="42" y="13" width="12" height="20" rx="2" fill="none" stroke="#ff9f0a" stroke-width="2" stroke-dasharray="3 2"/>
-  <path d="M28 84C28 64 48 60 48 40" fill="none" stroke="#ff9f0a" stroke-width="2.5" stroke-dasharray="4 4" stroke-linecap="round"/>
-  <rect x="22" y="78" width="12" height="20" rx="3" fill="#ff9f0a"/><rect x="24" y="81" width="8" height="5" rx="1" fill="#1c1c1e" opacity=".6"/>
-  <rect x="62" y="14" width="12" height="20" rx="3" fill="#0a84ff"/>`},
+ {id:'valet',cat:'vehicle',img:1,re:1,name:'Valet',genre:'駐車パズル',tag:'全員が同時に走る。ぶつけずに枠の中へ。',unit:'星'},
  {id:'beam',cat:'puzzle',name:'Beam',genre:'光の反射パズル',tag:'鏡を回して、ひと筋の光をすべての結晶へ。',unit:'面',
   art:`<defs><linearGradient id="bmg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#23234a"/><stop offset="1" stop-color="#07070f"/></linearGradient><filter id="bmf"><feGaussianBlur stdDeviation="2.4"/></filter></defs><rect width="100" height="100" fill="url(#bmg)"/>
   ${[0,1,2,3,4].map(r=>[0,1,2,3,4].map(c=>`<circle cx="${14+c*18}" cy="${14+r*18}" r="1.3" fill="#fff" opacity=".22"/>`).join('')).join('')}
@@ -246,45 +240,14 @@ const G=[
   <path d="M50 50L84 30A40 40 0 0 1 90 50Z" fill="#64d2ff" opacity=".22"/><circle cx="50" cy="50" r="3.5" fill="#64d2ff"/>
   <circle cx="72" cy="38" r="5" fill="#ff453a"/><g stroke="#ff453a" stroke-width="1.6"><path d="M72 30v16M64 38h16"/></g>
   <text x="30" y="76" font-family="-apple-system,system-ui,sans-serif" font-weight="800" font-size="13" text-anchor="middle" fill="#30d158">2</text>`},
- {id:'flip',cat:'other',max:2,mp:1,name:'Flip',genre:'リバーシ',tag:'角を取るか、機を待つか。',unit:'Lv',
-  art:`<defs><linearGradient id="flg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f6f4a"/><stop offset="1" stop-color="#0f4630"/></linearGradient><radialGradient id="flw" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d1d1d6"/></radialGradient><radialGradient id="flb" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#636366"/><stop offset="1" stop-color="#000"/></radialGradient></defs><rect width="100" height="100" fill="url(#flg)"/>
-  <g stroke="#000" stroke-opacity=".22" stroke-width="1"><path d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100"/></g>
-  <circle cx="37.5" cy="37.5" r="10" fill="url(#flw)"/><circle cx="62.5" cy="62.5" r="10" fill="url(#flw)"/><circle cx="62.5" cy="37.5" r="10" fill="url(#flb)"/><circle cx="37.5" cy="62.5" r="10" fill="url(#flb)"/>
-  <ellipse cx="87.5" cy="37.5" rx="3.5" ry="10" fill="url(#flw)"/><circle cx="12.5" cy="87.5" r="2.5" fill="#fff" opacity=".45"/>`},
+ {id:'flip',cat:'board',d3:1,ln:1,max:2,mp:2,re:1,name:'Flip',genre:'リバーシ',tag:'角を取るか、機を待つか。石が一枚ずつ返る。',unit:'勝'},
  {id:'cue',cat:'sports',max:2,mp:1,name:'Cue',genre:'ビリヤード',tag:'8・9・10ボールとローテーション。正式ルールで対局。',unit:'点',
   art:`<defs><radialGradient id="cug" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#2fa865"/><stop offset="1" stop-color="#156b3f"/></radialGradient></defs><rect width="100" height="100" fill="#6b4223"/><rect x="8" y="8" width="84" height="84" rx="8" fill="url(#cug)"/>
   ${[[10,10],[90,10],[10,90],[90,90]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="6.5" fill="#0b0b0c"/>`).join('')}
   ${[[50,30,'#ff3b30'],[44,40,'#ffcc00'],[56,40,'#007aff'],[38,50,'#34c759'],[50,50,'#af52de'],[62,50,'#ff9500']].map(([x,y,c])=>`<circle cx="${x}" cy="${y}" r="5.6" fill="${c}"/><circle cx="${x-1.8}" cy="${y-2}" r="1.6" fill="#fff" opacity=".6"/>`).join('')}
   <path d="M50 74V58" stroke="#fff" stroke-width="1.6" stroke-dasharray="2 3" stroke-linecap="round" opacity=".85"/><circle cx="50" cy="78" r="5.6" fill="#f6f4ee"/><path d="M50 85L50 100" stroke="#d9b98a" stroke-width="3" stroke-linecap="round"/>`},
- {id:'five',cat:'other',max:2,mp:1,name:'Five',genre:'五目並べ',tag:'先に五つ。攻めて、止めて、並べる。',unit:'勝',
-  art:`<defs><linearGradient id="fvg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0cf96"/><stop offset="1" stop-color="#d4a462"/></linearGradient><radialGradient id="fvb" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#5a5a5e"/><stop offset="1" stop-color="#0b0b0c"/></radialGradient><radialGradient id="fvw" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfcfd4"/></radialGradient></defs><rect width="100" height="100" fill="url(#fvg)"/>
-  <g stroke="#5a3a14" stroke-width="1" opacity=".6">${[0,1,2,3,4,5,6].map(i=>`<path d="M${14+i*12} 8V92M8 ${14+i*12}H92"/>`).join('')}</g>
-  ${[[1,5],[2,4],[3,3],[4,2],[5,1]].map(([x,y])=>`<circle cx="${14+x*12}" cy="${14+y*12}" r="5.4" fill="url(#fvb)"/>`).join('')}
-  ${[[2,2],[3,4],[4,4],[1,3],[5,3]].map(([x,y])=>`<circle cx="${14+x*12}" cy="${14+y*12}" r="5.4" fill="url(#fvw)"/>`).join('')}
-  <path d="M26 74L74 26" stroke="#ff3b30" stroke-width="2.6" stroke-linecap="round" opacity=".85"/>`},
- {id:'delve',cat:'other',name:'Delve',genre:'ダンジョン探索',tag:'一歩ごとに、闇の奥が動き出す。',unit:'階',
-  art:`<rect width="100" height="100" fill="#14142a"/>
-  ${[0,1,2,3,4].map(r=>[0,1,2,3,4].map(c=>{const d=Math.hypot(c-2,r-2.2);return d<2.6?`<rect x="${6+c*18}" y="${6+r*18}" width="16" height="16" rx="4" fill="#d8d6f5" opacity="${(1-d/2.8).toFixed(2)}"/>`:''}).join('')).join('')}
-  <rect x="42" y="60" width="16" height="16" rx="4" fill="#5e5ce6" opacity=".5"/><path d="M45 72h4v-4h4v-4h3" fill="none" stroke="#fff" stroke-width="1.6"/>
-  <circle cx="50" cy="50" r="6.5" fill="#0a84ff" stroke="#fff" stroke-width="2"/>
-  <circle cx="68" cy="32" r="5.5" fill="#30d158"/><circle cx="66.3" cy="31" r="1" fill="#1c1c1e"/><circle cx="69.7" cy="31" r="1" fill="#1c1c1e"/>
-  <circle cx="32" cy="68" r="5" fill="#ff453a" opacity=".9"/><path d="M30 34l5 5M35 34l-5 5" stroke="#ffd60a" stroke-width="2" stroke-linecap="round"/>`},
- {id:'fuse',cat:'puzzle',name:'Fuse',genre:'落ちものマージ',tag:'同じ光が触れたら、ひとつ大きく。',unit:'点',
-  art:`<defs><linearGradient id="fug" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1ff"/><stop offset="1" stop-color="#dcd6ff"/></linearGradient><radialGradient id="fur" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ff9a8a"/><stop offset="1" stop-color="#d70015"/></radialGradient><radialGradient id="fuo" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff7a00"/></radialGradient><radialGradient id="fub" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#8ed1ff"/><stop offset="1" stop-color="#0060df"/></radialGradient><radialGradient id="fug2" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#9df0a8"/><stop offset="1" stop-color="#1f9d3a"/></radialGradient></defs><rect width="100" height="100" fill="url(#fug)"/>
-  <path d="M14 22V80Q14 90 24 90H76Q86 90 86 80V22" fill="#fff" fill-opacity=".55" stroke="#c7c2e8" stroke-width="3"/><path d="M18 34H82" stroke="#ff453a" stroke-width="1" stroke-dasharray="3 3" opacity=".5"/>
-  <circle cx="34" cy="72" r="15" fill="url(#fur)"/><circle cx="64" cy="74" r="13" fill="url(#fuo)"/><circle cx="56" cy="52" r="9" fill="url(#fug2)"/><circle cx="72" cy="52" r="6" fill="url(#fub)"/>
-  ${[[34,72,15],[64,74,13],[56,52,9],[72,52,6]].map(([x,y,r])=>`<circle cx="${x-r*.35}" cy="${y-r*.4}" r="${r*.28}" fill="#fff" opacity=".5"/>`).join('')}
-  <circle cx="50" cy="14" r="5" fill="url(#fub)"/><path d="M50 20V30" stroke="#5e5ce6" stroke-width="1" stroke-dasharray="1.5 2"/>`},
- {id:'gem',cat:'puzzle',name:'Gem',genre:'3 つそろえ',tag:'そろえて、連鎖して、きらめかせる。',unit:'星',
-  art:`<defs><linearGradient id="gmg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1f4d"/><stop offset="1" stop-color="#4b2a7a"/></linearGradient><linearGradient id="gmr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a80"/><stop offset="1" stop-color="#d70015"/></linearGradient><linearGradient id="gmb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ed1ff"/><stop offset="1" stop-color="#0060df"/></linearGradient><linearGradient id="gmy" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff07a"/><stop offset="1" stop-color="#ffb300"/></linearGradient><linearGradient id="gmn" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9df0a8"/><stop offset="1" stop-color="#1f9d3a"/></linearGradient></defs><rect width="100" height="100" fill="url(#gmg)"/>
-  <rect x="10" y="10" width="80" height="80" rx="10" fill="#fff" opacity=".08"/>
-  ${[0,1,2].map(i=>`<g transform="translate(${26+i*24} 30)"><path d="M-9-4L-4-9H4L9-4V4L4 9H-4L-9 4Z" fill="url(#gmr)"/><path d="M-4-9H4L2-3H-2Z" fill="#fff" opacity=".45"/></g>`).join('')}
-  <g transform="translate(26 54)"><circle r="9" fill="url(#gmb)"/><circle cx="-3" cy="-3" r="3" fill="#fff" opacity=".5"/></g>
-  <g transform="translate(50 54)"><path d="M0-10L10 8H-10Z" fill="url(#gmy)"/><path d="M0-10L4-2H-4Z" fill="#fff" opacity=".5"/></g>
-  <g transform="translate(74 54)"><path d="M0-10L9 0L0 10L-9 0Z" fill="url(#gmn)"/><path d="M0-10L4-4H-4Z" fill="#fff" opacity=".5"/></g>
-  <g transform="translate(38 78)"><path d="M0-10L9 0L0 10L-9 0Z" fill="url(#gmn)"/></g><g transform="translate(62 78)"><circle r="9" fill="url(#gmb)"/></g>
-  <path d="M14 30H86" stroke="#fff" stroke-width="1.2" opacity=".6" stroke-dasharray="1 3"/>
-  <circle cx="84" cy="18" r="2" fill="#fff"/><circle cx="16" cy="88" r="1.4" fill="#fff" opacity=".7"/>`},
+ {id:'five',cat:'board',d3:1,ln:1,max:2,mp:2,re:1,name:'Five',genre:'五目並べ',tag:'榧の盤で、先に五つ。攻めと止めの読み合い。',unit:'勝'},
+ {id:'delve',cat:'other',img:1,re:1,name:'Delve',genre:'ダンジョン探索',tag:'たいまつを手に、一歩ごとに動く闇へ。',unit:'階'},
  {id:'crate',cat:'puzzle',name:'Crate',genre:'押し出しパズル',tag:'押せるけど、引けない。順番を読む。',unit:'面',
   art:`<defs><linearGradient id="crg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ed1ff"/><stop offset="1" stop-color="#0a84ff"/></linearGradient></defs><rect width="100" height="100" fill="#f2f2f7"/>
   ${[[0,0],[1,0],[2,0],[3,0],[4,0],[0,1],[4,1],[0,2],[4,2],[0,3],[4,3],[0,4],[1,4],[2,4],[3,4],[4,4]].map(([x,y])=>`<rect x="${6+x*18}" y="${6+y*18}" width="16" height="16" rx="3.5" fill="#d1d1d6"/><rect x="${6+x*18}" y="${6+y*18}" width="16" height="12" rx="3.5" fill="#e5e5ea"/>`).join('')}
@@ -293,21 +256,9 @@ const G=[
   <path d="M38 33H30" stroke="#0a84ff" stroke-width="1.6" stroke-dasharray="1.5 2" opacity=".6"/><path d="M63 33h-1l-3-3m3 3l-3 3" stroke="#0a84ff" stroke-width="1.4" fill="none" opacity=".5"/>
   <g transform="translate(33 51)"><circle r="7.5" fill="#fff" stroke="#c7c7cc"/><rect x="-4.5" y="-2.5" width="9" height="5" rx="2.5" fill="#1c1c1e"/><circle cx="-2" r="1" fill="#5ac8fa"/><circle cx="2" r="1" fill="#5ac8fa"/></g>
   <circle cx="51" cy="69" r="6" fill="none" stroke="#ff9f0a" stroke-width="2.4" opacity=".5"/>`},
- {id:'checkers',cat:'other',max:2,mp:1,name:'Checkers',genre:'チェッカー',tag:'飛び越えて取る。取れるときは必ず。',unit:'Lv',
-  art:`<defs><radialGradient id="ckr" cx="40%" cy="30%" r="70%"><stop offset="0" stop-color="#ff8a80"/><stop offset="1" stop-color="#c41c1c"/></radialGradient><radialGradient id="ckk" cx="40%" cy="30%" r="70%"><stop offset="0" stop-color="#5a5a60"/><stop offset="1" stop-color="#111"/></radialGradient></defs><rect width="100" height="100" fill="#1d4d3a"/>
-  ${Array.from({length:25},(_,i)=>{const x=i%5,y=(i/5)|0;return `<rect x="${5+x*18}" y="${5+y*18}" width="18" height="18" fill="${(x+y)%2?'#2e6b52':'#f3ead6'}"/>`}).join('')}
-  <g transform="translate(32 32)"><ellipse cy="2" rx="7.5" ry="7" fill="#7a0e0e"/><circle r="7.5" fill="url(#ckr)"/><circle r="4.5" fill="none" stroke="#fff" stroke-opacity=".35"/></g>
-  <g transform="translate(68 32)"><ellipse cy="2" rx="7.5" ry="7" fill="#7a0e0e"/><circle r="7.5" fill="url(#ckr)"/><circle r="4.5" fill="none" stroke="#fff" stroke-opacity=".35"/></g>
-  <g transform="translate(50 50)"><ellipse cy="2" rx="7.5" ry="7" fill="#000"/><circle r="7.5" fill="url(#ckk)"/><path d="M-4 2L-4-3L-2-.5L0-4L2-.5L4-3L4 2Z" fill="#ffd60a"/></g>
-  <g transform="translate(32 68)"><ellipse cy="2" rx="7.5" ry="7" fill="#000"/><circle r="7.5" fill="url(#ckk)"/></g>
-  <path d="M50 50Q60 34 77 23" stroke="#30d158" stroke-width="2" fill="none" stroke-dasharray="2 2.5" stroke-linecap="round"/><path d="M64 28l4 4m0-4l-4 4" stroke="#fff" stroke-width="1.6"/>`},
- {id:'drop',cat:'other',max:2,mp:1,name:'Drop',genre:'四目落とし',tag:'上から落として、先に 4 つ並べる。',unit:'Lv',
-  art:`<defs><linearGradient id="dpg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#409cff"/><stop offset="1" stop-color="#0060df"/></linearGradient></defs><rect width="100" height="100" fill="#eaf3ff"/>
-  <rect x="10" y="22" width="80" height="70" rx="10" fill="url(#dpg)"/>
-  ${Array.from({length:20},(_,i)=>{const x=i%5,y=(i/5)|0;const c=[[0,3,'#ff453a'],[1,3,'#ffd60a'],[1,2,'#ff453a'],[2,3,'#ffd60a'],[2,2,'#ffd60a'],[2,1,'#ff453a'],[3,3,'#ff453a'],[3,2,'#ffd60a'],[3,1,'#ffd60a'],[4,3,'#ffd60a']].find(([a,b])=>a===x&&b===y);return `<circle cx="${22+x*14}" cy="${34+y*15}" r="5.6" fill="${c?c[2]:'#eaf3ff'}"/>`}).join('')}
-  <path d="M22 79L36 64L50 49" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".85"/>
-  <circle cx="64" cy="10" r="5.6" fill="#ff453a"/><path d="M64 17v5" stroke="#ff453a" stroke-width="1.4" stroke-dasharray="1.5 1.5"/>`},
- {id:'yacht',cat:'other',max:4,mp:1,name:'Yacht',genre:'ダイス',tag:'3 回まで振って、役を埋めていく。',unit:'点',
+ {id:'checkers',cat:'board',d3:1,ln:1,max:2,mp:2,re:1,name:'Checkers',genre:'チェッカー',tag:'跳びこえて取る。わざと取らせる作戦もある。',unit:'勝'},
+ {id:'drop',cat:'board',d3:1,max:2,mp:2,re:1,name:'Drop',genre:'四目落とし',tag:'立てた枠へ落として、先に四つ並べる。',unit:'勝'},
+ {id:'yacht',cat:'board',max:4,mp:1,name:'Yacht',genre:'ダイス',tag:'3 回まで振って、役を埋めていく。',unit:'点',
   art:`<defs><radialGradient id="ycg" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#2f7a4f"/><stop offset="1" stop-color="#174a2f"/></radialGradient></defs><rect width="100" height="100" fill="url(#ycg)"/>
   <g transform="translate(36 44) rotate(-12)"><rect x="-17" y="-17" width="34" height="34" rx="8" fill="#d1d1d6"/><rect x="-17" y="-19" width="34" height="32" rx="8" fill="#fff"/>${[[-8,-11],[8,-11],[-8,-3],[8,-3],[-8,5],[8,5]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.8" fill="#1c1c1e"/>`).join('')}</g>
   <g transform="translate(68 64) rotate(14)"><rect x="-15" y="-15" width="30" height="30" rx="7" fill="#d1d1d6"/><rect x="-15" y="-17" width="30" height="28" rx="7" fill="#fff"/><circle cy="-3" r="4" fill="#ff3b30"/></g>
@@ -329,11 +280,7 @@ const G=[
  {id:'carrom',cat:'sports',d3:1,max:2,mp:2,name:'Carrom',genre:'キャロム',tag:'弾いて当てて、四隅へ落とす。',unit:'勝'},
  {id:'fairway',cat:'sports',img:1,mp:3,max:8,name:'Fairway',genre:'ゴルフ',tag:'丘と池と風。芯でとらえて回る 5 ホール。',unit:'点'},
  {id:'swat',cat:'sports',img:1,mp:3,max:8,name:'Swat',genre:'ホームラン競争',tag:'軌道を見きわめ、芯でとらえて客席へ。',unit:'点'},
- {id:'crown',cat:'other',max:2,mp:2,name:'Crown',genre:'対戦ストラテジー',tag:'エリクサーでユニットを出し、相手の塔を崩す。',unit:'連勝',
-  art:`<rect width="100" height="100" fill="#64b85c"/><rect y="45" width="100" height="10" fill="#3a9ad9"/><rect x="14" y="43" width="12" height="14" fill="#a2845e"/><rect x="74" y="43" width="12" height="14" fill="#a2845e"/>
-  <g><rect x="12" y="8" width="16" height="16" rx="4" fill="#8e8e93"/><rect x="14" y="9" width="12" height="12" rx="3" fill="#ff3b30"/><rect x="72" y="8" width="16" height="16" rx="4" fill="#8e8e93"/><rect x="74" y="9" width="12" height="12" rx="3" fill="#ff3b30"/></g>
-  <g><rect x="12" y="76" width="16" height="16" rx="4" fill="#8e8e93"/><rect x="14" y="77" width="12" height="12" rx="3" fill="#0a84ff"/><rect x="72" y="76" width="16" height="16" rx="4" fill="#8e8e93"/><rect x="74" y="77" width="12" height="12" rx="3" fill="#0a84ff"/></g>
-  <path d="M40 84l4-10 6 6 6-6 4 10z" fill="#ffd60a"/><circle cx="20" cy="36" r="5" fill="#0a84ff" stroke="#0058b8" stroke-width="1.5"/><circle cx="24" cy="64" r="4" fill="#0a84ff" stroke="#0058b8" stroke-width="1.5"/><circle cx="80" cy="34" r="5" fill="#ff3b30" stroke="#b0201a" stroke-width="1.5"/>`},
+ {id:'crown',cat:'other',d3:1,max:2,mp:2,re:1,name:'Crown',genre:'三つの道の陣取り',tag:'旗を取り、相性と号令で相手の城を落とす。',unit:'勝'},
  {id:'splat',cat:'action',d3:1,max:4,mp:2,name:'Splat',genre:'ペイント対戦',tag:'走った所が自分の色。75 秒で塗り広げる。',unit:'%'},
  {id:'coil',cat:'action',d3:1,max:4,mp:2,name:'Coil',genre:'ライトサイクル',tag:'走った跡が光の壁になる。跳んで、囲んで、残る。',unit:'勝'},
  {id:'cross',cat:'action',img:1,max:8,mp:3,name:'Cross',genre:'道路横断アクション',tag:'車と川と線路のすき間を読んで、どこまでも前へ跳ぶ。',unit:'歩'},
@@ -408,7 +355,7 @@ const G=[
  {id:'haunt',cat:'action',d3:1,max:4,mp:2,name:'Haunt',genre:'幽霊と灯り',tag:'見えない幽霊を、灯りで追いつめる。役は交代。',unit:'勝'},
  {id:'claim',cat:'action',d3:1,max:4,mp:2,name:'Claim',genre:'囲んで陣取り',tag:'線で囲んだ所が、ぜんぶ自分の色になる。',unit:'勝'},
  {id:'caddy',cat:'sports',d3:1,max:4,mp:2,name:'Caddy',genre:'同時ミニゴルフ',tag:'順番待ちなし。全員いっせいに、カップをねらう。',unit:'勝'},
- {id:'breach',cat:'other',d3:1,max:4,mp:2,co:1,name:'Breach',genre:'協力ブロック崩し',tag:'四方を囲んで打ち返す。1 人が落とせば全員の傷。',unit:'勝'},
+ {id:'breach',cat:'action',d3:1,max:4,mp:2,co:1,name:'Breach',genre:'協力ブロック崩し',tag:'四方を囲んで打ち返す。1 人が落とせば全員の傷。',unit:'勝'},
  {id:'flock',cat:'action',d3:1,max:4,mp:2,co:1,name:'Flock',genre:'協力シューティング',tag:'寄りそって飛ぶほど、弾が太い光に変わる。',unit:'勝'},
  {id:'spire',cat:'puzzle',img:1,mp:3,max:8,name:'Spire',genre:'塔のブロック崩し',tag:'回る塔のまわりを走り、上から下まで崩す。',unit:'点'},
  {id:'bank',cat:'sports',img:1,name:'Bank',genre:'ひと突きビリヤード',tag:'ひと突きで、ぜんぶ落とす。全 24 面。',unit:'星'},
@@ -443,8 +390,8 @@ const G=[
  {id:'wreck',cat:'puzzle',img:1,name:'Wreck',genre:'解体クレーン',tag:'鉄球を振り、となりを守って崩す。',unit:'星'},
  {id:'drone',cat:'vehicle',d3:1,max:4,mp:2,name:'Drone',genre:'ドローンレース',tag:'両手で傾け、光る門を縫って飛ぶ。',unit:'勝'},
  {id:'whip',cat:'vehicle',d3:1,max:4,mp:2,name:'Whip',genre:'モトクロス',tag:'斜面に合わせて降り、宙返りで加速する。',unit:'勝'},
- {id:'osho',cat:'puzzle',d3:1,ln:1,max:2,mp:2,name:'Osho',genre:'将棋',tag:'本式の将棋。三段階の相手と、待ったあり。',unit:'勝'},
- {id:'riichi',cat:'puzzle',d3:1,nl:1,ln:1,max:4,mp:2,name:'Riichi',genre:'四人麻雀',tag:'役を読み、リーチで攻め、危ない牌を止める。',unit:'勝'},
+ {id:'osho',cat:'board',d3:1,ln:1,max:2,mp:2,name:'Osho',genre:'将棋',tag:'本式の将棋。三段階の相手と、待ったあり。',unit:'勝'},
+ {id:'riichi',cat:'board',d3:1,nl:1,ln:1,max:4,mp:2,name:'Riichi',genre:'四人麻雀',tag:'役を読み、リーチで攻め、危ない牌を止める。',unit:'勝'},
  {id:'foos',cat:'sports',d3:1,max:2,mp:2,name:'Foos',genre:'テーブルサッカー',tag:'四本の棒をすべらせ、ひねって打ちぬく。',unit:'勝'},
  {id:'pack',cat:'puzzle',img:1,name:'Pack',genre:'積み込みパズル',tag:'重さと向きを考え、荷台へすき間なく。',unit:'星'},
  {id:'tack',cat:'vehicle',d3:1,max:4,mp:2,name:'Tack',genre:'ヨットレース',tag:'風をとらえ、帆を合わせ、印を回る。',unit:'勝'},
@@ -453,31 +400,36 @@ const G=[
  {id:'latch',cat:'puzzle',img:1,name:'Latch',genre:'脱出ゲーム',tag:'道具と手がかりをつなぎ、三つの部屋から出る。',unit:'星'},
  {id:'blaze',cat:'action',d3:1,nl:1,max:4,mp:2,co:1,name:'Blaze',genre:'協力消防',tag:'燃える建物へ入り、水で道をひらき、人を運び出す。',unit:'勝'},
  {id:'roof',cat:'action',d3:1,max:4,mp:2,name:'Rooftop',genre:'パルクール競走',tag:'跳んで、すべって、壁を走る屋上の一直線。',unit:'勝'},
- {id:'helio',cat:'puzzle',img:1,isNew:1,name:'Helio',genre:'光のタワーディフェンス',tag:'一本の光を鏡で折り、押しよせる影を焼きはらう。',unit:'星'},
- {id:'arcana',cat:'puzzle',img:1,isNew:1,name:'Arcana',genre:'カードで登る塔',tag:'森・炎・水の順につなぎ、手札を育てて 18 階へ。',unit:'階'},
- {id:'express',cat:'vehicle',img:1,isNew:1,name:'Express',genre:'電車の運転',tag:'信号と坂を読み、ホームの印にぴたりと止める。',unit:'星'},
- {id:'autoball',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Autoball',genre:'車のサッカー',tag:'噴射と宙返りで、大きな球をゴールへ打ち込む。',unit:'勝'},
- {id:'snap',cat:'sports',img:1,mp:3,max:8,isNew:1,name:'Snap',genre:'アメフトの司令塔',tag:'作戦を選び、空いた味方へ投げ、そのまま走る。',unit:'点'},
- {id:'isles',cat:'puzzle',d3:1,max:4,mp:2,isNew:1,name:'Isles',genre:'島の奪い合い',tag:'風を読んで船団を送り、海の島を塗りかえる。',unit:'勝'},
- {id:'graze',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Graze',genre:'弾返しシューティング',tag:'ぎりぎりでかわし、指を離してまとめて返す。',unit:'点'},
- {id:'periscope',cat:'action',d3:1,nl:1,max:4,mp:2,isNew:1,name:'Periscope',genre:'潜水艦の探り合い',tag:'音で居場所をさぐり、魚雷の行く先を読む。',unit:'勝'},
- {id:'movers',cat:'action',d3:1,max:4,mp:2,co:1,isNew:1,name:'Movers',genre:'協力引っ越し',tag:'重い家具を息を合わせて運び、戸口を抜ける。',unit:'勝'},
- {id:'barrage',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Barrage',genre:'玉の雨ブロック崩し',tag:'一斉に放ち、落ちる玉を皿で受けてもう一撃。',unit:'点'},
- {id:'koikoi',cat:'puzzle',d3:1,nl:1,ln:1,max:2,mp:2,isNew:1,name:'Koikoi',genre:'花札',tag:'役を作り、あがるか、もっと上をねらうか。',unit:'勝'},
- {id:'meteor',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Meteor',genre:'流星の迎撃',tag:'落ちる先を読み、爆風の連鎖で町を守る。',unit:'点'},
- {id:'swirl',cat:'puzzle',d3:1,nl:1,max:4,mp:2,isNew:1,name:'Swirl',genre:'宝石の対戦パズル',tag:'四つ回してそろえ、連鎖で相手に石を送る。',unit:'勝'},
- {id:'gateball',cat:'sports',d3:1,max:2,mp:2,isNew:1,name:'Gateball',genre:'ゲートボール',tag:'三つの門を通し、相手の球をはじき出す。',unit:'勝'},
- {id:'fold',cat:'puzzle',img:1,isNew:1,name:'Fold',genre:'折り紙パズル',tag:'角をつまんで折り、手本と同じ形に仕上げる。',unit:'星'},
- {id:'sled',cat:'vehicle',d3:1,max:4,mp:2,isNew:1,name:'Sled',genre:'街のソリ競走',tag:'雪の街の坂を駆けおり、雪玉で前の人を止める。',unit:'勝'},
- {id:'schuss',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Schuss',genre:'スキークロス',tag:'かがんで速く、跳んで抜き、肩で押し合う。',unit:'勝'},
- {id:'flume',cat:'sports',d3:1,max:4,mp:2,isNew:1,name:'Flume',genre:'ウォータースライダー',tag:'壁を高く登って加速し、近道へ飛びこむ。',unit:'勝'},
- {id:'drift',cat:'vehicle',d3:1,max:4,mp:2,isNew:1,name:'Drift',genre:'峠のドリフト',tag:'後ろを流して火花をため、放して伸ばす。',unit:'勝'},
- {id:'fin',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Fin',genre:'イルカの海レース',tag:'もぐって海流に乗り、跳んで輪をくぐる。',unit:'勝'},
- {id:'glide',cat:'vehicle',d3:1,max:4,mp:2,isNew:1,name:'Glide',genre:'ウイングスーツ',tag:'岩肌すれすれを飛んで、力をためる。',unit:'勝'},
- {id:'vine',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Vine',genre:'つる渡り競走',tag:'放す角度を見きわめ、つるからつるへ飛ぶ。',unit:'勝'},
- {id:'zorb',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Zorb',genre:'大玉ころがり',tag:'透明な大玉で弾み、ぶつけて弾き飛ばす。',unit:'勝'},
- {id:'lily',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Lily',genre:'カエルの飛び石',tag:'踏んだ葉は沈む。早い者勝ちで道を選ぶ。',unit:'勝'},
- {id:'dune',cat:'vehicle',d3:1,max:4,mp:2,isNew:1,name:'Dune',genre:'砂丘バギー',tag:'下りで踏み、上りで抜いて、砂丘を飛び越す。',unit:'勝'}
+ {id:'helio',cat:'puzzle',img:1,name:'Helio',genre:'光のタワーディフェンス',tag:'一本の光を鏡で折り、押しよせる影を焼きはらう。',unit:'星'},
+ {id:'arcana',cat:'puzzle',img:1,name:'Arcana',genre:'カードで登る塔',tag:'森・炎・水の順につなぎ、手札を育てて 18 階へ。',unit:'階'},
+ {id:'express',cat:'vehicle',img:1,name:'Express',genre:'電車の運転',tag:'信号と坂を読み、ホームの印にぴたりと止める。',unit:'星'},
+ {id:'autoball',cat:'sports',d3:1,max:4,mp:2,name:'Autoball',genre:'車のサッカー',tag:'噴射と宙返りで、大きな球をゴールへ打ち込む。',unit:'勝'},
+ {id:'snap',cat:'sports',img:1,mp:3,max:8,name:'Snap',genre:'アメフトの司令塔',tag:'作戦を選び、空いた味方へ投げ、そのまま走る。',unit:'点'},
+ {id:'isles',cat:'puzzle',d3:1,max:4,mp:2,name:'Isles',genre:'島の奪い合い',tag:'風を読んで船団を送り、海の島を塗りかえる。',unit:'勝'},
+ {id:'graze',cat:'action',img:1,mp:3,max:8,name:'Graze',genre:'弾返しシューティング',tag:'ぎりぎりでかわし、指を離してまとめて返す。',unit:'点'},
+ {id:'periscope',cat:'action',d3:1,nl:1,max:4,mp:2,name:'Periscope',genre:'潜水艦の探り合い',tag:'音で居場所をさぐり、魚雷の行く先を読む。',unit:'勝'},
+ {id:'movers',cat:'action',d3:1,max:4,mp:2,co:1,name:'Movers',genre:'協力引っ越し',tag:'重い家具を息を合わせて運び、戸口を抜ける。',unit:'勝'},
+ {id:'barrage',cat:'action',img:1,mp:3,max:8,name:'Barrage',genre:'玉の雨ブロック崩し',tag:'一斉に放ち、落ちる玉を皿で受けてもう一撃。',unit:'点'},
+ {id:'koikoi',cat:'board',d3:1,nl:1,ln:1,max:2,mp:2,name:'Koikoi',genre:'花札',tag:'役を作り、あがるか、もっと上をねらうか。',unit:'勝'},
+ {id:'meteor',cat:'action',img:1,mp:3,max:8,name:'Meteor',genre:'流星の迎撃',tag:'落ちる先を読み、爆風の連鎖で町を守る。',unit:'点'},
+ {id:'swirl',cat:'puzzle',d3:1,nl:1,max:4,mp:2,name:'Swirl',genre:'宝石の対戦パズル',tag:'四つ回してそろえ、連鎖で相手に石を送る。',unit:'勝'},
+ {id:'gateball',cat:'sports',d3:1,max:2,mp:2,name:'Gateball',genre:'ゲートボール',tag:'三つの門を通し、相手の球をはじき出す。',unit:'勝'},
+ {id:'fold',cat:'puzzle',img:1,name:'Fold',genre:'折り紙パズル',tag:'角をつまんで折り、手本と同じ形に仕上げる。',unit:'星'},
+ {id:'sled',cat:'vehicle',d3:1,max:4,mp:2,name:'Sled',genre:'街のソリ競走',tag:'雪の街の坂を駆けおり、雪玉で前の人を止める。',unit:'勝'},
+ {id:'schuss',cat:'sports',d3:1,max:4,mp:2,name:'Schuss',genre:'スキークロス',tag:'かがんで速く、跳んで抜き、肩で押し合う。',unit:'勝'},
+ {id:'flume',cat:'sports',d3:1,max:4,mp:2,name:'Flume',genre:'ウォータースライダー',tag:'壁を高く登って加速し、近道へ飛びこむ。',unit:'勝'},
+ {id:'drift',cat:'vehicle',d3:1,max:4,mp:2,name:'Drift',genre:'峠のドリフト',tag:'後ろを流して火花をため、放して伸ばす。',unit:'勝'},
+ {id:'fin',cat:'action',d3:1,max:4,mp:2,name:'Fin',genre:'イルカの海レース',tag:'もぐって海流に乗り、跳んで輪をくぐる。',unit:'勝'},
+ {id:'glide',cat:'vehicle',d3:1,max:4,mp:2,name:'Glide',genre:'ウイングスーツ',tag:'岩肌すれすれを飛んで、力をためる。',unit:'勝'},
+ {id:'vine',cat:'action',d3:1,max:4,mp:2,name:'Vine',genre:'つる渡り競走',tag:'放す角度を見きわめ、つるからつるへ飛ぶ。',unit:'勝'},
+ {id:'zorb',cat:'action',d3:1,max:4,mp:2,name:'Zorb',genre:'大玉ころがり',tag:'透明な大玉で弾み、ぶつけて弾き飛ばす。',unit:'勝'},
+ {id:'lily',cat:'action',d3:1,max:4,mp:2,name:'Lily',genre:'カエルの飛び石',tag:'踏んだ葉は沈む。早い者勝ちで道を選ぶ。',unit:'勝'},
+ {id:'dune',cat:'vehicle',d3:1,max:4,mp:2,name:'Dune',genre:'砂丘バギー',tag:'下りで踏み、上りで抜いて、砂丘を飛び越す。',unit:'勝'},
+ {id:'gambit',cat:'board',d3:1,ln:1,max:2,mp:2,isNew:1,name:'Gambit',genre:'チェス',tag:'木の駒で指す本式のチェス。強さは自動で合う。',unit:'勝'},
+ {id:'stones',cat:'board',d3:1,ln:1,max:2,mp:2,isNew:1,name:'Stones',genre:'囲碁 9 路盤',tag:'九路の盤で地を囲む。数えるのはおまかせ。',unit:'勝'},
+ {id:'revolt',cat:'board',d3:1,nl:1,ln:1,max:4,mp:2,isNew:1,name:'Revolt',genre:'大富豪',tag:'8 切り、しばり、革命。手札をいちばんに出しきる。',unit:'勝'},
+ {id:'cadet',cat:'other',img:1,mp:3,max:8,isNew:1,name:'Cadet',genre:'操縦適性の同時課題',tag:'追尾・計器・暗算・記憶・姿勢を一度にこなす。',unit:'点'},
+ {id:'civic',cat:'puzzle',img:1,ln:1,mp:3,max:8,isNew:1,name:'Civic',genre:'12 年のまちづくり',tag:'家、仕事、電気、緑。12 年後に残るまちは。',unit:'点'},
 ];
 const ico=(g,k)=>g.d3||g.img?`<svg viewBox="0 0 100 100" aria-hidden="true"><image href="assets/${g.id}.jpg" x="-17" y="0" width="134" height="100" preserveAspectRatio="xMidYMid slice"/></svg>`:`<svg viewBox="0 0 100 100" aria-hidden="true">${g.art.replace(/id="(\w+)"/g,`id="$1${k}"`).replace(/url\(#(\w+)\)/g,`url(#$1${k})`)}</svg>`;
 
@@ -492,13 +444,21 @@ $('feature').innerHTML=`<span class="art${FI?' full':''}">${FI?`<img src="assets
   <span class="cap-bar"><span class="ico">${ico(F,'fb')}</span><span class="t"><b>${F.name}</b><span>${F.genre}</span></span><span class="get">プレイ</span></span>`;
 $('feature').dataset.id=F.id;
 
-let cat=Kit.store.get('arcade-home-cat','all');
-const CAT={vehicle:['乗り物','走る、飛ぶ、停める','#ff9f0a','#ff375f'],action:['アクション','反射神経で','#ff453a','#bf5af2'],puzzle:['パズル','じっくり考える','#0a84ff','#5e5ce6'],sports:['スポーツ','狙って、競う','#30d158','#0a9396'],other:['その他','対局、ダイス、箱庭','#5e5ce6','#1c1c1e']};
+let cat=Kit.store.get('arcade-home-cat2','top');
+const CAT={vehicle:['乗り物','走る、飛ぶ、停める','#ff9f0a','#ff375f'],action:['アクション','反射神経で','#ff453a','#bf5af2'],puzzle:['パズル','じっくり考える','#0a84ff','#5e5ce6'],sports:['スポーツ','狙って、競う','#30d158','#0a9396'],board:['対局・カード','碁盤から花札まで','#a2683a','#5a2f1c'],other:['その他','冒険、合戦、ものづくり','#5e5ce6','#1c1c1e']};
 const plays=()=>{try{const v=JSON.parse(Kit.store.get('arcade-plays','{}'));return v&&typeof v==='object'?v:{}}catch(e){return{}}};
+/* 厳選：はじめての人にも、まずすすめたいもの。上から順に並ぶ */
+const TOP='kick spin final delve crown splat rally osho cadet drift citadel boom express civic tag pitch riichi nova gambit futsal soar arcana lap colossus stones shuttle clamber helio treads valet revolt sweep vector tempo turbo galley wreck koikoi spire blaze latch digger'.split(' ');
+const DUEL='spin crown boom kick rally splat futsal shuttle drop puck treads spar'.split(' '),SOLO='delve civic osho arcana valet citadel stones latch helio terra vector nine'.split(' ');
+const CALM=new Set('deck grove kiln reel kite fold terra civic koikoi express swell pixel nine orbit fairway silho telemark soar crate vector five'.split(' ')),LONG=new Set('citadel delve arcana terra grove nine pixel quarry helio latch horde isles express colossus onslaught deck fairway crate sonar'.split(' '));
+const mood=g=>[CALM.has(g.id)?'calm':'',g.cat==='sports'?'body':g.cat==='vehicle'?'ride':g.cat==='puzzle'||g.cat==='board'?'think':g.cat==='action'?'fight':/^(crown|breach|delve|decoy)$/.test(g.id)?'fight':'calm'];
+const isLong=g=>!!(g.ln||LONG.has(g.id));
+/* おすすめの点：厳選・まだ遊んでいない・よく遊ぶ種類・日替わりのゆらぎ */
+const rank=(L,n,seed)=>{const P=plays(),R=Kit.rng(seed),af={};let tot=0;for(const g of G)if(P[g.id]){af[g.cat]=(af[g.cat]||0)+P[g.id].n;tot+=P[g.id].n}return L.map(g=>{const t=TOP.indexOf(g.id),u=P[g.id];return{g,v:(t<0?0:2.2-t*.02)+(u?u.n>5?-.8:-.2:1)+(tot?(af[g.cat]||0)/tot*2.4:0)+(g.isNew||g.re?.5:0)+R()*2.2}}).sort((a,b)=>b.v-a.v).slice(0,n).map(x=>x.g)};
 const tiles=list=>list.map(g=>`<button class="tile" data-id="${g.id}" aria-label="${g.name}をプレイ"><span class="pic">${g.d3||g.img?`<img src="assets/${g.id}.jpg" alt="" loading="lazy" width="480" height="360">`:ico(g,'s'+g.id).replace('<svg','<svg preserveAspectRatio="xMidYMid slice"')}</span><span class="meta"><span class="t"><b>${g.name}</b><span>${g.tag}</span></span><span class="get">プレイ</span></span></button>`).join('');
 const rm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
-for(const sec of document.querySelectorAll('.shelf-sec')){const k=sec.dataset.shelf,sh=sec.querySelector('.shelf');
-  sh.innerHTML=tiles(k==='new'?G.filter(g=>g.isNew):k==='d3'?G.filter(g=>g.d3):k==='mp'?G.filter(g=>g.mp&&!g.d3).sort((a,b)=>({2:0,1:1,3:2}[a.mp])-({2:0,1:1,3:2}[b.mp])):G.filter(g=>g.cat===k));
+for(const sec of document.querySelectorAll('.shelf-sec')){const k=sec.dataset.shelf,sh=sec.querySelector('.shelf'),by=L=>L.map(id=>G.find(g=>g.id===id)).filter(Boolean);
+  sh.innerHTML=tiles(k==='new'?G.filter(g=>g.isNew).concat(G.filter(g=>g.re)):k==='duel'?by(DUEL):k==='solo'?by(SOLO):rank(G,12,'rec'+Kit.today()));
   const step=d=>sh.scrollBy({left:d*(sh.querySelector('.tile').offsetWidth+14),behavior:rm()});
   sh.addEventListener('click',e=>{const t=e.target.closest('.tile');if(t)launch(t.dataset.id)});
   sec.querySelectorAll('.arr').forEach(b=>b.addEventListener('click',()=>step(+b.dataset.dir)));
@@ -511,6 +471,13 @@ function checkGoals(){const D=Kit.day();for(const g of GOALS)if(g.v(D)>=g.n&&!(D
 function renderGoals(){checkGoals();const D=Kit.day(),L=Kit.level(),n=GOALS.filter(g=>g.v(D)>=g.n).length;$('meN').textContent=L.n;$('meR').setAttribute('stroke-dasharray',(188.5*L.k).toFixed(1)+' 189');$('toStats').setAttribute('aria-label','レベル '+L.n+'。記録を見る');
   $('goals').innerHTML=`<div class="gl-h"><b>今日の目標</b><span>${n===3?'すべて達成':n+' / 3'}</span></div>`+GOALS.map(g=>{const v=Math.min(g.n,g.v(D)),ok=v>=g.n;return `<div class="gl${ok?' ok':''}"><i aria-hidden="true">${ok?'<svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 10.5 3.5 3.5L15 7"/></svg>':''}</i><span>${g.t}</span><em>${ok?'+30':g.n>1?v+' / '+g.n:''}</em>${!ok&&g.go?`<button class="get" data-id="${g.go}">プレイ</button>`:''}</div>`}).join('')+`<div class="gl-x"><span>レベル ${L.n}</span><u><s style="width:${(L.k*100).toFixed(1)}%"></s></u><span>あと ${L.next}</span></div>`}
 $('goals').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)launch(b.dataset.id)});
+
+/* さがす：人数・時間・気分の 3 つを選ぶと、合うものを 3 本出す */
+const PKO={w:[['1','ひとり'],['2','1 台で 2 人'],['n','別々の端末']],t:[['s','3 分ほど'],['l','じっくり'],['','どちらでも']],m:[['','おまかせ'],['fight','たたかう'],['body','スポーツ'],['ride','乗る'],['think','考える'],['calm','ゆったり']]};let pk={w:'1',t:'s',m:''},pkN=0;try{Object.assign(pk,JSON.parse(Kit.store.get('arcade-pick','{}')))}catch(e){}
+const pkL=()=>{const f=(w,t,m)=>G.filter(g=>(w==='1'?1:w==='2'?g.mp===2&&!g.nl||g.mp===1:g.mp)&&(!t||isLong(g)===(t==='l'))&&(!m||mood(g).includes(m)));let L=f(pk.w,pk.t,pk.m);if(L.length<3)L=L.concat(f(pk.w,'',pk.m).filter(g=>!L.includes(g)));if(L.length<3)L=L.concat(f(pk.w,pk.t,'').filter(g=>!L.includes(g)));return L};
+let pkO=[];function renderPick(){const L=pkL(),n=Math.max(1,Math.floor(L.length/3)),A=rank(L,L.length,'pick'+Kit.today()+pk.w+pk.t+pk.m);pkO=Array.from({length:Math.min(3,A.length)},(_,i)=>A[((pkN%n)*3+i)%A.length]);
+  $('pick').innerHTML=`<div class="pk-h"><b>いま、何で遊ぶ？</b></div>`+[['w','人数'],['t','時間'],['m','気分']].map(([k,t])=>`<div class="pk-r"><span>${t}</span><div role="group" aria-label="${t}">${PKO[k].map(([v,n])=>`<button class="chipb" data-p="${k}" data-v="${v}" aria-pressed="${pk[k]===v}">${n}</button>`).join('')}</div></div>`).join('')+`<div class="pk-o">${pkO.map(g=>`<button data-id="${g.id}" aria-label="${g.name}をプレイ"><span class="pic">${g.d3||g.img?`<img src="assets/${g.id}.jpg" alt="" width="480" height="360">`:ico(g,'pk'+g.id).replace('<svg','<svg preserveAspectRatio="xMidYMid slice"')}</span><b>${g.name}</b><small>${g.genre}</small></button>`).join('')}</div><div class="pk-b"><button data-a="more">ほかの 3 本</button><button class="go" data-a="go">おまかせで 1 本遊ぶ</button></div>`}
+$('pick').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.p){const sc=b.parentElement.scrollLeft,k=b.dataset.p;pk[k]=b.dataset.v;pkN=0;Kit.store.set('arcade-pick',JSON.stringify(pk));Kit.tone(560,.04,'triangle',.04);renderPick();$('pick').querySelector(`[data-p=${k}]`).parentElement.scrollLeft=sc}else if(b.dataset.a==='more'){pkN++;Kit.tone(480,.04,'triangle',.04);renderPick()}else if(b.dataset.a==='go')launch(rank(pkL(),6,'go'+Math.random())[Math.floor(Math.random()*6)%Math.max(1,Math.min(6,pkL().length))].id);else if(b.dataset.id)launch(b.dataset.id)});
 
 let open=null;
 /* 大会の入口 */
@@ -533,7 +500,7 @@ $('bds').addEventListener('click',e=>{const b=e.target.closest('[data-b]');if(b)
 function renderFace(){const f=()=>{$('meF').innerHTML=Avatar.img(Kit.AV.mine(),'',f);const h=$('mehF');if(h)h.innerHTML=Avatar.img(Kit.AV.mine(),'')};f()}
 $('meh').addEventListener('click',e=>{if(e.target.closest('button'))Avatar.edit(()=>{renderFace();ArcParty.look();refresh()})});
 
-function renderToday(){const P=plays();renderDuo();renderFace();checkBadges();
+function renderToday(){const P=plays();renderDuo();renderPick();renderFace();checkBadges();
   const rec=Object.entries(P).sort((a,b)=>b[1].t-a[1].t).map(([id])=>G.find(g=>g.id===id)).filter(Boolean).slice(0,10);
   $('recentSec').hidden=!rec.length;
   $('recent').innerHTML=rec.map(g=>`<button class="rc" data-id="${g.id}" aria-label="${g.name}をプレイ"><span class="ico">${ico(g,'r'+g.id)}</span><b>${g.name}</b></button>`).join('');
@@ -542,9 +509,9 @@ function renderToday(){const P=plays();renderDuo();renderFace();checkBadges();
     return `<button class="cat" data-c="${k}" style="background:linear-gradient(135deg,${c1},${c2})"><span><b>${n}</b><small>${sub}</small><small class="n">${L.length} 本</small></span><span class="mini">${L.slice(0,4).map(g=>`<span class="ico">${ico(g,'c'+g.id)}</span>`).join('')}</span></button>`}).join('');
   document.querySelectorAll('.count').forEach(e=>e.textContent=G.length)}
 $('recent').addEventListener('click',e=>{const t=e.target.closest('.rc');if(t)launch(t.dataset.id)});
-$('cats').addEventListener('click',e=>{const t=e.target.closest('.cat');if(!t)return;cat=t.dataset.c;Kit.store.set('arcade-home-cat',cat);$('q').value='';show('games')});
+$('cats').addEventListener('click',e=>{const t=e.target.closest('.cat');if(!t)return;cat=t.dataset.c;Kit.store.set('arcade-home-cat2',cat);$('q').value='';show('games')});
 const norm=x=>x.toLowerCase().normalize('NFKC').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
-const row=(g,extra='')=>{const b=Kit.best(g.id);return `<li class="app-row" data-id="${g.id}">${extra}<span class="ico">${ico(g,'l'+g.id)}</span><span class="t"><b>${g.name}${g.isNew?'<i class="new">NEW</i>':''}</b><span>${g.genre}${g.co?' ・ 協力':g.mp===3?' ・ スコア勝負':g.mp?' ・ みんなで':''}</span><em>${b?`ベスト ${b.toLocaleString()} ${g.unit}`:'まだ記録がありません'}</em></span><button class="get" aria-label="${g.name}をプレイ">プレイ</button></li>`};
+const row=(g,extra='')=>{const b=Kit.best(g.id);return `<li class="app-row" data-id="${g.id}">${extra}<span class="ico">${ico(g,'l'+g.id)}</span><span class="t"><b>${g.name}${g.isNew?'<i class="new">NEW</i>':g.re?'<i class="new">作り直し</i>':''}</b><span>${g.genre}${g.co?' ・ 協力':g.mp===3?' ・ スコア勝負':g.mp?' ・ みんなで':''}</span><em>${b?`ベスト ${b.toLocaleString()} ${g.unit}`:'まだ記録がありません'}</em></span><button class="get" aria-label="${g.name}をプレイ">プレイ</button></li>`};
 const favs=()=>{try{const v=JSON.parse(Kit.store.get('arcade-favs','[]'));return new Set(Array.isArray(v)?v:[])}catch(e){return new Set}};
 function toggleFav(id){const F=favs(),g=G.find(x=>x.id===id);if(!g)return;const on=!F.has(id);on?F.add(id):F.delete(id);Kit.store.set('arcade-favs',JSON.stringify([...F]));
   Kit.toast(on?`★ ${g.name} をお気に入りに追加`:`${g.name} をお気に入りから外しました`);Kit.buzz(12);Kit.tone(on?880:440,.07,'triangle',.05);refresh()}
@@ -553,7 +520,7 @@ const STAR='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6.
 const IC_GRID='<svg viewBox="0 0 20 20" fill="currentColor"><rect x="2" y="2" width="7" height="7" rx="2"/><rect x="11" y="2" width="7" height="7" rx="2"/><rect x="2" y="11" width="7" height="7" rx="2"/><rect x="11" y="11" width="7" height="7" rx="2"/></svg>';
 const IC_LIST='<svg viewBox="0 0 20 20" fill="currentColor"><rect x="2" y="3" width="4" height="4" rx="1.2"/><rect x="8" y="4" width="10" height="2" rx="1"/><rect x="2" y="9" width="4" height="4" rx="1.2"/><rect x="8" y="10" width="10" height="2" rx="1"/><rect x="2" y="15" width="4" height="4" rx="1.2"/><rect x="8" y="16" width="10" height="2" rx="1"/></svg>';
 const cols=()=>{const w=$('apps').clientWidth||innerWidth;return w>=640?6:w>=480?5:4};
-const cell=(g,F)=>{const b=Kit.best(g.id);return `<li><button class="gc" data-id="${g.id}" aria-label="${g.name}（${g.genre}）をプレイ">${F.has(g.id)?`<span class="fv" aria-label="お気に入り">${STAR}</span>`:''}${g.isNew?'<i class="nb">NEW</i>':''}<span class="ico">${ico(g,'g'+g.id)}</span><b>${g.name}</b><small>${b?`${b.toLocaleString()} ${g.unit}`:g.genre}</small></button></li>`};
+const cell=(g,F)=>{const b=Kit.best(g.id);return `<li><button class="gc" data-id="${g.id}" aria-label="${g.name}（${g.genre}）をプレイ">${F.has(g.id)?`<span class="fv" aria-label="お気に入り">${STAR}</span>`:''}${g.isNew?'<i class="nb">NEW</i>':g.re?'<i class="nb re">新装</i>':''}<span class="ico">${ico(g,'g'+g.id)}</span><b>${g.name}</b><small>${b?`${b.toLocaleString()} ${g.unit}`:g.genre}</small></button></li>`};
 const items=(L,F)=>lay==='grid'?`<ul class="grid">${L.map(g=>cell(g,F)).join('')}</ul>`:`<ul class="apps">${L.map(g=>row(g,F.has(g.id)?`<span class="fv">${STAR}</span>`:'')).join('')}</ul>`;
 function group(key,title,L,F){const lim=lay==='grid'?cols()*2:4,open=opened.has(key)||L.length<=lim+1;const V=open?L:L.slice(0,lim);
   return `<section class="grp"><div class="grp-h"><h3>${title}<small>${L.length} 本</small></h3>${L.length>lim+1?`<button class="more" data-k="${key}">${open?'閉じる':'すべて表示'}</button>`:''}</div>${items(V,F)}</section>`}
@@ -562,12 +529,13 @@ function renderList(){for(const b of $('filt').children)b.setAttribute('aria-pre
   $('vt').innerHTML=lay==='grid'?IC_LIST:IC_GRID;$('vt').setAttribute('aria-label',lay==='grid'?'リスト表示にする':'アイコン表示にする');
   const pb=$('filt').querySelector('[aria-pressed=true]');if(pb){const f=$('filt');f.scrollLeft=Math.max(0,pb.offsetLeft-(f.clientWidth-pb.offsetWidth)/2)}
   const q=norm($('q').value.trim());$('qx').hidden=!q;const F=favs(),P=plays(),idx=id=>G.findIndex(g=>g.id===id);
-  let L=G.filter(g=>(cat==='all'||(cat==='fav'?F.has(g.id):cat==='mp'?g.mp:g.cat===cat))&&(!q||norm(g.name+' '+g.genre+' '+g.tag+' '+(CAT[g.cat]||[''])[0]+(g.mp?' みんなで 対戦 複数人 オンライン'+(g.mp===3?' スコア勝負':'')+(g.co?' 協力 co-op':''):'')).includes(q)));
-  if(sort==='play')L.sort((a,b)=>((P[b.id]||{n:0}).n-(P[a.id]||{n:0}).n)||((P[b.id]||{t:0}).t-(P[a.id]||{t:0}).t)||idx(a.id)-idx(b.id));
+  let L=G.filter(g=>(cat==='all'||(cat==='top'?TOP.includes(g.id):cat==='fav'?F.has(g.id):cat==='mp'?g.mp:g.cat===cat))&&(!q||norm(g.name+' '+g.genre+' '+g.tag+' '+(CAT[g.cat]||[''])[0]+(g.mp?' みんなで 対戦 複数人 オンライン'+(g.mp===3?' スコア勝負':'')+(g.co?' 協力 co-op':''):'')).includes(q)));
+  if(cat==='top'&&sort==='cat'&&!q)L.sort((a,b)=>TOP.indexOf(a.id)-TOP.indexOf(b.id));if(sort==='play')L.sort((a,b)=>((P[b.id]||{n:0}).n-(P[a.id]||{n:0}).n)||((P[b.id]||{t:0}).t-(P[a.id]||{t:0}).t)||idx(a.id)-idx(b.id));
   else if(sort==='new')L.sort((a,b)=>idx(b.id)-idx(a.id));else if(sort==='name')L.sort((a,b)=>a.name.localeCompare(b.name,'en'));
   let html='';
   if(!q&&cat==='all'&&sort==='cat'){const fl=G.filter(g=>F.has(g.id));if(fl.length)html+=group('fav','★ お気に入り',fl,F);
     for(const k of Object.keys(CAT)){const cl=L.filter(g=>g.cat===k);if(cl.length)html+=group(k,CAT[k][0],cl,F)}}
+  else if(!q&&cat==='top')html=`<p class="lhint">まず遊んでほしい ${L.length} 本です。</p>`+items(L,F);
   else if(!q&&cat==='mp')html=`<p class="lhint">「みんなで遊ぶ」で部屋を作ると、同じ顔ぶれのままゲームを次々に変えられます。「スコア勝負」は全員が同じ条件で同時に遊び、終わると順位が出ます。</p>`+items(L,F);
   else if(!q&&cat!=='all'&&cat!=='fav'&&sort==='cat')html=`<div style="height:8px"></div>`+items(L,F);
   else html=`<div style="height:8px"></div>`+items(L,F);
@@ -588,8 +556,8 @@ function show(v){view=v;Kit.store.set('arcade-home-tab',v);for(const id of ['tod
 function refresh(){checkGoals();if(view==='today')renderToday();if(view==='games')renderList();if(view==='stats')renderStats()}
 $('tabbar').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;if(b.dataset.v===view){$('home').scrollTo({top:0,behavior:'smooth'});return}show(b.dataset.v)});
 $('toStats').addEventListener('click',()=>show('stats'));
-$('q').addEventListener('input',renderList);$('qx').addEventListener('click',()=>{$('q').value='';renderList();$('q').focus()});
-$('filt').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(!b)return;cat=b.dataset.c;Kit.store.set('arcade-home-cat',cat);renderList()});
+$('q').addEventListener('input',()=>{if($('q').value.trim()&&cat==='top')cat='all';renderList()});$('qx').addEventListener('click',()=>{$('q').value='';renderList();$('q').focus()});
+$('filt').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(!b)return;cat=b.dataset.c;Kit.store.set('arcade-home-cat2',cat);renderList()});
 $('rank').addEventListener('click',e=>{const r=e.target.closest('.app-row');if(r)launch(r.dataset.id)});
 $('sort').addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(!b)return;sort=b.dataset.s;Kit.store.set('arcade-home-sort',sort);renderList()});
 $('vt').addEventListener('click',()=>{lay=lay==='grid'?'list':'grid';Kit.store.set('arcade-home-view',lay);renderList()});

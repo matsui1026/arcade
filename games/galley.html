@@ -49,7 +49,7 @@ const target=p=>{const x=p.x+Math.cos(p.a)*.055,y=p.y+Math.sin(p.a)*.055;let b=-
 Versus.run({id:'galley',title:'Galley',coop:true,min:2,max:4,aw:AW,ah:AH,cpuDef:1,cpuFill:true,ui:{stick:true,action:'つかむ・置く'},
  lead:'小さな台所で、切って、焼いて、炊いて、盛りつける。注文がたまる前に、手分けして出す。',
  help:[['協力','全員が味方。2 分半で目標の売り上げをめざす'],['つかむ・置く','向いている台に対して、ボタンひとつで取る・置く・盛る'],['切る','レタスとトマトはまな板に置き、その前で止まっていると切れる'],['焼く・炊く','魚は網、米は釜へ。できたら早めに取らないと、こげる'],['盛る','皿を持ってできた品に近づきボタン。先に皿を台へ置いてもよい'],['出す','注文どおりの皿を、右下の受け渡し口へ。そろわない皿は出せない'],['ごみ箱','左下。こげた物や、いらない皿の中身を捨てる']],
- init(n,o){const lv=o.lv==null?1:+o.lv;const S={p:[],lv,t:150,it:CELLS.map(()=>0),pr:CELLS.map(()=>0),o:[],ot:.5,pt:0,ok:0,ms:0,goal:Math.round([180,280,370][lv]*(.62+n*.19)/10)*10,msg:'',msgT:0,done:0,oi:0};for(let i=0;i<n;i++)S.p.push({x:[.25,.65,.25,.65][i],y:[.25,.65,.65,.25][i],a:Math.PI/2,h:0,k:0});return S},
+ init(n,o){const lv=o.lv==null?1:+o.lv;const S={p:[],lv,t:150,it:CELLS.map(()=>0),pr:CELLS.map(()=>0),o:[],ot:.5,pt:0,ok:0,ms:0,goal:Math.round([250,295,370][lv]*(.62+n*.19)/10)*10,msg:'',msgT:0,done:0,oi:0};for(let i=0;i<n;i++)S.p.push({x:[.25,.65,.25,.65][i],y:[.25,.65,.65,.25][i],a:Math.PI/2,h:0,k:0});return S},
  step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;if(S.done)return;S.t-=dt;if(S.t<=0){S.t=0;S.done=1;fx(S.pt>=S.goal?'win':'end');return}
   S.ot-=dt;if(S.ot<=0&&S.o.length<4){const n=S.p.length,e=150-S.t;const R=e<25?REC.slice(0,3):e<70?REC.slice(0,5):REC;const r=R[Math.floor(Math.random()*R.length)],T=[72,60,50][S.lv];S.o.push([r[0],T,T,++S.oi]);S.ot=([15,12.5,10.5][S.lv])*(1.5-n*.16)*(S.o.length<2?.55:1);fx('order')}
   S.o=S.o.filter(o=>{o[1]-=dt;if(o[1]<=0){S.ms++;S.pt=Math.max(0,S.pt-15);say(S,'注文をのがした',null,1.1);fx('miss');return false}return true});

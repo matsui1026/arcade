@@ -57,7 +57,7 @@ for(const [a,b,d] of DECK)for(let s=a+20;s<b-6;s+=17)PAD.push({s,d,h:2.5,n:PAD.l
 for(const [s,T0,v] of [[472,0,1],[985,4,-1]])TRAM.push({s,r:3.6,k:3,h:3,l:1.4,T:11,dt:t=>v*(-34+((t+T0)%11)/11*68*1.35),d:0});
 Trail.items(BAD);Trail.items(BALL);Trail.items(PAD);Trail.items(TRAM);
 const crash=(p,E,t,k)=>{p.v*=k;p.sp=.75;p.a*=.3;E.say(t,'#ffb199');E.fx('crash');E.buzz(45)};
-Trail.run({id:'sled',title:'Sled',C,action:'雪玉を投げる',size:[2,1.15],shotT:.9,warn:'雪玉が来る！横へ',draft:1,flat:['#e4ecf4','#ffffff'],
+Trail.run({id:'sled',ck:[1.02,1.02,1.01],title:'Sled',C,action:'雪玉を投げる',size:[2,1.15],shotT:.9,warn:'雪玉が来る！横へ',draft:1,flat:['#e4ecf4','#ffffff'],
   lead:'雪の積もった坂の街を、ソリで駆け降りる。指を左右にずらして曲がるだけ。速さは坂がくれる。',
   help:[['曲がる','指を置いたまま左右へずらす'],['跳ぶ','上へはじく。赤い台のふちで跳ぶと、車も軽く越える'],['雪玉','青い雪の山を通ると 1 つ拾う。ボタンで前の人へ投げる'],['よける','飛んできた雪玉は、横へ動けば当たらない'],['近道','道のはしの細い屋根へ上がると、速くなる板が並ぶ']],
   tips:[[4.5,'指を左右にずらして曲がる'],[(p,S,m)=>m.t<10&&p.g,'上へはじくと跳ぶ'],[(p)=>p.n>0&&p.rk>1,'ボタンで雪玉を投げる'],[(p)=>DECK.some(q=>p.s>q[0]-45&&p.s<q[0]-6),'はしの細い屋根は近道']],

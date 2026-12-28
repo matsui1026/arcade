@@ -56,7 +56,8 @@ Versus.run({id:'kick',title:'Kick',min:2,max:2,cpuDef:1,split:true,
   step(S,ins,dt,fx){S.tt+=dt;if(S.msgT>0)S.msgT-=dt;if(S.done)return;S.t+=dt;const K=S.k,G=1-K,a=ins[K]||{},g=ins[G]||{},pa=S.p[K],pg=S.p[G];
     const press=(a.c|0)!==pa.lc;pa.lc=a.c|0;pg.lc=g.c|0;
     if(S.st==='aim'){if(a.p){S.go=1;const [x,y]=aimOf(+a.x||0,+a.y||0);S.ax+=(x-S.ax)*Math.min(1,dt*16);S.ay+=(y-S.ay)*Math.min(1,dt*16)}
-      if(S.t>.5&&(S.go&&!a.p||S.t>9)){S.st='run';S.t=0;fx('run')}return}
+      if(S.t>9&&!S.go){S.st='fly';S.t=0;S.b=[0,R,BZ];S.v=[0,0,0];S.out='miss';S.sc=1;S.rt=0;S.r[K].push(0);S.msg='時間切れ';S.msgT=1.5;fx('miss');return}
+      if(S.t>.5&&S.go&&!a.p){S.st='run';S.t=0;fx('run')}return}
     /* 守る人が跳ぶ */
     if(S.gt<0&&(S.st==='run'&&S.t>.35||S.st==='fly')){const m=Math.hypot(+g.x||0,+g.y||0);if(g.p&&m>.3||pg.arm){pg.arm=(pg.arm||0)+dt;if(pg.arm>.07){pg.arm=0;S.gt=0;S.gd=[cl((+g.x||0)*3.5,-3.3,3.3),cl(.35+Math.max(0,-(+g.y||0))*2.5,.3,2.35)];fx('jump')}}}
     else if(S.gt>=0)S.gt+=dt;

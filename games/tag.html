@@ -64,8 +64,8 @@ Versus.run({id:'tag',title:'Tag',min:2,max:4,cpuDef:2,cpuFill:true,ui:{stick:tru
       /* 壁から離れる */tx+=(.5-p.x)*1.6;ty+=(.5-p.y)*1.6;
       if(d<.18&&p.dash<=0&&rnd()<[.008,.03,.06][lv])p.cc++;
       if(d>.45){tx*=.2;ty*=.2}}
-    const m=Math.hypot(tx,ty)||1;const k=[.75,.9,1][lv];return{x:tx/m*k,y:ty/m*k,c:p.cc}},
-  stage:{sky:['#5bb0f5','#cdeeff'],pad:[.02,.02,.0,.03],tall:.05},
+    /* 柱をよけて走る */const m=Math.hypot(tx,ty)||1;tx/=m;ty/=m;for(const [cx,cy,r] of POSTS){const dx=cx-p.x,dy=cy-p.y,d=dx*tx+dy*ty,q=dx*ty-dy*tx;if(d>0&&d<r+.14&&Math.abs(q)<r+PR+.012){const s=q>=0?1:-1,l=Math.hypot(dx,dy)||1;tx=tx*.4-dy/l*s;ty=ty*.4+dx/l*s;break}}const m2=Math.hypot(tx,ty)||1,k=[.75,.9,1][lv];return{x:tx/m2*k,y:ty/m2*k,c:p.cc}},
+  stage:{follow:1.45,sky:['#5bb0f5','#cdeeff'],pad:[.02,.02,.0,.03],tall:.05},
   scene(K,V){const T=K.T;K.ground('#5fae55',-.03);
     K.floor(x=>{for(let i=0;i<8;i++)for(let j=0;j<8;j++){x.fillStyle=(i+j)%2?'#6cc060':'#62b557';x.fillRect(i/8,j/8,.126,.126)}x.fillStyle='rgba(240,220,170,.75)';x.beginPath();x.arc(.5,.5,.15,0,7);x.fill();x.strokeStyle='rgba(240,220,170,.75)';x.lineWidth=.05;x.beginPath();x.moveTo(.5,.5);x.lineTo(.5,1);x.moveTo(.5,.5);x.lineTo(.5,0);x.stroke();for(let i=0;i<70;i++){x.fillStyle=['#fff','#ffe066','#ffb3c7'][i%3];x.beginPath();x.arc(Math.random(),Math.random(),.0035,0,7);x.fill()}});
     /* 柵 */const wood=K.std('#c9915a',.85);for(let i=0;i<=10;i++)for(const [x,z] of [[i,-.25],[i,10.25],[-.25,i],[10.25,i]]){if(z>10)continue;const m=K.mesh(new T.CapsuleGeometry(.11,.62,4,8),wood);m.position.set(x,.36,z);K.add(m)}
