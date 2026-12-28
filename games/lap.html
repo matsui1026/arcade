@@ -73,7 +73,7 @@ Versus.run({id:'lap',title:'Lap',min:2,max:4,aw:1,ah:AH,cpuDef:3,cpuFill:true,ui
     const sp=[.78,.9,1][lv];let c=p.lc;
     if(p.bo>=1){let turn=Math.abs(dirAt((cur+30)%NP)-dirAt(cur));if(turn>Math.PI)turn=2*Math.PI-turn;if(turn<.35&&rnd()<.05)c=p.lc+1}
     return{x:dx/d*sp,y:dy/d*sp,a:0,c,px:0,py:0,p:0}},
-  stage:{sky:['#3f9bf0','#c9ecff'],pad:[.01,.01,.01,.02],tall:.03,tilt:.96,margin:.98},
+  stage:{follow:1.6,sky:['#3f9bf0','#c9ecff'],pad:[.01,.01,.01,.02],tall:.03,tilt:.96,margin:.98},
   scene(K,V){const T=K.T;K.ground('#57ab4e',-.05);
     const path=x=>{x.beginPath();CL.forEach((c,k)=>k?x.lineTo(c[0],c[1]):x.moveTo(c[0],c[1]));x.closePath()};
     K.floor(x=>{for(let i=0;i<10;i++)for(let j=0;j<14;j++){x.fillStyle=(i+j)%2?'#66ba5a':'#5db152';x.fillRect(i/10,j*.1,.101,.101)}x.lineJoin='round';path(x);x.strokeStyle='#e7d9ae';x.lineWidth=TW+.055;x.stroke();

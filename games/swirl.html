@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Swirl</title>
+<meta name="description" content="4 つの宝石を回してそろえ、連鎖で相手に石を送る、同時対戦のパズル。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
+.board{touch-action:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">宝石を回す対戦パズル</div><h1>Swirl</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Swirl の画面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/arena.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+const {cl,mix}=Arena,U=Arena.ui,PI=Math.PI,R=Math.random,W=6,H=11,NC=4;let KK=null,LY=null;
+/* 盤 g：下から上へ W×H の数。0 空、色 1..5、9 石。上位に番号（見た目の動きのため）: v = id*10 + 色 */
+const col=v=>v%10,say=(S,t,p,s=1)=>{S.msg=t;S.msgP=p==null?null:p;S.msgT=s};let ID=1;const gem=(c)=>(ID=ID%9000+1)*10+c;
+const fill=(p,rows)=>{p.g=Array(W*H).fill(0);for(let y=0;y<rows;y++)for(let x=0;x<W;x++){let c,k=0;do{c=1+Math.floor(R()*NC);k++}while(k<20&&bad(p.g,x,y,c));p.g[y*W+x]=gem(c)}};
+function bad(g,x,y,c){let n=0;for(const [a,b] of [[-1,0],[0,-1],[1,0]]){const X=x+a,Y=y+b;if(X>=0&&X<W&&Y>=0&&col(g[Y*W+X])===c)n+=1+(X-1>=0&&a<0&&col(g[Y*W+X-1])===c?1:0)}return n>=2}
+/* つながりを調べる */function groups(g){const seen=new Uint8Array(W*H),L=[];for(let i=0;i<W*H;i++){const c=col(g[i]);if(!g[i]||c===9||seen[i])continue;const q=[i],a=[];seen[i]=1;while(q.length){const k=q.pop();a.push(k);const x=k%W,y=(k-x)/W;for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+u,Y=y+v;if(X<0||Y<0||X>=W||Y>=H)continue;const n=Y*W+X;if(!seen[n]&&g[n]&&col(g[n])===c){seen[n]=1;q.push(n)}}}if(a.length>=4)L.push(a)}return L}
+function drop(g){let m=0;for(let x=0;x<W;x++){let w=0;for(let y=0;y<H;y++){const v=g[y*W+x];if(v){if(w!==y){g[w*W+x]=v;g[y*W+x]=0;m=1}w++}}}return m}
+const rot=(g,x,y,d)=>{const a=y*W+x,b=a+1,c=a+W,e=c+1;if(d>0){const t=g[c];g[c]=g[a];g[a]=g[b];g[b]=g[e];g[e]=t}else{const t=g[c];g[c]=g[e];g[e]=g[b];g[b]=g[a];g[a]=t}};
+/* 消す。戻り値は消えた数 */function pop(p,L){const g=p.g,k=new Set();for(const a of L)for(const i of a){k.add(i);const x=i%W,y=(i-x)/W;for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+u,Y=y+v;if(X>=0&&Y>=0&&X<W&&Y<H&&col(g[Y*W+X])===9)k.add(Y*W+X)}}p.pp=[...k].map(i=>[i,col(g[i])]);for(const i of k)g[i]=0;p.pk++;return L.reduce((s,a)=>s+a.length,0)}
+/* 相手へ送る先：いちばん石の少ない、生きている人 */const foe=(S,i)=>{let b=-1,bv=1e9;S.p.forEach((q,j)=>{if(j===i||q.out)return;const v=q.in+(j===S.p[i].tg?-2:0);if(v<bv){bv=v;b=j}});return b};
+Versus.run({id:'swirl',title:'Swirl',min:2,max:4,cpuDef:1,cpuFill:true,nolocal:true,
+ lead:'4 つの宝石のまん中を押すと、くるりと回る。同じ色を 4 つつなげて消し、相手に石を送る。',
+ help:[['回す','4 つの宝石の間を押すと右回り。押したまま左へはらうと左回り'],['消す','同じ色が 4 つ以上つながると消える。どんな形でもよい'],['連鎖','落ちた宝石がまた消えると連鎖。相手に送る石が一気にふえる'],['石','となりの宝石が消えると、石もくだける。先に消せば、来る石を打ち消せる'],['早送り','「せり上げ」で下から 1 段足して、大きな連鎖をねらう'],['負け','宝石がいちばん上の線をこえると終わり']],
+ ui:{touch:{down(t,I){const c=cell(t.x,t.y);if(!c)return;t.c=c;t.on=1;hl={x:c[0],y:c[1],t:.4}},move(t,I){},up(t,I){if(!t.on)return;t.on=0;const dx=t.x-t.x0,d=dx<-26?-1:1;I.px=t.c[0]+t.c[1]*10+(d<0?100:0);I.k=0;I.py=(I.py||0)%900+1}},btns:[['せり上げ','下から 1 段']]},
+ init(n){const S={p:[],tt:0,T:0,done:0,msg:'',msgT:0};const seed=[];for(let i=0;i<n;i++){const p={g:[],r:0,up:0,st:0,ch:0,in:0,pp:[],pk:0,out:0,sc:0,la:0,lc:-1,wn:0,cd:0,rt:[0,0,0,0],mx:0,sh:0};fill(p,5);p.nx=line();S.p.push(p)}return S},
+ step(S,ins,dt,fx){if(S.msgT>0)S.msgT-=dt;if(S.done)return;S.T+=dt;const al=S.p.filter(p=>!p.out).length;S.p.forEach((p,i)=>{if(p.out)return;const v=ins[i]||{};if(p.pt==null){p.pt=v.py||0;p.pc=v.c||0}
+   if(p.cd>0)p.cd-=dt;const tap=(v.py||0)!==p.pt,bt=(v.c||0)!==p.pc;p.pc=v.c||0;
+   if(tap){p.pt=v.py||0;p.q=(p.q||[]).concat([v.px||0]).slice(-2)}
+   /* 段階 st: 0 自由 1 消える間 2 落ちる間 */if(p.st>0){p.t-=dt;if(p.t<=0){if(p.st===1){p.st=2;p.t=drop(p.g)?.2:.02}else if(drop(p.g))p.t=.16;else{const L=groups(p.g);if(L.length){p.ch++;clear(S,i,L,fx)}else{p.st=0;if(p.ch>0){p.mx=Math.max(p.mx,p.ch);p.ch=0}if(p.in>0&&p.la<=0)stones(S,i,fx)}}}}
+   if(p.la>0)p.la-=dt;
+   if(p.st===0){if(p.q&&p.q.length&&p.cd<=0){const m=p.q.shift(),d=m>=100?-1:1,q=m%100,x=q%10,y=(q-x)/10;if(x>=0&&x<W-1&&y>=0&&y<H-1&&(p.g[y*W+x]||p.g[y*W+x+1]||p.g[(y+1)*W+x]||p.g[(y+1)*W+x+1])){rot(p.g,x,y,d);p.rt=[x,y,d,p.rt[3]+1];p.cd=.09;p.st=2;p.t=.13;fx(i===0?'turn':'turn2');p.fall=1}}
+    else if(p.in>0&&p.la<=0&&p.ch===0)stones(S,i,fx)}
+   if(p.st===0||p.st===2&&!p.ch){p.r+=dt*(.075+Math.min(.3,S.T*.0017))*(p.in>0?.6:1)*(p.hi<3?5:p.hi<5?2.4:1);if(bt&&p.g){p.r=Math.max(p.r,.999)}if(p.r>=1&&p.st===0){p.r=0;up(S,i,fx)}}
+   p.hi=0;for(let y=H-1;y>=0&&!p.hi;y--)for(let x=0;x<W;x++)if(p.g[y*W+x]){p.hi=y+1;break}
+   if(p.over){p.over=0;p.out=S.p.filter(q=>q.out).length+1;p.r=0;fx('out');say(S,'{p} の盤があふれた',i,1.5)}});
+  const L=S.p.map((p,i)=>p.out?-1:i).filter(i=>i>=0);if(L.length<=1&&al>=1){S.done=1;S.w=L.length?L[0]:S.p.findIndex(p=>p.out===S.p.length);fx('win')}},
+ cpu(S,i,lv,rnd){const p=S.p[i];p.ct=(p.ct==null?1.2:p.ct)-1/60;const o={px:p.cx||0,py:p.cy||0,c:p.cc||0,k:0};if(p.ct>0||p.st||p.out)return o;p.ct=[1.75,.95,.5][lv]*(.75+rnd()*.5);
+  if(lv===0&&rnd()<.2)return o;/* 1〜2 手先まで試し、点の高い回し方を選ぶ */const ev=(g)=>{let s=0,c=0;const q=g.slice();for(;;){const L=groups(q);if(!L.length)break;c++;s+=L.reduce((a,l)=>a+l.length,0)*(1+c*c*1.6);const f={g:q,pk:0};pop(f,L);drop(q)}let nb=0;if(lv)for(let k=0;k<W*H;k++){const v=col(q[k]);if(!v||v===9)continue;if(k%W<W-1&&col(q[k+1])===v)nb++;if(col(q[k+W])===v)nb++}return[s+nb*.25,s]};let hi=0;for(let y=0;y<H-1;y++)for(let x=0;x<W;x++)if(p.g[y*W+x])hi=y+1;const top=Math.min(H-1,hi);let b=null,bs=-1;const M=[];for(let y=0;y<top;y++)for(let x=0;x<W-1;x++)for(const d of [1,-1]){const g=p.g.slice();rot(g,x,y,d);drop(g);const [e,s]=ev(g);M.push([e+rnd()*[2,.8,.2][lv],x,y,d,g,s])}M.sort((a,b)=>b[0]-a[0]);if(!M.length)return o;b=M[0];
+  if(lv&&b[5]<1){const d2=[14,26][lv-1];for(const m of M.slice(0,d2)){for(let y=0;y<top;y++)for(let x=0;x<W-1;x++){const g=m[4].slice();rot(g,x,y,1);drop(g);const e=ev(g)[0]*.8+rnd()*.3;if(e>bs){bs=e;b=m}}}}
+  if(b[5]<1&&hi<5&&rnd()<[.12,.3,.45][lv]){p.cc=(p.cc||0)+1;o.c=p.cc;return o}p.cx=b[1]+b[2]*10+(b[3]<0?100:0);p.cy=(p.cy||0)%900+1;o.px=p.cx;o.py=p.cy;return o},
+ stage:{free:true,sky:['#0a0c22','#241a4a','#4a2a6a'],glow:.25,fov:34,far:80,shadow:6,sunI:2.1,hemiI:.7,noFloor:1,exposure:1.05},
+ scene(K,V){KK=K;const T=K.T,S0=K.scene,add=q=>(S0.add(q),q);K.sun.position.set(-3,9,9);K.env('room',{keep:1});const pl=add(new T.PointLight('#ffffff',120,40,1.5));pl.position.set(-1,9,15);
+  const back=K.mesh(new T.PlaneGeometry(60,40),K.std('#1a1438',.9),false,false);back.position.set(0,5,-5);add(back);
+  const fr=K.photo(new T.MeshStandardMaterial({color:'#c9a15a',roughness:.35,metalness:.75}),'metal',{obj:1,s:1.4,amt:.4}),box=(w,h,d,x,y,z,m=fr)=>{const q=K.mesh(new T.BoxGeometry(w,h,d),m);q.position.set(x,y,z);return add(q)};box(.3,H+.5,1,-W/2-.17,(H-1)/2+.3,0);box(.3,H+.5,1,W/2+.17,(H-1)/2+.3,0);box(W+.64,1.6,1.02,0,-1.02,.0);const pane=add(new T.Mesh(new T.PlaneGeometry(W,H),new T.MeshStandardMaterial({color:'#100c26',roughness:.35})));pane.position.set(0,H/2-.2,-.52);pane.receiveShadow=true;for(const s of [-1,1]){const b=K.mesh(new T.SphereGeometry(.26,20,14),fr);b.position.set(s*(W/2+.17),H+.02,0);add(b)}
+  const line0=add(new T.Mesh(new T.PlaneGeometry(W,.05),new T.MeshBasicMaterial({color:'#ff5a6a',transparent:true,opacity:.7})));line0.position.set(0,H-1.02,.5);
+  /* 宝石の形：色ごとに違う切り方 */const cols=['','#e3122c','#0f55e6','#0c9a3a','#ffae00','#8a2cf0'],geo=[null,(()=>{const g=new T.OctahedronGeometry(.5,1);return g})(),new T.CylinderGeometry(.46,.46,.5,6).rotateX(PI/2),(()=>{const s=new T.Shape();s.moveTo(-.28,-.44);s.lineTo(.28,-.44);s.lineTo(.44,-.28);s.lineTo(.44,.28);s.lineTo(.28,.44);s.lineTo(-.28,.44);s.lineTo(-.44,.28);s.lineTo(-.44,-.28);return new T.ExtrudeGeometry(s,{depth:.14,bevelEnabled:true,bevelSize:.05,bevelThickness:.16,bevelSegments:1,steps:1}).translate(0,0,-.07)})(),new T.SphereGeometry(.45,26,18),(()=>{const s=new T.Shape();s.moveTo(0,.47);s.lineTo(-.46,-.34);s.lineTo(.46,-.34);return new T.ExtrudeGeometry(s,{depth:.1,bevelEnabled:true,bevelSize:.06,bevelThickness:.18,bevelSegments:1,steps:1}).translate(0,-.03,-.05)})()];
+  const mat=cols.map((c,i)=>i?new T.MeshPhysicalMaterial({color:c,roughness:.08,metalness:.0,clearcoat:1,clearcoatRoughness:.05,emissive:c,emissiveIntensity:.1,envMapIntensity:2.4,flatShading:i!==4}):null),stM=K.photo(new T.MeshStandardMaterial({color:'#8a8c98',roughness:.9}),'rock',{obj:1,s:1,amt:1,nrm:1.4}),stG=new T.BoxGeometry(.92,.92,.7,2,2,2);{const p=stG.attributes.position;for(let i=0;i<p.count;i++){const l=Math.max(Math.abs(p.getX(i)),Math.abs(p.getY(i)));if(Math.abs(p.getX(i))>.4&&Math.abs(p.getY(i))>.4){p.setX(i,p.getX(i)*.88);p.setY(i,p.getY(i)*.88)}}stG.computeVertexNormals()}
+  const pool={},free=[[],[],[],[],[],[],[],[],[],[]],mk=c=>{const f=free[c].pop();if(f){f.visible=true;return f}const m=K.mesh(c===9?stG:geo[c],c===9?stM:mat[c]);add(m);return m};const X=x=>x-W/2+.5;const parts=[];
+  const nxG=[];for(let x=0;x<W;x++){nxG.push(null)}const cur=add(new T.Mesh(new T.RingGeometry(.86,.97,40),new T.MeshBasicMaterial({color:'#fff',transparent:true,opacity:0,depthTest:false})));cur.renderOrder=9;let tt=0,pk=0,rk=0,arc=null,shk=0,lastMe=-1;const spk=(x,y,c,n)=>K.burst(x,y,.5,c,n,4.5,9);
+  return(S,me,dt)=>{tt+=dt;const p=S.p[me]||S.p[0];if(lastMe!==me){lastMe=me;pk=p.pk;rk=p.rt[3]}if(p.rt[3]!==rk){rk=p.rt[3];arc={x:p.rt[0],y:p.rt[1],d:p.rt[2],t:0}}if(arc){arc.t+=dt/.13;if(arc.t>=1)arc=null}
+    if(p.pk!==pk){pk=p.pk;for(const [i,c] of p.pp){const x=X(i%W),y=(i-i%W)/W+p.r;spk(x,y,c===9?'#b8bac8':cols[c],c===9?5:7)}shk=Math.min(.35,.06+p.ch*.06)}
+    const seen={},n=W*H;for(let i=0;i<n;i++){const v=p.g[i];if(!v)continue;const c=col(v);let o=pool[v];const x=X(i%W),y=(i-i%W)/W;if(!o){o=pool[v]={m:mk(c),c,x,y:c===9?H+2+Math.random():y===0?-1:y,vy:0,s:1,p:(v*.37)%6.28};}seen[v]=1;o.tx=x;o.ty=y}
+    for(const v in pool){const o=pool[v];if(!seen[v]){o.s-=dt*7;if(o.s<=0){o.m.visible=false;free[o.c].push(o.m);delete pool[v];continue}o.m.scale.setScalar(o.s);continue}o.s=1;let ax=null;if(arc&&o.tx>=X(arc.x)-.01&&o.tx<=X(arc.x+1)+.01&&o.ty>=arc.y-.01&&o.ty<=arc.y+1.01){const cx=X(arc.x)+.5,cy=arc.y+.5,k=1-arc.t,e=k*k*(3-2*k),a=(arc.d>0?1:-1)*e*PI/2,dx=o.tx-cx,dy=o.ty-cy,c=Math.cos(a),s=Math.sin(a),q=1+.12*Math.sin(arc.t*PI);ax=1;o.x=cx+(dx*c-dy*s)*q;o.y=cy+(dx*s+dy*c)*q;o.vy=0}
+      if(!ax){o.x+=(o.tx-o.x)*Math.min(1,dt*22);if(o.y>o.ty+.01){o.vy+=46*dt;o.y-=o.vy*dt;if(o.y<=o.ty){o.y=o.ty;o.sq=Math.min(.24,o.vy*.022);o.vy=0}}else{o.y+=(o.ty-o.y)*Math.min(1,dt*22);o.vy=0}}o.sq=(o.sq||0)*Math.max(0,1-dt*9);const dg=p.hi>=H-2&&!p.out?Math.sin(tt*18+o.p)*.02:0;o.m.position.set(o.x+dg,o.y+p.r-.12+(p.out?-Math.min(6,0):0),0);o.m.scale.set(.94*(1+o.sq),.94*(1-o.sq),.94);if(o.c!==9){o.m.rotation.y=Math.sin(tt*.9+o.p)*.28;o.m.rotation.x=o.c===1?.3+Math.sin(tt*.7+o.p)*.15:Math.sin(tt*.8+o.p)*.12;if(o.c===1)o.m.rotation.y+=.4}}
+    /* 次の段 */for(let x=0;x<W;x++){const c=p.nx[x]||1;let q=nxG[x];if(!q||q.c!==c){if(q){q.m.visible=false;free[q.c].push(q.m)}q=nxG[x]={m:mk(c),c}}q.m.position.set(X(x),-1+p.r-.12,-.06);q.m.scale.setScalar(.94);q.m.rotation.set(0,0,0);q.m.visible=p.r>.02}
+    if(hl){hl.t-=dt;cur.visible=hl.t>0;cur.position.set(X(hl.x)+.5,hl.y+.5+p.r-.12,.8);cur.material.opacity=cl(hl.t*4,0,.9);cur.scale.setScalar(1.05)}line0.material.opacity=p.hi>=H-3?.6+.4*Math.sin(tt*9):.3;shk*=Math.max(0,1-dt*8);const a=(K.w||360)/(K.h||560),n2=S.p.length,ex=n2>1?.9:0;const hh=Math.max(H+2.5,(W+1+1.5)/a),d=hh/2/Math.tan(34*PI/360);K.setCam(Math.sin(tt*40)*shk*.3-.0+ex*.55,H/2-.05,d,ex*.55,H/2+.25,0);LY={X,r:p.r};K.sun.target.position.set(0,5,0)}},
+ overlay(c,S,me,w,h,names){const K=KK;if(!K||!K.xyz)return;const p=S.p[me]||S.p[0];const F=(s)=>c.font='900 '+s+'px -apple-system,"Hiragino Sans",system-ui';const C=['','#ff4a58','#3f96ff','#40d472','#ffc62e','#bb66ff',,,,'#9a9cab'];
+  /* 相手の盤を右に小さく */const o=S.p.map((q,i)=>i).filter(i=>i!==me),q0=K.xyz(W/2+.42,H-.3,0),bw=Math.max(34,Math.min(66,w-q0[0]-8)),cs=bw/W,x0=w-bw-5;let y=q0[1]+14;for(const i of o){const q=S.p[i];F(10);c.fillStyle=Versus.COLORS[i];c.textAlign='center';c.fillText((names[i]||'').slice(0,6),x0+bw/2,y-5);c.fillStyle='rgba(8,8,24,.72)';c.beginPath();c.roundRect(x0-2,y-1,bw+4,cs*H+3,4);c.fill();for(let k=0;k<W*H;k++){const v=q.g[k];if(!v)continue;const gx=k%W,gy=(k-gx)/W;c.globalAlpha=q.out?.35:1;c.fillStyle=C[col(v)];c.beginPath();c.roundRect(x0+gx*cs+.4,y+(H-1-gy-q.r)*cs+.4,cs-.8,cs-.8,cs*.25);c.fill();c.globalAlpha=1}if(q.out){F(13);c.fillStyle='#fff';c.fillText('あふれた',x0+bw/2,y+cs*H/2,bw)}else if(q.ch>1){F(13);c.fillStyle='#ffe07a';c.fillText(q.ch+' 連鎖',x0+bw/2,y+cs*H*.3,bw)}y+=cs*H+24}
+  if(p.in>0){const a=K.xyz(-W/2,H+.12,.5),n=Math.min(12,p.in),b=K.xyz(W/2,H+.12,.5);const s=Math.min(17,(b[0]-a[0])/12);for(let i=0;i<n;i++){c.fillStyle=p.la>0?'#c8cad6':'#ff7a6a';c.beginPath();c.roundRect(a[0]+i*s+1,a[1]-s-2,s-2,s-2,4);c.fill();c.fillStyle='rgba(0,0,0,.25)';c.fillRect(a[0]+i*s+3,a[1]-7,s-6,3)}F(12);c.fillStyle='#fff';c.textAlign='left';if(p.in>12)c.fillText('+'+(p.in-12),b[0]-8,a[1]-20)}
+  if(p.ch>1&&p.st){const m=K.xyz(0,H*.62,1);U.big(c,p.ch+' 連鎖',m[0],m[1],Math.min(58,34+p.ch*5),p.ch>3?'#ff8a4a':'#ffd23a',1+.15*Math.sin(performance.now()/60))}
+  if(p.snd>0&&p.st){const m=K.xyz(0,H*.62-1.5,1);U.big(c,'石 '+p.snd+' 個を送った',m[0],m[1],19,'#9fe0ff')}if(p.out&&!S.done)U.big(c,'観戦中',w*.42,h*.45,34,'#cfd6ea')},
+ on3d:{},
+ score:(S,i)=>S.p[i].out?'終':S.p[i].mx>1?S.p[i].mx+' 連鎖':'0',result(S){if(!S.done)return null;const n=S.p.length;return{rank:S.p.map((_,i)=>i).sort((a,b)=>(S.p[a].out||99)>(S.p[b].out||99)?-1:1),text:'最大の連鎖　'+S.p.map(p=>p.mx||0).join('・')}},
+ sfx:{turn(){Kit.tone(460,.04,'triangle',.06)},turn2(){},pop1(){Kit.chord([523,659],.08,'triangle',.06);Kit.buzz(8)},pop2(){Kit.chord([659,831],.09,'triangle',.07);Kit.buzz(12)},pop3(){Kit.chord([784,988,1175],.1,'triangle',.07);Kit.buzz(20)},stone(){Kit.thump(.7);Kit.buzz(18)},up(){Kit.tone(220,.05,'sine',.05)},warn(){Kit.tone(200,.12,'square',.03)},out(){Kit.chord([330,262,196],.18,'sawtooth',.05)},win(){Kit.chord([523,659,784,1046],.14,'triangle',.07)},go(){Kit.tone(880,.1)}}});
+let hl=null;
+function line(){return Array.from({length:W},()=>1+Math.floor(R()*NC))}
+function clear(S,i,L,fx){const p=S.p[i],c=pop(p,L);p.st=1;p.t=.26;p.sc+=c*p.ch;let s=Math.max(0,(c-4)*.8)+(p.ch>1?[0,0,3,6,10,14,18][Math.min(6,p.ch)]:0)+(L.length>1?(L.length-1)*2:0);s=Math.round(s*(1+Math.min(2.5,S.T/75)));const cut=Math.min(p.in,s+(p.ch>0?1:0));p.in-=cut;s-=cut;p.snd=0;if(s>0){const f=foe(S,i);if(f>=0){const q=S.p[f];q.in=Math.min(36,q.in+s);q.la=Math.max(q.la,1.5);p.snd=s}}fx(p.ch>2?'pop3':p.ch>1?'pop2':'pop1')}
+function stones(S,i,fx){const p=S.p[i],n=Math.min(p.in,12);p.in-=n;p.la=p.in>0?1.2:0;const o=[0,1,2,3,4,5].sort(()=>R()-.5);let k=0;for(let j=0;j<n;j++){const x=o[j%W];let y=0;while(y<H&&p.g[y*W+x])y++;if(y>=H){k++;continue}p.g[y*W+x]=gem(9)}if(k>=3)p.over=1;p.st=2;p.t=.4;fx('stone')}
+function up(S,i,fx){const p=S.p[i],g=p.g;for(let x=0;x<W;x++)if(g[(H-1)*W+x]){p.over=1;return}for(let y=H-1;y>0;y--)for(let x=0;x<W;x++)g[y*W+x]=g[(y-1)*W+x];for(let x=0;x<W;x++)g[x]=gem(p.nx[x]);p.nx=line();p.st=2;p.t=.06;if(i===0)fx('up')}
+function cell(px,py){const K=KK;if(!K||!LY)return null;const a=K.xyz(-W/2,LY.r-.62,.2),b=K.xyz(W/2,H+LY.r-.62,.2),x=(px-a[0])/(b[0]-a[0])*W,y=(py-a[1])/(b[1]-a[1])*H;if(x<-.4||x>W+.4||y<-.6||y>H)return null;return[cl(Math.round(x-1),0,W-2),cl(Math.round(y-1),0,H-2)]}
+}
+</script>
+</body>
+</html>
