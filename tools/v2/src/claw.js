@@ -1,4 +1,4 @@
-/*{"n":"Claw","g":"クレーンゲーム","d":"アームを動かして、ぬいぐるみをつかんで落とす。54 種を集めるずかんつき。","s":["得点","のこり","ずかん"],"libs":["cute"],"css":".board{aspect-ratio:3/4.2}","c":[["side","横から見る","奥行きを確認"],["drop","おろす","押して決める"]]}*/
+/*{"n":"Claw","g":"クレーンゲーム","d":"アームを動かして、ぬいぐるみをつかんで落とす。56 種を集めるずかんつき。","s":["得点","のこり","ずかん"],"libs":["cute"],"css":".board{aspect-ratio:3/4.2}","c":[["side","横から見る","奥行きを確認"],["drop","おろす","押して決める"]]}*/
 /* 箱の中のぬいぐるみは球の物理で積み上がる。アームは 3 本爪。真上から深くつかむほど、落としにくい */
 const {clamp:cl}=World,PI=Math.PI,BX=3.6,BZ=2.5,CX=-1.7,CZ=.75,CH=1.25,TOPY=6.1;
 const SK='arcade-claw-book';let book=new Set;try{book=new Set(JSON.parse(Kit.store.get(SK,'[]')))}catch(e){}

@@ -50,7 +50,7 @@ Versus.run({id:'joker',title:'Bluff',min:2,max:4,cpuDef:3,cpuFill:true,nolocal:t
  init(n,o,rnd){const r=rnd||Math.random,S={p:[],tt:0,st:0,t:0,rd:1,dr:[],tn:0,pl:1,msg:'',msgT:0,ev:0};for(let i=0;i<n;i++)S.p.push({s:0,h:[],x:-1,hv:-1,pk:-1,got:-1,em:0,et:0,out:0,n:0});deal(S,r);return S},
  step(S,ins,dt,fx){S.tt+=dt;S.t+=dt;if(S.msgT>0)S.msgT-=dt;const N=S.p.length;S.p.forEach((p,i)=>{const I=ins[i]||{};if(p.lc==null)p.lc=I.c||0;const pr=(I.c||0)>p.lc,k=I.k|0;p.lc=I.c||0;p.et=Math.max(0,p.et-dt);if(p.et<=0)p.em=0;if(pr&&I.a===1&&k<2){p.em=k+1;p.et=2.4;fx('em')}else if(pr&&k>=100&&k<200){const q=k-100;p.x=p.x===q?-1:q<p.h.length?q:-1;fx('up')}
    if(S.st===1&&S.dr.includes(i)&&p.pk<0){const j=tgt(S,i),m=S.p[j].h.length;const hv=I.px>=1||I.px===0?Math.round(I.px):-1;if(I.hs||hv>=0&&hv<m&&I.px!==.5){if(p.hv!==hv&&p.lx!==I.px){p.hv=hv;fx('hv')}p.lx=I.px}if(pr&&k>=200&&k-200<m){p.pk=k-200;p.hv=p.pk;fx('draw')}}});
-  if(S.st===0){if(S.t>1.6)next(S);return}
+  if(S.st===0){if(S.t>1.6){if(S.p.some(p=>!p.h.length)){S.dr=[];S.mv=[];S.st=3;S.t=0}else next(S)}return}
   if(S.st===1){if(S.t>TL)S.dr.forEach(i=>{const p=S.p[i];if(p.pk<0){const m=S.p[tgt(S,i)].h.length;p.pk=p.hv>=0?p.hv:Math.floor(Math.random()*m);p.hv=p.pk}});
    if(S.dr.every(i=>S.p[i].pk>=0)){S.mv=S.dr.map(i=>{const j=tgt(S,i),q=S.p[j],k=q.h[S.p[i].pk];return[i,j,k,S.p[i].pk]});S.st=2;S.t=0}return}
   if(S.st===2){if(S.t>.75){for(const [i,j,k] of S.mv){const q=S.p[j],p=S.p[i];q.h.splice(q.h.indexOf(k),1);q.x=-1;const m=p.h.indexOf(k);if(m>=0&&k){p.h.splice(m,1);p.got=100+k;fx('pair')}else{p.h.splice(Math.floor(Math.random()*(p.h.length+1)),0,k);p.got=k;p.x=-1;fx(k?'no':'fox'+i)}}S.st=3;S.t=0}return}

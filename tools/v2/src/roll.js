@@ -1,4 +1,4 @@
-/*{"n":"Parade","g":"同時すごろく","d":"3 枚の札から歩数を選び、4 人が同時に進む。コイン 10 枚で星を買う、15 分の運まかせではないすごろく。","v":1,"libs":["human","cute"],"css":".board{aspect-ratio:3/4.7}"}*/
+/*{"n":"Parade","g":"同時すごろく","d":"3 枚の札から歩数を選び、4 人が同時に進む。コイン 10 枚で星を買う、運だけでは決まらないすごろく。","v":1,"libs":["human","cute"],"css":".board{aspect-ratio:3/4.7}"}*/
 /* 全員が同時に札を選び、同時に歩く。q は進んだ合計のます。盤は 24 ますの輪 */
 const cl=(v,a,b)=>v<a?a:v>b?b:v,NS=24,TURN=12,TY='0cxcecsccxecbcxecsccxebc',XY=[];for(let i=0;i<5;i++)XY.push([i-2,4]);for(let i=1;i<8;i++)XY.push([2,4-i]);for(let i=0;i<5;i++)XY.push([2-i,-4]);for(let i=1;i<8;i++)XY.push([-2,-4+i]);
 const pos=q=>{const n=((q%NS)+NS)%NS,i=Math.floor(n),f=n-i,a=XY[i],b=XY[(i+1)%NS];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]};
