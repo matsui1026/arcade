@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Barber</title>
+<meta name="description" content="見本の頭と同じになるように、刈って、のばして、染める床屋さん。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+#controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#controls .ctl.big{height:52px;font-size:16px;touch-action:none}#controls .on{outline:4px solid #ffcf33;outline-offset:-4px}#controls [data-act=ok]{background:#2fbf6a;color:#fff}#controls .none{visibility:hidden}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">散髪アクション</div><h1>Barber</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>売上</span></div><div class="stat"><b id="s1">0</b><span>お客さん</span></div><div class="stat"><b id="s2">0</b><span>のこり秒</span></div></div>
+  <div class="board" id="board" aria-label="Barber の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+  <div class="controls" id="controls"><button class="ctl big" data-act="t0">バリカン</button><button class="ctl big" data-act="t1">はさみ</button><button class="ctl big" data-act="t2">のばす</button><button class="ctl big" data-act="c1">色 A</button><button class="ctl big" data-act="c2">色 B</button><button class="ctl big" data-act="ok">できた</button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/human.js"></script><script>Human.kind='mini'</script>
+<script src="../shared/world.js"></script>
+<script>
+{
+/* 髪は頭の面に植えた房のあつまり。房ごとに長さ（0 刈り上げ・1 短め・2 長い）と色を持ち、見本と見くらべて点を出す */
+const {clamp,lerp}=World,TAU=6.28318,N=760,LEN=[.16,.5,1.12];
+const TONE=[['#3a2418','こげ茶'],['#1c1716','黒'],['#8a4a22','茶'],['#c9742e','赤茶']],DYE=[['#ff5a9a','ピンク'],['#3a8bff','青'],['#ffc82e','金'],['#3fc46a','緑'],['#a05aff','紫'],['#ff4a3a','赤'],['#f4f4ff','白']];
+/* 注文：f(a: 前から見た角度の絶対値, th: 角度, ph: てっぺんからの角度, x, y, z) → [長さ, 色] */
+const ORD=[['丸刈り',()=>[0,0]],['短め',()=>[1,0]],['ツーブロック',(a,t,p)=>[p<1.02?1:0,0]],['モヒカン',(a,t,p,x)=>[Math.abs(x)<.3?2:0,0]],['ソフトモヒカン',(a,t,p,x)=>[Math.abs(x)<.34?1:0,0]],['右だけ長い',(a,t,p,x)=>[x<0?2:0,0]],['てっぺん刈り',(a,t,p)=>[p<.62?0:1,0]],['うしろだけ長い',(a,t,p)=>[a>1.75?2:1,0]],
+ ['先だけカラー',(a,t,p)=>[1,p<.85?1:0]],['半分カラー',(a,t,p,x)=>[1,x<0?1:0]],['カラーモヒカン',(a,t,p,x)=>Math.abs(x)<.3?[2,1]:[0,0]],['はちまき刈り',(a,t,p)=>[p>.8&&p<1.15?0:1,0]],['二色の半分',(a,t,p,x)=>[1,x<0?1:2]],['三本ライン',(a,t,p,x)=>{const k=Math.floor((x+1.2)/.34);return[k%2?1:0,k%2?1:0]}],['王冠カラー',(a,t,p)=>p<.7?[2,1]:[0,0]],['前だけカラー',(a,t,p,x,y,z)=>[1,z>.28?1:0]],['虹の帽子',(a,t,p)=>[p<.55?2:p<1.05?1:0,p<.55?1:p<1.05?2:0]],['長髪カラー',(a,t,p)=>[2,p>1.1?1:0]],['ぎゃくモヒカン',(a,t,p,x)=>[Math.abs(x)<.26?0:1,Math.abs(x)<.26?0:1]],['市松もよう',(a,t,p)=>{const k=(Math.floor((t+3.2)/.8)+Math.floor(p/.55))%2;return[1,k?1:2]}]];
+const LV=[[0,1,2],[3,4,5,7,2],[6,8,9,10,11],[10,12,14,15,17,18,13],[13,16,19,12,18,14,17]];
+World.run({id:'barber',title:'Barber',unit:'円',net:1,lead:'左上の見本と同じ頭にする。にているほど、早いほど売上が多い。',
+ help:[['切る・染める','道具を選んで、髪をなでる'],['まわす','頭の外側を左右になぞると、いすが回る。見本もいっしょに回る'],['道具','バリカンは刈り上げ、はさみは短め。切りすぎたら「のばす」でもどせる'],['できた','下の「一致」が高いほど高い料金。90% をこえるとチップがつく'],['時間','ぜんぶで 120 秒。よい仕上がりで少しのびる']],
+ stage:{toon:1,free:true,fov:36,far:90,noFloor:1,shadow:7,sky:['#ffd8b0','#ffe8c8','#fff4e0']},
+ make(K,A){const T=K.T,H=Human,P=H.pose,rnd=Math.random;let tool=0,yaw=0,yv=0,time,score,n,ord,st,pt,t,acc=0,hr,dyes,best=0,sum=0,spin=null,paint=null,snd=0,wait=0,stars=0;const HD=3.1,SY=()=>K.w/K.h<.85?2.02:1.15;
+  /* 店 */{const m=(g,c,x,y,z,ry=0)=>{const q=K.mesh(g,typeof c==='string'?K.std(c,.85):c);q.position.set(x,y,z);q.rotation.y=ry;K.add(q);return q},fl=m(new T.BoxGeometry(24,.4,16),[K.std('#d8c8b8'),K.std('#d8c8b8'),K.std('#fff',.7,0,{map:K.tex(512,512,(x,w)=>{for(let i=0;i<8;i++)for(let j=0;j<8;j++){x.fillStyle=(i+j)%2?'#8adcd0':'#f6fbf6';x.fillRect(i*64,j*64,64,64)}})}),K.std('#d8c8b8'),K.std('#d8c8b8'),K.std('#d8c8b8')],0,-3.75,0);fl.castShadow=false;const wl=m(new T.PlaneGeometry(24,14),K.std('#ffe2bc',.95),0,3,-4.4);wl.castShadow=false;for(let i=0;i<13;i++)if(i%2){const s=m(new T.PlaneGeometry(1.2,14),K.std('#ffd6a4',.95),-9+i*1.5,3,-4.38);s.castShadow=false}m(new T.BoxGeometry(24,2.4,.2),'#4ab0a4',0,-2.4,-4.3);m(new T.BoxGeometry(24,.2,.35),'#ffffff',0,-1.15,-4.25);
+   const mr=m(new T.CylinderGeometry(2.1,2.1,.14,48).rotateX(1.571),'#ffffff',1.7,1.6,-4.3);const mg=m(new T.CircleGeometry(1.88,48),new T.MeshBasicMaterial({color:'#bfeaf4'}),1.7,1.6,-4.2);mg.castShadow=false;for(const x of [-3.6,5]){const p=new T.Group(),b=K.mesh(new T.CylinderGeometry(.34,.34,2.3,20),K.std('#fff',.5,0,{map:K.tex(128,256,(x2,w,h)=>{x2.fillStyle='#fff';x2.fillRect(0,0,w,h);for(let i=-4;i<9;i++){x2.fillStyle=i%2?'#ff4a5a':'#3a7bff';x2.beginPath();x2.moveTo(0,i*64);x2.lineTo(w,i*64+64);x2.lineTo(w,i*64+92);x2.lineTo(0,i*64+28);x2.fill()}})}));for(const y of [-1.3,1.3]){const c=K.mesh(new T.SphereGeometry(.42,18,12),K.std('#d8dce8',.4));c.position.y=y;c.scale.y=.7;p.add(c)}p.add(b);p.position.set(x,.9,-3.9);K.add(p)}
+   for(let i=0;i<5;i++)m(new T.CylinderGeometry(.13,.16,.6,12),['#ff7a9a','#6ac8ff','#ffcf33','#8ae07a','#b08aff'][i],-1.9+i*.36,-.75,-4)}
+  /* いすとケープ */const chair=new T.Group();K.add(chair);{const b=(g,c,x,y,z)=>{const q=K.mesh(g,K.std(c,.6));q.position.set(x,y,z);chair.add(q);return q};b(new T.CylinderGeometry(.22,.3,1.4,16),'#c8ccd8',0,-3,0);b(new T.CylinderGeometry(.9,1,.18,28),'#c8ccd8',0,-3.5,0);b(new T.BoxGeometry(1.7,.5,1.5),'#e8455a',0,-2.3,0);b(new T.BoxGeometry(1.7,2,.4),'#e8455a',0,-1.4,-1)}
+  const cp=[[.34,-.72],[.62,-.86],[1.02,-1.15],[1.3,-1.7],[1.5,-2.5],[1.56,-2.9]].map(p=>new T.Vector2(p[0],p[1])),cape=K.mesh(new T.LatheGeometry(cp,40),K.std('#fff',.8,0,{side:T.DoubleSide,map:K.tex(256,64,(x,w,h)=>{for(let i=0;i<16;i++){x.fillStyle=i%2?'#ffffff':'#9ad8ff';x.fillRect(i*16,0,16,h)}})}));chair.add(cape);const col=K.mesh(new T.TorusGeometry(.36,.1,10,30).rotateX(1.571),K.std('#ffffff',.8));col.position.y=-.72;chair.add(col);
+  const sit=P({hip:[0,0,0],lh:[.1,-.3,.2],rh:[-.1,-.3,.2]});
+  /* 髪の房 */const v=new T.Vector3(),SEED=[];for(let i=0;i<N*1.6&&SEED.length<N;i++){const y=1-(i+.5)/(N*1.6)*1.72,th=(i*2.39996)%TAU-Math.PI,ph=Math.acos(clamp(y,-1,1)),a=Math.abs(th);if(ph>H.HL(a)+.02)continue;if(a>1.32&&a<1.72&&ph>1.36)continue;H.headPt(ph,th,-.004,v);const p=v.clone(),c=new T.Vector3(0,.086,0),nn=p.clone().sub(c).normalize();SEED.push({p,n:nn,a,th,ph,r:rnd()})}
+  const geo=(()=>{const g=new T.SphereGeometry(1,7,6);g.translate(0,.82,0);const q=g.attributes.position;for(let i=0;i<q.count;i++){const y=q.getY(i),k=y>1?1-(y-1)*.42:1;q.setX(i,q.getX(i)*k);q.setZ(i,q.getZ(i)*k)}g.computeVertexNormals();return g})();
+  function headOf(scale){const h=H.make(K,H.look(0,{lod:0,faceHi:scale>2,scale,kind:'mini',style:'bald',hair:'#3a2418',kit:{shirt:'#ffffff',shorts:'#9ad8ff',pants:1,sleeve:2,num:null}}));h.base(sit);h.snap(sit);const m=new T.InstancedMesh(geo,K.std('#ffffff',.85),SEED.length);m.castShadow=true;m.receiveShadow=true;m.frustumCulled=false;h.bones[4].add(m);const o=new T.InstancedMesh(geo,new T.MeshBasicMaterial({color:'#241a22',side:T.BackSide}),SEED.length);o.frustumCulled=false;h.bones[4].add(o);h.hm=m;h.ho=o;h.L=SEED.map(()=>({l:2,c:0,k:LEN[2],w:0}));h.sc=scale;return h}
+  const cu=headOf(HD),sm=headOf(1.06);for(const i of [5,8,11,14])sm.bones[i].scale.setScalar(.001);{const c=K.mesh(cape.geometry,cape.material);c.scale.set(.31,.2,.31);c.castShadow=false;K.add(c);sm.cp=c}const card=K.mesh(new T.CylinderGeometry(.7,.7,.08,40).rotateX(1.571),K.std('#ffffff',.8));card.castShadow=false;K.add(card);const cardR=K.mesh(new T.TorusGeometry(.72,.055,8,48),K.std('#ffcf33',.6));cardR.castShadow=false;K.add(cardR);
+  const M4=new T.Matrix4(),Q4=new T.Quaternion(),UP=new T.Vector3(0,1,0),dv=new T.Vector3(),pv=new T.Vector3(),sv=new T.Vector3(),CC=new T.Color();
+  function comb(h,hc,all){const m=h.hm,o=h.ho;let ch=0;for(let i=0;i<SEED.length;i++){const s=SEED[i],q=h.L[i];if(!all&&!q.d)continue;ch=1;const tg=LEN[q.l];q.k+=(tg-q.k)*(all?1:.35);if(Math.abs(tg-q.k)<.01){q.k=tg;q.d=0}const L=q.k,dr=clamp((L-.3)*1.05,0,.8)*clamp((s.ph-.28)*1.3,0,1);dv.copy(s.n).multiplyScalar(1-dr);dv.y-=dr*.95;dv.x+=(s.r-.5)*.24*Math.min(1,L*1.4);dv.z+=((s.r*7%1)-.5)*.24*Math.min(1,L*1.4);dv.normalize();Q4.setFromUnitVectors(UP,dv);const ln=.0062+.05*L,wd=L<.3?.0115:.0125+.003*L;pv.copy(s.p);M4.compose(pv,Q4,sv.set(wd,ln,wd));m.setMatrixAt(i,M4);M4.compose(pv.addScaledVector(dv,-.0012),Q4,sv.set(wd+.0024,ln+.0022,wd+.0024));o.setMatrixAt(i,M4);CC.set(q.c?dyes[q.c-1][0]:hc);const f=(L<.3?.86:1)*(.9+s.r*.2);CC.multiplyScalar(f);m.setColorAt(i,CC)}if(ch){m.instanceMatrix.needsUpdate=true;o.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}}
+  function want(o){return SEED.map(s=>o[1](s.a,s.th,s.ph,s.n.x,s.n.y,s.n.z))}
+  let W=[],falls=[];const fm=World.many(K,geo,K.std('#ffffff',.85),90,false);
+  function match(){let g=0;for(let i=0;i<W.length;i++){const q=cu.L[i];g+=q.l===W[i][0]?(q.l===0||q.c===W[i][1]?1:.45):Math.abs(q.l-W[i][0])===1&&q.c===W[i][1]&&q.l>0&&W[i][0]>0?.35:0}return g/W.length}
+  function client(){const k=Math.min(4,Math.floor(n/2)),L=LV[k];let o;do o=ORD[L[Math.floor(rnd()*L.length)]];while(o===ord);ord=o;hr=TONE[Math.floor(rnd()*TONE.length)][0];dyes=DYE.slice().sort(()=>rnd()-.5).slice(0,2);if(hr==='#c9742e'||hr==='#8a4a22')dyes=dyes.map(d=>d[1]==='赤'?DYE[1]:d);if(dyes[0]===dyes[1])dyes[1]=DYE[3];W=want(o);const skin=Math.floor(rnd()*5),q={skin,hair:hr,fem:rnd()<.5,style:'bald'};cu.restyle(q);sm.restyle(q);H.dress(K,cu,'0.0.0');cu.L.forEach(e=>{e.l=2;e.c=0;e.k=LEN[2]});sm.L.forEach((e,i)=>{e.l=W[i][0];e.c=W[i][1];e.k=LEN[e.l]});comb(cu,hr,1);comb(sm,hr,1);acc=match();best=acc;st='in';pt=.5;wait=0;const ns=Math.max(0,...W.map(w=>w[1]));for(let i=1;i<3;i++){const b=document.querySelector('[data-act=c'+i+']');if(b){b.classList.toggle('none',ns<i);b.textContent=dyes[i-1][1]+'に染める';b.style.background=dyes[i-1][0];b.style.color=['金','白'].includes(dyes[i-1][1])?'#3a2a1a':'#fff'}}pick(0);A.big(ord[0],'#fff',1.1)}
+  function pick(i){tool=i;document.querySelectorAll('#controls [data-act]').forEach(b=>b.classList.toggle('on',b.dataset.act===['t0','t1','t2','c1','c2'][i]))}
+  function start(){n=0;score=0;sum=0;stars=0;time=120;t=0;yaw=0;yv=0;falls=[];ord=null;client();A.hint('左上の見本と同じ頭に。外側をなぞると回る',4.5)}
+  /* 指の下の房にさわる */const ray=new T.Raycaster(),nd=new T.Vector2(),sph=new T.Sphere(),hit=new T.Vector3(),wq=new T.Vector3();function touch(x,y){nd.set(x/K.w*2-1,1-y/K.h*2);K.cam.updateMatrixWorld();cu.g.updateMatrixWorld(true);ray.setFromCamera(nd,K.cam);const hb=cu.bones[4];hb.localToWorld(sph.center.set(0,.086,0));hb.localToWorld(wq.set(0,.2,0));sph.radius=wq.distanceTo(sph.center)*1.05;if(!ray.ray.intersectSphere(sph,hit)){/* 頭からはみ出した長い髪にもさわれる */ray.ray.closestPointToPoint(sph.center,hit);const l=hit.distanceTo(sph.center);if(l>sph.radius*1.85)return false;hit.sub(sph.center).multiplyScalar(sph.radius/l).add(sph.center);const q=hb.worldToLocal(hit.clone());return SEED.some((s,i)=>cu.L[i].l===2&&s.p.distanceTo(q)<.05)?q:false}return hb.worldToLocal(hit.clone())}
+  function stroke(x,y){const h=touch(x,y);if(!h)return;let c=0;const R=tool===0?.04:.044;for(let i=0;i<SEED.length;i++){const s=SEED[i];if(s.p.distanceTo(h)>R)continue;const q=cu.L[i];if(tool<3){const l=tool;if(tool===2?q.l<2:q.l>l){if(tool<2&&falls.length<80&&rnd()<.35){const w=cu.bones[4].localToWorld(s.p.clone());falls.push({x:w.x,y:w.y,z:w.z,vx:(rnd()-.5)*1.6+w.x*.5,vy:1+rnd(),vz:.8+rnd(),a:rnd()*6,l:0,c:q.c?dyes[q.c-1][0]:hr,s:q.k})}q.l=l;q.d=1;c++}}else if(q.l>0&&q.c!==tool-2){q.c=tool-2;q.d=1;c++}}
+   if(c){acc=match();if(t-snd>.07){snd=t;if(tool===0)Kit.tone(120+rnd()*20,.07,'sawtooth',.03);else if(tool===1){Kit.tone(1900+rnd()*300,.025,'square',.025)}else if(tool===2)Kit.tone(660+rnd()*200,.05,'sine',.03);else Kit.tone(420+rnd()*80,.07,'triangle',.03);Kit.buzz(5)}}}
+  function done(){if(st!=='cut')return;st='show';pt=1.7;const a=match(),p=a>=.97?1200:a>=.9?900:a>=.8?600:a>=.65?350:a>=.45?150:0,tip=a>=.9?Math.max(0,Math.round((24-wait)*14/10)*10):0,g=p+tip+(a>=.9?Math.min(5,n)*60:0);score+=g;sum+=a;if(a>=.9)stars++;time=Math.min(150,time+(a>=.97?8:a>=.9?5:0));cu.face(a>=.8?2:a<.5?3:0,2);A.big(a>=.97?'かんぺき':a>=.9?'すばらしい':a>=.8?'いい感じ':a>=.65?'まあまあ':'これは…',a>=.8?'#8affb0':'#ffd08a',1.3);A.pop('+'+g+' 円',0,1.6,1.2,'#ffe14a',26);if(a>=.8){Kit.chord([659,784,1047],.1,'triangle',.08);K.burst(0,.8,1,['#ffe14a','#ff7a9a','#6ac8ff','#fff'],34,5)}else Kit.tone(240,.2,'triangle',.06);yv=5.4}
+  function step(dt){t+=dt;if(st!=='end'&&st!=='show')time-=dt;if(st==='in'){pt-=dt;if(pt<=0)st='cut'}else if(st==='cut')wait+=dt;else if(st==='show'){pt-=dt;yaw+=dt*4.4;if(pt<=0){n++;yaw=0;if(time>0)client();else time=0}}
+   if(time<=0&&st!=='show'&&st!=='end'){time=0;st='end';A.over({title:'閉店',score,rows:[['お客さん',n+' 人'],['平均の一致',n?Math.round(sum/n*100)+'%':'なし'],['90% 以上',stars+' 人']],wait:900})}
+   const ax=A.axis()[0];if(ax)yaw+=ax*dt*2.6;if(!spin&&st!=='show'){yaw+=yv*dt;yv*=Math.exp(-dt*5)}
+   if(paint&&st==='cut')stroke(paint.x,paint.y);
+   A.stat(0,score.toLocaleString());A.stat(1,n+1);A.stat(2,Math.ceil(time))}
+  function frame(dt,play){const po=K.w/K.h<.85,hy=cu.hy==null?0:cu.hy;for(const [h,x,y,z] of [[cu,0,0,0],[sm,po?-1.13:-1.9,SY(),1.2]]){h.g.position.set(x,y-h.sc*1.16*.86-(h===cu?.0:0),z);h.yaw=yaw;h.base(sit);h.run(0,0,0,yaw,{});h.yaw=yaw;h.update(dt)}chair.rotation.y=yaw;const k=st==='in'?clamp(pt/.5,0,1):0;cu.g.position.y-=k*k*4;chair.position.y=-k*k*4;
+   /* 頭のまん中を基準の高さに合わせる */if(!frame.c){cu.g.updateMatrixWorld(true);sm.g.updateMatrixWorld(true);const a=cu.bones[4].localToWorld(new T.Vector3(0,.086,0)),b=sm.bones[4].localToWorld(new T.Vector3(0,.086,0));frame.c=[a.y+k*k*4,b.y-SY()]}cu.g.position.y-=frame.c[0];sm.g.position.y-=frame.c[1];sm.cp.position.set(sm.g.position.x,SY()-.17,1.2);sm.cp.rotation.y=yaw;card.position.set(sm.g.position.x,SY()+.02,.62);cardR.position.set(sm.g.position.x,card.position.y,.66);
+   comb(cu,hr);fm.begin();for(const f of falls){f.l+=dt;f.vy-=9*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.z+=f.vz*dt;f.a+=dt*7;if(f.y>-3.4)fm.add(f.x,f.y,f.z,.05,.09+.12*f.s,.05,f.a,f.c,f.a*.7)}fm.end();falls=falls.filter(f=>f.l<1.3);
+   const D=po?9.3:6.8;K.setCam(0,.75,D,0,po?.12:-.05,0);K.sunAt(0,0,0)}
+  return{start,step,frame,score:()=>score,act(a,on){if(!on)return;if(a==='ok')done();else{pick({t0:0,t1:1,t2:2,c1:3,c2:4}[a]);Kit.tone(560,.04,'sine',.05)}},key(k,on){if(!on)return;const i='12345'.indexOf(k);if(i>=0)pick(i);if(k==='Enter'||k===' ')done()},
+   down(p){if(st!=='cut')return;if(!paint&&touch(p.x,p.y)){paint={id:p.id,x:p.x,y:p.y}}else if(!spin)spin={id:p.id}},move(p){if(paint&&paint.id===p.id){const n2=Math.ceil(Math.hypot(p.x-paint.x,p.y-paint.y)/9);for(let i=1;i<=n2;i++)stroke(lerp(paint.x,p.x,i/n2),lerp(paint.y,p.y,i/n2));paint.x=p.x;paint.y=p.y}else if(spin&&spin.id===p.id){const d=p.dx/Math.max(200,K.w)*4.6;yaw+=d;yv=d*40}},up(p){if(paint&&paint.id===p.id)paint=null;if(spin&&spin.id===p.id)spin=null},
+   hud(x,w,h){if(!ord||st==='in')return;const po=w/h<.85,c=K.xyz(sm.g.position.x,SY()-.78,1.2);A.text(ord[0],c[0],c[1]+6,14,'#fff');const a=st==='show'||st==='cut'?acc:0;A.bar(w*.2,h-24,w*.6,11,a,a>=.9?'#3fd67a':a>=.65?'#ffcf33':'#ff8a5a');A.text('一致 '+Math.floor(a*100)+'%',w/2,h-32,17,a>=.9?'#8affb0':'#fff')},
+   dbg:{ORD,LV,want,get info(){return{n,score,acc:+acc.toFixed(2),ord:ord[0],st,time:+time.toFixed(0),seeds:SEED.length}},set order(i){ord=ORD[i];W=want(ord);sm.L.forEach((e,i)=>{e.l=W[i][0];e.c=W[i][1];e.k=LEN[e.l]});comb(sm,hr,1)},set yaw(v){yaw=v;yv=0},apply(){cu.L.forEach((e,i)=>{if(W[i][0]!==e.l||W[i][1]!==e.c){e.l=W[i][0];e.c=W[i][1];e.d=1}});acc=match()},touch,done}}}});
+}
+</script>
+</body>
+</html>
