@@ -78,7 +78,7 @@ const REAL=new Set('osho riichi koikoi gambit stones five flip checkers drop'.sp
 const NZ=`float zh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float zn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(zh(i),zh(i+vec2(1.,0.)),f.x),mix(zh(i+vec2(0.,1.)),zh(i+vec2(1.,1.)),f.x),f.y);}float zb(vec2 p){return zn(p)*.62+zn(p*2.3+7.)*.38;}`;
 /* 地面や壁の模様（ポップ調）。u は面に沿った位置（メートル）。c の明るさだけを変える */
 const PAT={grass:'float a=smoothstep(.5,.53,zb(u*.16)),b=smoothstep(.62,.66,zb(u*.42+9.));c*=1.+a*.1+b*.07;vec2 i=floor(u*1.1),f=fract(u*1.1)-.5-vec2(zh(i)-.5,zh(i+3.)-.5)*.6;float e=step(.72,zh(i+7.));f.x=abs(f.x);c*=1.-e*.13*smoothstep(.035,.02,abs(f.x-.07-f.y*.45))*step(-.11,f.y)*step(f.y,.1);',
-  sand:'float a=smoothstep(.5,.54,zb(u*.2));c*=1.+a*.06;float w=sin(u.y*5.+zn(u*.5)*7.);c*=1.-smoothstep(.93,.98,w)*.06*smoothstep(.45,.6,zb(u*.3+4.));',
+  sand:'float a=smoothstep(.5,.54,zb(u*.2));c*=1.+a*.06;float sw=sin(u.y*5.+zn(u*.5)*7.);c*=1.-smoothstep(.93,.98,sw)*.06*smoothstep(.45,.6,zb(u*.3+4.));',
   snow:'float a=smoothstep(.5,.55,zb(u*.18));c*=mix(vec3(.93,.965,1.),vec3(1.),a);',
   dirt:'float a=smoothstep(.5,.53,zb(u*.35));c*=1.-a*.08;vec2 i=floor(u*1.6),f=fract(u*1.6)-.5-vec2(zh(i)-.5,zh(i+3.)-.5)*.6;c*=1.-step(.8,zh(i+5.))*.14*smoothstep(.11,.08,length(f));',
   road:'float a=smoothstep(.52,.56,zb(u*.3));c*=1.+a*.05;vec2 i=floor(u*2.4),f=fract(u*2.4)-.5-vec2(zh(i)-.5,zh(i+3.)-.5)*.6;c*=1.+step(.86,zh(i+5.))*.12*smoothstep(.09,.06,length(f));',
