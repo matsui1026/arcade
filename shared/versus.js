@@ -192,7 +192,7 @@ V.run=function(G){
     ctx.textAlign='center';
     if(D.ph==='count'){const n=Math.max(1,Math.ceil(D.cd)),f=D.cd%1,k=1+.7*Math.pow(f,4),face2=local&&!SIDE;
       if(face2){big(String(n),w/2,h*.72,84,'#ffd24a',0,k);big(String(n),w/2,h*.28,84,'#ffd24a',Math.PI,k)}else big(String(n),w/2,h*.46,96,'#ffd24a',0,k)}
-    if(D.msg&&D.msgT>0){const t=String(D.msg).replace('{p}',D.msgP!=null?nameOf(D.msgP):'');const sz=Math.min(34,w/Math.max(6,t.length)*1.25),k=(D.msgT>msgL&&(msgM=D.msgT),msgL=D.msgT,1+Math.max(0,D.msgT-msgM+.15)*2);ctx.globalAlpha=Math.min(1,D.msgT*2);const col=D.msgP!=null?COLORS[D.msgP%4]:'#ffe08a';
+    if(D.msg&&D.msgT>0){const t=String(D.msg).replace('{p}',D.msgP!=null?nameOf(D.msgP):'');const sz=Math.min(34,(w-24)/Math.max(6,[...t].reduce((n,ch)=>n+(ch<'\u0100'?.62:1),0))),k=(D.msgT>msgL&&(msgM=D.msgT),msgL=D.msgT,1+Math.max(0,D.msgT-msgM+.15)*2);ctx.globalAlpha=Math.min(1,D.msgT*2);const col=D.msgP!=null?COLORS[D.msgP%4]:'#ffe08a';
       if(local&&!SIDE){big(t,w/2,h*.7,sz,col,0,k);big(t,w/2,h*.3,sz,col,Math.PI,k)}else big(t,w/2,h*.26,sz,col,0,k);ctx.globalAlpha=1}}
   function pill(t,x,y,c,sz=12){ctx.save();ctx.font='800 '+sz+'px -apple-system,"Hiragino Sans",system-ui';ctx.textAlign='center';const w=ctx.measureText(t).width+sz*1.1,h=sz*1.6;ctx.fillStyle=c||'rgba(16,18,30,.72)';ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,h/2);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(t,x,y+sz*.36);ctx.restore()}
   /* 指の下に出るスティック */

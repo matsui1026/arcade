@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Pairs</title>
+<meta name="description" content="順番を待たない神経衰弱。4 人が同時にめくり、相手が開いた札も手がかりになる。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
+.board{aspect-ratio:3/4.25}</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">同時神経衰弱</div><h1>Pairs</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Pairs の画面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/cute.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+/* S.k 札の種類、S.o 札の様子：0 うら、1〜4 だれかが開いている、11〜14 だれかが取った */
+const cl=(v,a,b)=>v<a?a:v>b?b:v,dim=n=>n>3?[6,7]:n>2?[6,6]:[5,6],STAR='star',MIX='hat';let KK=null,CU=null;
+const at=(S,i)=>{const [c,r]=dim(S.p.length);return[(i%c-(c-1)/2),((i/c|0)-(r-1)/2)*1.12]};
+const hit=(x,y)=>{if(!KK||!CU)return-1;let b=-1,bd=1e9;for(let i=0;i<CU.k.length;i++){if(CU.o[i]>9)continue;const p=at(CU,i),q=KK.xyz(p[0],.05,p[1]),e=KK.xyz(p[0]+.5,.05,p[1]),d=Math.hypot(x-q[0],y-q[1])/Math.abs(e[0]-q[0]);if(d<1.25&&d<bd){bd=d;b=i}}return b};
+Versus.run({id:'pairs',title:'Pairs',min:2,max:4,cpuDef:3,cpuFill:true,nolocal:true,ui:{touch:{down(t,I){const k=hit(t.x,t.y);if(k>=0){I.k=k;I.c++}}}},
+ lead:'同じ絵を 2 枚めくれば自分のもの。順番はなし。みんな同時に、好きな札をめくれる。',
+ help:[['めくる','札をタップ。2 枚目が同じなら取れる'],['はずれ','少しのあいだ動けない。その間に、開いた札はみんなに見られる'],['横取り','相手が開いている 1 枚目が自分の 1 枚目と同じなら、それをタップして取れる'],['連続','続けて当てるほど点が増える（最大 3 倍）'],['ほし','ほしの組は 3 点'],['ぼうし','取ると、のこりの札が何枚か入れかわる'],['こつ','相手が開いた札もよく見ておく']],
+ init(n,o,rnd){const r=rnd||Math.random,[c,w]=dim(n),m=c*w/2,P=Cute.ALL.filter(k=>k!==STAR&&k!==MIX).sort(()=>r()-.5).slice(0,m-3).concat(STAR,STAR,MIX);let L=[];P.forEach((k,i)=>{const id=Cute.ALL.indexOf(k);L.push(id,id)});L.sort(()=>r()-.5);const S={p:[],tt:0,k:L,o:L.map(()=>0),sw:[],msg:'',msgT:0,lx:0};for(let i=0;i<n;i++)S.p.push({s:0,n:0,a:-1,b:-1,w:0,cb:0,ok:0,cx:0});return S},
+ step(S,ins,dt,fx){S.tt+=dt;if(S.msgT>0)S.msgT-=dt;S.p.forEach((p,i)=>{const I=ins[i]||{};if(p.lc==null)p.lc=I.c||0;const pr=(I.c||0)>p.lc;p.lc=I.c||0;
+   if(p.w>0){p.w-=dt;if(p.w<=0){const A=p.a,B=p.b;p.a=p.b=-1;if(p.ok){S.o[A]=S.o[B]=11+i;const k=Cute.ALL[S.k[A]],v=(k===STAR?3:1)*Math.min(3,p.cb);p.s+=v;p.n++;S.lx=A;S.msg='';if(k===MIX){const R=S.o.map((o,j)=>o?-1:j).filter(j=>j>=0).sort(()=>Math.random()-.5).slice(0,6);if(R.length>2){const t=S.k[R[0]];for(let j=0;j<R.length-1;j++)S.k[R[j]]=S.k[R[j+1]];S.k[R[R.length-1]]=t;S.sw=R;S.mx=(S.mx||0)+1;S.msgP=null;S.msg='札が入れかわった！';S.msgT=1.6;fx('mix')}}fx('get'+i)}else S.o[A]=S.o[B]=0}return}
+   if(p.a>=0&&p.b<0){p.ho=(p.ho||0)+dt;if(p.ho>5){S.o[p.a]=0;p.a=-1;p.ho=0;fx('flip')}}else p.ho=0;if(!pr)return;const k=I.k|0,ow=S.o[k]-1;/* 横取り：相手が 1 枚だけ開いている札が、自分の 1 枚目と同じなら取れる */if(p.a>=0&&ow>=0&&ow<4&&ow!==i&&S.k[k]===S.k[p.a]&&S.p[ow].b<0){S.p[ow].a=-1;S.o[k]=0;S.msg='{p}の横取り！';S.msgP=i;S.msgT=1.1}if(S.o[k])return;S.o[k]=1+i;if(p.a<0){p.a=k;fx('flip')}else{p.b=k;const ok=S.k[p.a]===S.k[k];p.ok=ok?1:0;p.w=ok?.55:1.25;p.cb=ok?p.cb+1:0;fx(ok?'hit':'miss')}})},
+ cpu(S,i,lv,rnd,k=3){const p=S.p[i],m=p._c||(Object.defineProperty(p,'_c',{value:{c:0,t:1+rnd(),m:{},o:[],mx:0},enumerable:false}),p._c),o={k:0,c:m.c,a:0,x:0,y:0,p:0};
+  const keep=[.16,.24,.34,.46,.58,.7,.84,.95][k];S.o.forEach((v,j)=>{if(v&&v<9&&!m.o[j]&&rnd()<(v-1===i?Math.min(1,keep+.12):keep))m.m[j]=S.k[j];m.o[j]=v>0&&v<9?1:0;if(v>9)delete m.m[j]});if((S.mx||0)!==m.mx){m.mx=S.mx||0;for(const j of S.sw)delete m.m[j]}
+  m.t-=1/60;if(p.w>0||m.t>0)return o;m.t=[2.1,1.8,1.55,1.35,1.15,1,.85,.7][k]*(.7+rnd()*.7);if(p.a>=0){const z=S.o.findIndex((v,j)=>v>0&&v<9&&v-1!==i&&S.k[j]===S.k[p.a]&&S.p[v-1].b<0);if(z>=0&&rnd()<.25+k*.1){m.c++;o.c=m.c;o.k=z;return o}}const free=S.o.map((v,j)=>v?-1:j).filter(j=>j>=0);if(!free.length)return o;let q=-1;
+  if(p.a>=0){for(const j of free)if(j!==p.a&&m.m[j]===S.k[p.a]){q=j;break}}else{const sn={};for(const j of free){const v=m.m[j];if(v==null)continue;if(sn[v]!=null){q=j;break}sn[v]=j}}
+  if(q<0){const U=free.filter(j=>m.m[j]==null);q=(U.length?U:free)[Math.floor(rnd()*(U.length||free.length))]}m.c++;o.c=m.c;o.k=q;return o},
+ steady:1,even:1,score:(S,i)=>''+S.p[i].s,result(S){if(S.o.some(v=>v<9)&&!(S.tt>200))return null;const R=S.p.map((p,i)=>i).sort((a,b)=>S.p[b].s-S.p[a].s||S.p[b].n-S.p[a].n);return{rank:R,draw:S.p[R[0]].s===S.p[R[1]].s&&S.p[R[0]].n===S.p[R[1]].n,text:S.p.map(p=>p.n+' 組').join('・')}},
+ sfx:Object.assign({flip(){Kit.tone(620,.05,'triangle',.05,120)},hit(){Kit.tone(784,.09,'sine',.07);Kit.tone(1046,.18,'sine',.07,0,.08);Kit.buzz(12)},miss(){Kit.tone(240,.14,'triangle',.05,-60)},mix(){[0,3,6,9,12].forEach((n,i)=>Kit.tone(420*Math.pow(2,n/12),.09,'square',.025,0,i*.05))}},Object.fromEntries([0,1,2,3].map(i=>['get'+i,()=>Kit.tone(1318,.1,'sine',.05)]))),
+ stage:{toon:1,free:true,fov:30,far:80,noFloor:1,shadow:7,exposure:1.2,hemiI:1.5,hemiG:'#e8ffe0',sky:['#5fd0b4','#b8f4d8']},
+ scene(K){KK=K;const T=K.T,S3=K.scene,PI=Math.PI,COL=Versus.COLORS;const tb=K.slab(40,40,.4,1,K.std('#8fe3c0',1),.02);tb.position.y=-.62;S3.add(tb);const mat=K.slab(1,1,.12,.06,K.std('#fff7e6',.9),.02);mat.position.y=-.2;S3.add(mat);
+  const back=K.tex(256,256,(c)=>{c.fillStyle='#ff7a9c';c.fillRect(0,0,256,256);c.fillStyle='#ff96b2';for(let i=0;i<8;i++)for(let j=0;j<8;j++)if((i+j)%2){c.beginPath();c.arc(i*32+16,j*32+16,11,0,7);c.fill()}c.fillStyle='#fff';c.beginPath();c.arc(128,128,62,0,7);c.fill();c.fillStyle='#ff5a86';c.font='900 92px "Arial Rounded MT Bold",system-ui';c.textAlign='center';c.fillText('?',128,162)}),bm=new T.MeshStandardMaterial({map:back,roughness:.6}),side=K.std('#ffffff',.6),fr=['#fff4d0','#dff3ff','#ffe2ee','#e4ffe0'].map(c=>K.std(c,.7)),pg=new T.PlaneGeometry(.78,.84),own=COL.map(c=>K.std(c,.7));
+  let C=[],mid=-1,lt=0,cw=0;const mk=i=>{const g=new T.Group(),f=new T.Group();g.add(f);const s=K.slab(.88,.96,.09,.12,side,.02);s.position.y=-.045;f.add(s);const b=new T.Mesh(pg,bm);b.rotation.x=-PI/2;b.position.y=.075;b.receiveShadow=true;f.add(b);const a=new T.Mesh(pg,fr[i%4]);a.rotation.x=PI/2;a.position.y=-.075;f.add(a);const pl=K.mesh(new T.CircleGeometry(.36,24),own[0],false,true);pl.rotation.x=-PI/2;pl.position.y=-.075;pl.visible=false;S3.add(g,pl);return{g,f,pl,a:0,k:-1,q:null,fly:0,x:0,z:0,has:0}};
+  return(S,me,dt)=>{CU=S;lt+=dt;const n=S.p.length,[c,r]=dim(n);if(S.mid!==mid){mid=S.mid;for(const q of C){S3.remove(q.g,q.pl);if(q.q)S3.remove(q.q)}C=S.k.map((_,i)=>mk(i));C.forEach((q,i)=>{const p=at(S,i);q.x=p[0];q.z=p[1]});mat.scale.set(c+.35,1,r*1.12+.35)}
+   C.forEach((q,i)=>{const p=at(S,i),o=S.o[i],op=o>0?1:0;if(S.sw&&S.sw.includes(i)&&q.mx!==S.mx&&S.mx){q.sp=1}q.mx=S.mx;q.sp=Math.max(0,(q.sp||0)-dt*1.4);q.a+=((op?1:0)-q.a)*Math.min(1,dt*12);const hop=Math.sin(Math.min(1,q.a)*PI)*.5+Math.sin(q.sp*PI)*.8;q.g.position.set(p[0],hop,p[1]);q.f.rotation.z=q.a*PI;q.f.rotation.y=q.sp*PI*2;
+     if(q.k!==S.k[i]||op&&!q.q){if(op||q.q){if(q.q)S3.remove(q.q);q.k=S.k[i];q.q=Cute.make(K,Cute.ALL[q.k],{s:.72,w:.03});S3.add(q.q)}else q.k=S.k[i]}
+     const tk=o>9;if(tk&&!q.has){q.has=1;q.fly=.001;K.burst(p[0],.5,p[1],COL[o-11],12,4)}if(q.fly)q.fly=Math.min(1,q.fly+dt*1.6);q.g.visible=!tk||q.fly<.12;q.pl.visible=tk;if(tk){q.pl.material=own[o-11];q.pl.position.set(p[0],-.07,p[1])}
+     if(q.q){const v=cl((q.a-.45)*2.4,0,1),e=v*(1+.35*Math.sin(v*PI));q.q.visible=v>.02&&q.fly<1;const f=q.fly,sg=[[0,1],[-1,-1],[0,-1.15],[1,-1]][tk?(o-11-me+n)%n:0]||[0,1];q.q.scale.setScalar(.72*Math.max(.01,e)*(1-f*.6));q.q.position.set(p[0]+(sg[0]*c*.55-p[0])*f*f,.06+hop*.4+Math.sin(f*PI)*2,p[1]+(sg[1]*r*.68-p[1])*f*f);q.q.rotation.set(-.5,Math.sin(lt*3+i)*.18+f*9,0)}});
+   const as=K.cam.aspect||.7,t=Math.tan(15*PI/180),D=Math.max((c/2+.42)/(t*as),(r*.56+.9)/t*.93);K.setCam(0,D*.93,D*.36,0,0,.12);K.sunAt(0,0,0)}},
+ overlay(c,S,me,w,h){if(S.ph==='count')return;/* だれが開いた札か */S.p.forEach((p,i)=>{for(const k of [p.a,p.b])if(k>=0){const a=at(S,k),q=KK.xyz(a[0]+.34,.1,a[1]-.4);c.fillStyle='#fff';c.beginPath();c.arc(q[0],q[1],9,0,7);c.fill();c.fillStyle=Versus.COLORS[i];c.beginPath();c.arc(q[0],q[1],6.5,0,7);c.fill()}if(p.w>0&&p.ok&&p.cb>1&&p.b>=0){const a=at(S,p.b),q=KK.xyz(a[0],.9,a[1]);c.font='900 19px "Arial Rounded MT Bold",system-ui';c.textAlign='center';c.lineJoin='round';c.lineWidth=5;c.strokeStyle='#fff';c.strokeText(p.cb+' 連続',q[0],q[1]-14);c.fillStyle=Versus.COLORS[i];c.fillText(p.cb+' 連続',q[0],q[1]-14)}});const m=S.p[me];if(m&&m.w>0&&!m.ok){const a=at(S,m.b>=0?m.b:0),q=KK.xyz(a[0],.1,a[1]);c.strokeStyle='#ff4a6a';c.lineWidth=5;c.lineCap='round';c.beginPath();c.arc(q[0],q[1],24,-1.57,-1.57+6.28*m.w/1.25);c.stroke()}}});
+}
+</script>
+</body>
+</html>

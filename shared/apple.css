@@ -38,6 +38,7 @@ h1{margin:0;font:700 34px/1.05 var(--display);letter-spacing:-.02em}
 .chips{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
 .chip{height:30px;padding:0 12px;border-radius:15px;background:var(--fill);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hint{position:absolute;bottom:16px;left:12px;right:12px;text-align:center;font-size:13px;color:var(--ink2);pointer-events:none;transition:opacity .4s}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
 .controls{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}
 .ctl{height:60px;border:0;border-radius:20px;background:var(--card);color:var(--ink);font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:transform .12s}
 .ctl:active{transform:scale(.96)}.ctl svg{width:24px;height:24px;color:var(--blue)}

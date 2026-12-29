@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Arcade</title>
-<meta name="description" content="スマートフォンで遊べるミニゲーム 175 本。友だちやオンラインの相手と同時に対戦できます。">
+<meta name="description" content="スマートフォンで遊べるミニゲーム 187 本。友だちやオンラインの相手と同時に対戦できます。">
 <meta name="theme-color" content="#efeaff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d0b1c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icon-180.png"><link rel="icon" type="image/png" href="assets/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Arcade"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="shared/apple.css">
@@ -58,7 +58,7 @@ h2{font:700 22px/1.2 var(--display);margin:30px 0 4px;letter-spacing:-.01em}
 .filt{margin:12px 0 4px}.filt{display:flex;overflow-x:auto;scrollbar-width:none}.filt::-webkit-scrollbar{display:none}.filt button{flex:1 0 auto;padding:0 12px;white-space:nowrap;font-size:13px}
 .app-row .t>b .new{font-style:normal;font-size:10px;font-weight:700;color:var(--blue);background:color-mix(in srgb,var(--blue) 14%,transparent);border-radius:5px;padding:1px 5px;margin-left:6px;vertical-align:2px;letter-spacing:.02em}
 .shelf-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}.shelf-head h2{margin-bottom:2px}
-.nav2{display:flex;gap:8px;margin-bottom:8px}.arr{width:32px;height:32px;border-radius:50%;border:0;background:var(--fill);color:var(--blue);display:grid;place-items:center;cursor:pointer}.arr svg{width:8px;height:14px}
+.nav2{flex-shrink:0;display:flex;gap:8px;margin-bottom:8px}.arr{width:32px;height:32px;border-radius:50%;border:0;background:var(--fill);color:var(--blue);display:grid;place-items:center;cursor:pointer}.arr svg{width:8px;height:14px}
 .shelf{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;margin:4px -20px 0;padding:6px 20px 14px;scroll-padding-inline:20px;scrollbar-width:none}.shelf::-webkit-scrollbar{display:none}
 .tile{flex:0 0 clamp(200px,58vw,240px);scroll-snap-align:start;border:0;padding:0;text-align:left;border-radius:18px;overflow:hidden;background:var(--card);box-shadow:0 10px 30px -18px rgba(0,0,0,.4);cursor:pointer;color:inherit;transition:transform .2s}
 .tile:active{transform:scale(.97)}.tile .pic{display:block;aspect-ratio:4/3;overflow:hidden}.tile .pic svg{width:100%;height:100%;display:block}
@@ -154,7 +154,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;background:ra
     <section id="recentSec" hidden><h2>続けて遊ぶ</h2><div class="recent" id="recent"></div></section>
     <section class="shelf-sec" data-shelf="rec"><div class="shelf-head"><div><h2>あなたへのおすすめ</h2><p class="sub2">遊び方に合わせて毎日変わります</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="あなたへのおすすめ"></div></section>
-    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新作</h2><p class="sub2">新しい 10 本。人物の絵柄も、全部のゲームで新しくなりました</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button></div></div>
+    <section class="shelf-sec" data-shelf="new"><div class="shelf-head"><div><h2>新作</h2><p class="sub2">だれとでも楽しめる、ポップな 12 本</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="新作"></div></section>
     <section class="shelf-sec" data-shelf="duel"><div class="shelf-head"><div><h2>2 人で熱くなる</h2><p class="sub2">1 台でも、別々の端末でも</p></div><div class="nav2"><button class="arr" data-dir="-1" aria-label="前へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button><button class="arr" data-dir="1" aria-label="次へ"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg></button></div></div>
     <div class="shelf" tabindex="0" aria-label="2 人で熱くなる"></div></section>
@@ -430,16 +430,28 @@ const G=[
  {id:'revolt',cat:'board',d3:1,nl:1,ln:1,max:4,mp:2,name:'Revolt',genre:'大富豪',tag:'8 切り、しばり、革命。手札をいちばんに出しきる。',unit:'勝'},
  {id:'cadet',cat:'other',img:1,mp:3,max:8,name:'Cadet',genre:'操縦適性の同時課題',tag:'追尾・計器・暗算・記憶・姿勢を一度にこなす。',unit:'点'},
  {id:'civic',cat:'puzzle',img:1,ln:1,mp:3,max:8,name:'Civic',genre:'12 年のまちづくり',tag:'家、仕事、電気、緑。12 年後に残るまちは。',unit:'点'},
- {id:'clash',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Clash',genre:'吹き飛ばしアクション',tag:'傷をためて、足場の外まで吹き飛ばす。',unit:'勝'},
- {id:'stumble',cat:'action',d3:1,max:4,mp:2,isNew:1,name:'Stumble',genre:'障害物競走',tag:'回る棒、鉄球、消える床。転んでも走りぬける。',unit:'勝'},
- {id:'saber',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Saber',genre:'剣戟アクション',tag:'ぎりぎりでかわして斬り返す。影の兵 12 陣。',unit:'点'},
- {id:'rune',cat:'action',d3:1,max:2,mp:2,isNew:1,name:'Rune',genre:'魔法の決闘',tag:'指で印を描くと呪文になる。盾ではね返せ。',unit:'勝'},
- {id:'muster',cat:'other',d3:1,nl:1,ln:1,max:2,mp:2,isNew:1,name:'Muster',genre:'陣取りオートバトル',tag:'仲間をやとい、重ねて強くし、陣形で勝つ。',unit:'勝'},
- {id:'scamper',cat:'action',img:1,isNew:1,name:'Scamper',genre:'横スクロールジャンプ',tag:'走って跳んで踏んで進む。全 10 面とボス。',unit:'星'},
- {id:'throng',cat:'action',img:1,isNew:1,name:'Throng',genre:'群衆ラン',tag:'門の計算で仲間をふやし、巨人にいどむ。',unit:'星'},
- {id:'suspect',cat:'puzzle',img:1,mp:3,max:8,isNew:1,name:'Suspect',genre:'人さがし推理',tag:'証言に合うのは、人ごみの中のひとりだけ。',unit:'点'},
- {id:'contort',cat:'puzzle',img:1,mp:3,max:8,isNew:1,name:'Contort',genre:'体でパズル',tag:'迫る壁の穴に、手足を動かして形を合わせる。',unit:'点'},
- {id:'barber',cat:'other',img:1,mp:3,max:8,isNew:1,name:'Barber',genre:'散髪アクション',tag:'刈って、のばして、染める。見本どおりの頭に。',unit:'円'},
+ {id:'clash',cat:'action',d3:1,max:4,mp:2,name:'Clash',genre:'吹き飛ばしアクション',tag:'傷をためて、足場の外まで吹き飛ばす。',unit:'勝'},
+ {id:'stumble',cat:'action',d3:1,max:4,mp:2,name:'Stumble',genre:'障害物競走',tag:'回る棒、鉄球、消える床。転んでも走りぬける。',unit:'勝'},
+ {id:'saber',cat:'action',img:1,mp:3,max:8,name:'Saber',genre:'剣戟アクション',tag:'ぎりぎりでかわして斬り返す。影の兵 12 陣。',unit:'点'},
+ {id:'rune',cat:'action',d3:1,max:2,mp:2,name:'Rune',genre:'魔法の決闘',tag:'指で印を描くと呪文になる。盾ではね返せ。',unit:'勝'},
+ {id:'muster',cat:'other',d3:1,nl:1,ln:1,max:2,mp:2,name:'Muster',genre:'陣取りオートバトル',tag:'仲間をやとい、重ねて強くし、陣形で勝つ。',unit:'勝'},
+ {id:'scamper',cat:'action',img:1,name:'Scamper',genre:'横スクロールジャンプ',tag:'走って跳んで踏んで進む。全 10 面とボス。',unit:'星'},
+ {id:'throng',cat:'action',img:1,name:'Throng',genre:'群衆ラン',tag:'門の計算で仲間をふやし、巨人にいどむ。',unit:'星'},
+ {id:'suspect',cat:'puzzle',img:1,mp:3,max:8,name:'Suspect',genre:'人さがし推理',tag:'証言に合うのは、人ごみの中のひとりだけ。',unit:'点'},
+ {id:'contort',cat:'puzzle',img:1,mp:3,max:8,name:'Contort',genre:'体でパズル',tag:'迫る壁の穴に、手足を動かして形を合わせる。',unit:'点'},
+ {id:'barber',cat:'other',img:1,mp:3,max:8,name:'Barber',genre:'散髪アクション',tag:'刈って、のばして、染める。見本どおりの頭に。',unit:'円'},
+ {id:'plump',cat:'puzzle',img:1,mp:3,max:8,isNew:1,name:'Plump',genre:'どうぶつ合体パズル',tag:'同じどうぶつをくっつけて、大きく育てる。',unit:'点'},
+ {id:'claw',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Claw',genre:'クレーンゲーム',tag:'3 本爪でつかんで落とす。56 種のずかんつき。',unit:'点'},
+ {id:'mart',cat:'other',img:1,isNew:1,name:'Mart',genre:'お店づくり',tag:'品だしとレジで、小さな店を大きくする。続きから遊べる。',unit:'円'},
+ {id:'blink',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Blink',genre:'瞬間ミニゲーム',tag:'数秒で終わる 20 種が、どんどん速くなる。',unit:'点'},
+ {id:'rush',cat:'action',img:1,mp:3,max:8,isNew:1,name:'Skip',genre:'街かけっこ',tag:'よけて、とんで、すべる。屋根の上も走れる。',unit:'点'},
+ {id:'quiz',cat:'other',d3:1,max:4,mp:2,isNew:1,name:'Buzz',genre:'早押しクイズ',tag:'4 人同時の 4 択。自信があれば 2 倍に賭ける。',unit:'勝'},
+ {id:'roll',cat:'board',d3:1,nl:1,ln:1,max:4,mp:2,isNew:1,name:'Parade',genre:'同時すごろく',tag:'3 枚の札から歩数を選び、星を取り合う。',unit:'勝'},
+ {id:'pairs',cat:'board',d3:1,nl:1,max:4,mp:2,isNew:1,name:'Pairs',genre:'同時神経衰弱',tag:'順番なし。みんなで一斉にめくる。横取りもあり。',unit:'勝'},
+ {id:'joker',cat:'board',d3:1,nl:1,ln:1,max:4,mp:2,isNew:1,name:'Bluff',genre:'表情を読むババ抜き',tag:'札に指を置くと、相手の顔が変わる。',unit:'勝'},
+ {id:'twin',cat:'puzzle',img:1,mp:3,max:8,isNew:1,name:'Twin',genre:'まちがいさがし',tag:'上下の立体ジオラマを見くらべる。毎回ちがう問題。',unit:'点'},
+ {id:'pour',cat:'puzzle',img:1,isNew:1,name:'Sort',genre:'色分けパズル',tag:'筒のどうぶつを移して、同じ顔でそろえる。60 面。',unit:'星'},
+ {id:'jig',cat:'puzzle',img:1,isNew:1,name:'Jigsaw',genre:'ジグソーパズル',tag:'立体ジオラマの絵か、自分の写真を組み立てる。',unit:'星'},
 ];
 const ico=(g,k)=>g.d3||g.img?`<svg viewBox="0 0 100 100" aria-hidden="true"><image href="assets/${g.id}.jpg" x="-17" y="0" width="134" height="100" preserveAspectRatio="xMidYMid slice"/></svg>`:`<svg viewBox="0 0 100 100" aria-hidden="true">${g.art.replace(/id="(\w+)"/g,`id="$1${k}"`).replace(/url\(#(\w+)\)/g,`url(#$1${k})`)}</svg>`;
 
@@ -458,9 +470,9 @@ let cat=Kit.store.get('arcade-home-cat2','top');
 const CAT={vehicle:['乗り物','走る、飛ぶ、停める','#ff9f0a','#ff375f'],action:['アクション','反射神経で','#ff453a','#bf5af2'],puzzle:['パズル','じっくり考える','#0a84ff','#5e5ce6'],sports:['スポーツ','狙って、競う','#30d158','#0a9396'],board:['対局・カード','碁盤から花札まで','#a2683a','#5a2f1c'],other:['その他','冒険、合戦、ものづくり','#5e5ce6','#1c1c1e']};
 const plays=()=>{try{const v=JSON.parse(Kit.store.get('arcade-plays','{}'));return v&&typeof v==='object'?v:{}}catch(e){return{}}};
 /* 厳選：はじめての人にも、まずすすめたいもの。上から順に並ぶ */
-const TOP='saber stumble kick spin clash suspect final barber delve crown splat rally osho cadet drift citadel boom express civic tag pitch riichi nova gambit futsal soar arcana lap colossus stones shuttle clamber helio treads valet revolt sweep vector tempo turbo galley wreck koikoi spire blaze latch digger'.split(' ');
-const DUEL='clash spin rune crown boom kick rally splat futsal shuttle drop puck treads spar'.split(' '),SOLO='suspect delve civic osho arcana valet citadel stones latch helio terra vector nine'.split(' ');
-const CALM=new Set('deck grove kiln reel kite fold terra civic koikoi express swell pixel nine orbit fairway silho telemark soar crate vector five'.split(' ')),LONG=new Set('muster citadel delve arcana terra grove nine pixel quarry helio latch horde isles express colossus onslaught deck fairway crate sonar'.split(' '));
+const TOP='plump quiz claw rush pairs mart blink joker saber stumble kick spin clash suspect final barber delve crown splat rally osho cadet drift citadel boom express civic tag pitch riichi nova gambit futsal soar arcana lap colossus stones shuttle clamber helio treads valet revolt sweep vector tempo turbo galley wreck koikoi spire blaze latch digger'.split(' ');
+const DUEL='quiz pairs roll joker clash spin rune crown boom kick rally splat futsal shuttle drop puck treads spar'.split(' '),SOLO='mart pour jig twin suspect delve civic osho arcana valet citadel stones latch helio terra vector nine'.split(' ');
+const CALM=new Set('jig pour twin plump mart deck grove kiln reel kite fold terra civic koikoi express swell pixel nine orbit fairway silho telemark soar crate vector five'.split(' ')),LONG=new Set('roll joker jig mart muster citadel delve arcana terra grove nine pixel quarry helio latch horde isles express colossus onslaught deck fairway crate sonar'.split(' '));
 const mood=g=>[CALM.has(g.id)?'calm':'',g.cat==='sports'?'body':g.cat==='vehicle'?'ride':g.cat==='puzzle'||g.cat==='board'?'think':g.cat==='action'?'fight':/^(crown|breach|delve|decoy)$/.test(g.id)?'fight':'calm'];
 const isLong=g=>!!(g.ln||LONG.has(g.id));
 /* おすすめの点：厳選・まだ遊んでいない・よく遊ぶ種類・日替わりのゆらぎ */

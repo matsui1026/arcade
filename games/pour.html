@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Sort</title>
+<meta name="description" content="筒のどうぶつを移しかえて、同じどうぶつでそろえる。全 60 面、解けることを確かめた面だけ。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.hint{bottom:46px}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.vsB{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.vsB .ctl{touch-action:none}
+.board{aspect-ratio:3/4.5}</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">色分けパズル</div><h1>Sort</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>面</span></div><div class="stat"><b id="s1">0</b><span>手</span></div><div class="stat"><b id="s2">0</b><span>最少の目安</span></div></div>
+  <div class="board" id="board" aria-label="Sort の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+  <div class="controls" id="controls"><button class="ctl big" id="b_undo" data-act="undo">もどす<small>何回でも</small></button><button class="ctl big" id="b_tube" data-act="tube">筒を足す<small>1 回だけ</small></button><button class="ctl big" id="b_again" data-act="again">やり直す<small></small></button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/cute.js"></script>
+<script src="../shared/world.js"></script>
+<script>
+{
+/* 筒は下から上への列。上にある同じどうぶつは、まとめて動く。問題は面の番号から作り、解き方を探して確かめる */
+const {clamp:cl}=World,AN='chick frog octopus penguin panda pig fox elephant koala lion'.split(' '),CAP=4;
+const top=t=>{if(!t.length)return[null,0];const k=t[t.length-1];let n=0;while(n<t.length&&t[t.length-1-n]===k)n++;return[k,n]};
+const done=T=>T.every(t=>!t.length||t.length===CAP&&t.every(k=>k===t[0]));
+const can=(T,a,b)=>{if(a===b)return 0;const [k,n]=top(T[a]);if(k==null)return 0;const q=T[b];if(q.length>=CAP)return 0;if(q.length&&q[q.length-1]!==k)return 0;return Math.min(n,CAP-q.length)};
+const solve=T0=>{const seen=new Set,key=T=>T.map(t=>t.join('')).sort().join('|');let best=null,nodes=0;const go=(T,path)=>{if(nodes++>9000||best)return;if(done(T)){best=path.slice();return}const K=key(T);if(seen.has(K))return;seen.add(K);const M=[];let emp=0;for(let a=0;a<T.length;a++){const [k,n]=top(T[a]);if(k==null||n===CAP)continue;emp=0;for(let b=0;b<T.length;b++){const m=can(T,a,b);if(!m)continue;if(!T[b].length){if(n===T[a].length||emp)continue;emp=1}M.push([m===n&&T[b].length?3+T[b].length:T[b].length?1:0,a,b,m])}}M.sort((x,y)=>y[0]-x[0]);for(const [,a,b,m] of M){const U=T.map(t=>t.slice());for(let i=0;i<m;i++)U[b].push(U[a].pop());path.push([a,b]);go(U,path);path.pop();if(best)return}};go(T0,[]);return best};
+const LV=i=>{const n=Math.min(10,i<2?2+i:i<6?4:i<12?5:i<20?6:i<30?7:i<42?8:i<52?9:10);for(let s=0;s<60;s++){const R=Kit.rng('sort'+i+'_'+s),b=[];for(let k=0;k<n;k++)for(let j=0;j<CAP;j++)b.push(k);for(let j=b.length-1;j>0;j--){const q=Math.floor(R()*(j+1));[b[j],b[q]]=[b[q],b[j]]}const T=[];for(let k=0;k<n;k++)T.push(b.slice(k*CAP,k*CAP+CAP));T.push([],[]);if(T.some(t=>t.length&&top(t)[1]>2))continue;const p=solve(T);if(p)return{T,p,hid:i>13&&i%3===2}}return null};
+World.run({id:'pour',title:'Sort',unit:'星',fixed:true,lead:'同じどうぶつを、同じ筒に集めよう。上から順にしか動かせない。',
+ help:[['動かす','筒をタップして選び、行き先の筒をタップ'],['決まり','空の筒か、いちばん上が同じどうぶつの筒にだけ入れられる'],['まとめて','上に続いている同じどうぶつは、いっしょに動く'],['？','かくれたどうぶつは、いちばん上に来ると正体がわかる'],['星','目安の手数に近いほど多い。筒を足すと 2 つまで']],
+ stages:{n:60},stage:{toon:1,fov:24,shadow:9,exposure:1.25,hemiI:1.5,hemiG:'#ffe2f0',sky:['#6fd3ff','#c8f3e4']},
+ make(K,A){const T=K.T,S=K.scene;let G=[],vis=[],pos=[],sel=-1,hist=[],mv=0,par=0,hid=false,shown=new Set,ext=0,fin=0,idc=0,lv=0,anim=[],grp=null,shake=-1,shT=0;
+  const bgd=K.mesh(new T.PlaneGeometry(60,60),K.std('#b9ecff',1),false,true);bgd.position.set(0,0,-2.2);S.add(bgd);for(let i=0;i<40;i++){const q=K.mesh(new T.CircleGeometry(.5+((i*37)%10)/18,24),K.std(i%2?'#a6e4fb':'#cdf4ff',1),false,false);q.position.set(((i*53)%23)-11,((i*31)%29)-14,-2.15);S.add(q)}
+  const glass=new T.MeshStandardMaterial({color:'#ffffff',transparent:true,opacity:.15,roughness:.15,side:T.DoubleSide,depthWrite:false}),rimM=K.std('#ffffff',.4),selM=K.std('#ffd23a',.4),okM=K.std('#5fe08a',.4),R=.5,HH=CAP*.98+.35;
+  const tubeG=new T.CylinderGeometry(.62,.62,HH,28,1,true),botG=new T.SphereGeometry(.62,28,10,0,6.3,Math.PI/2,Math.PI/2),rimG=new T.TorusGeometry(.66,.09,10,30);
+  const qM=K.std('#7a8bb8',.8),qT=K.tex(128,128,(c)=>{c.fillStyle='#7f90c0';c.fillRect(0,0,128,128);c.fillStyle='#fff';c.font='900 74px system-ui';c.textAlign='center';c.fillText('?',64,90)});
+  const layout=()=>{const n=G.length,per=n<=5?n:Math.ceil(n/2),rows=Math.ceil(n/per);pos=G.map((_,i)=>{const r=Math.floor(i/per),c=i%per,m=r===rows-1?n-per*(rows-1):per;return[(c-(m-1)/2)*1.62,((rows-1)/2-r)*(HH+1.5)-HH/2+.1]});o.per=per;o.rows=rows};
+  const make=()=>{if(grp)S.remove(grp);grp=new T.Group();S.add(grp);vis=G.map((t,i)=>{const g=new T.Group();g.position.set(pos[i][0],pos[i][1],0);const a=new T.Mesh(tubeG,glass);a.position.y=HH/2;const b=new T.Mesh(botG,glass);b.scale.y=.6;const r=new T.Mesh(rimG,rimM);r.rotation.x=Math.PI/2;r.position.y=HH;r.castShadow=true;g.add(a,b,r);a.renderOrder=b.renderOrder=5;grp.add(g);return{g,r,b:[]}});G.forEach((t,i)=>t.forEach((k,j)=>{const f=Cute.face(K,AN[k],{s:R*.93,w:.05});const q=new T.Mesh(new T.SphereGeometry(R*1.02,20,16),new T.MeshBasicMaterial({map:qT}));q.rotation.y=-Math.PI/2;const c=new T.Group();c.add(f,q);const id=idc++;c.position.set(pos[i][0],pos[i][1]+j*.98+.02,0);grp.add(c);vis[i].b.push({c,f,q,id,k,h:hid&&j<t.length-1})}));for(const v of vis)for(const b of v.b){b.q.visible=b.h;b.f.visible=!b.h}};
+  const reveal=()=>{for(const v of vis){const b=v.b[v.b.length-1];if(b&&b.h){b.h=0;b.q.visible=false;b.f.visible=true;K.burst(b.c.position.x,b.c.position.y,1,'#ffffff',10,3)}}};
+  const lift=(i,on)=>{const v=vis[i],n=on?top(G[i])[1]:0;v.b.forEach((b,j)=>{b.up=on&&j>=v.b.length-n?1:0})};
+  const doMove=(a,b,n,back)=>{for(let i=0;i<n;i++){G[b].push(G[a].pop());const q=vis[a].b.pop();vis[b].b.push(q);const j=G[b].length-1;anim.push({q,p0:q.c.position.clone(),a,b,j,t:-i*.07,back})}};
+  const tap=i=>{if(fin||i<0)return;if(sel<0){if(!G[i].length||G[i].length===CAP&&top(G[i])[1]===CAP)return;sel=i;lift(i,1);Kit.tone(520,.06,'triangle',.05)}else if(sel===i){lift(i,0);sel=-1;Kit.tone(420,.05,'triangle',.04)}else{const n=can(G,sel,i);if(!n){lift(sel,0);if(G[i].length&&!(top(G[i])[1]===CAP)){sel=i;lift(i,1);Kit.tone(520,.06,'triangle',.05)}else{shake=i;shT=.35;sel=-1;Kit.tone(170,.12,'sawtooth',.03)}return}const a=sel;lift(a,0);sel=-1;hist.push([a,i,n]);mv++;doMove(a,i,n);Kit.tone(480+i*30,.08,'triangle',.05);Kit.buzz(8)}};
+  const at=(x,y)=>{let bd=1e9,bi=-1;pos.forEach((p,i)=>{const q=K.xyz(p[0],p[1]+HH/2,0),e=K.xyz(p[0]+.8,p[1]+HH+.4,0),dx=Math.abs(x-q[0])/(e[0]-q[0]),dy=Math.abs(y-q[1])/(q[1]-e[1]);const d=Math.max(dx,dy);if(d<1.15&&d<bd){bd=d;bi=i}});return bi};
+  const o={per:4,rows:1,dbg:{at,get G(){return G},plan:null,auto(){if(anim.length||fin)return;if(!this.plan||this.lv!==lv||!this.plan.length){this.plan=solve(G)||[];this.lv=lv}const m=this.plan.shift();if(m){sel=-1;tap(m[0]);tap(m[1])}}},
+   start(i){lv=i;const L=LV(i);G=L.T.map(t=>t.slice());par=L.p.length;hid=L.hid;sel=-1;hist=[];mv=0;ext=0;fin=0;anim=[];layout();make();if(hid)A.hint('かくれたどうぶつがいる。上に出てくるまでわからない')},
+   down(t){tap(at(t.x,t.y))},act(n,on){if(!on||fin)return;if(n==='undo'&&hist.length&&!anim.length){if(sel>=0){lift(sel,0);sel=-1}const [a,b,m]=hist.pop();doMove(b,a,m,1);mv=Math.max(0,mv-1);Kit.tone(360,.07,'triangle',.05)}else if(n==='tube'&&!ext&&!anim.length){ext=1;const old=vis.map(v=>v.b);G.push([]);layout();const hd=old.map(b=>b.map(q=>q.h));make();vis.forEach((v,i)=>v.b.forEach((b,j)=>{b.h=hd[i]&&hd[i][j]||0;b.q.visible=!!b.h;b.f.visible=!b.h}));sel=-1;Kit.tone(700,.12,'triangle',.05,200)}else if(n==='again')World.go(lv)},
+   step(dt){for(const q of anim)q.t+=dt*3.6;const n0=anim.length;for(const q of anim)if(q.t>=1&&!q.d){q.d=1;const t=G[q.b],full=q.j===t.length-1&&t.length===CAP&&top(t)[1]===CAP;Kit.tone(300+q.j*70,.05,'sine',.05);if(full&&!q.back){K.burst(pos[q.b][0],pos[q.b][1]+HH,1,Cute.color(AN[t[0]]),22,5);[0,4,7].forEach((n,i)=>Kit.tone(587*Math.pow(2,n/12),.12,'triangle',.05,0,i*.05));Kit.buzz(25)}}anim=anim.filter(q=>!q.d);if(n0&&!anim.length)reveal();shT=Math.max(0,shT-dt);
+     if(!fin&&!anim.length&&done(G)){fin=.01;A.big('そろった！','#ffe24a',1.3);Kit.buzz(50)}if(fin){fin+=dt;if(fin>1.1){const s=ext?mv<=par*1.3?2:1:mv<=par*1.05+1?3:mv<=par*1.4+2?2:1;A.over({title:'ステージ '+(lv+1)+' クリア',score:s,stars:s,rows:[['手数',mv+' 手（目安 '+par+'）']],wait:200})}}},
+   frame(dt){const tt=performance.now()/1000;vis.forEach((v,i)=>{const t=G[i],full=t.length===CAP&&top(t)[1]===CAP;v.r.material=full?okM:sel===i?selM:rimM;v.g.position.x=pos[i][0]+(shake===i?Math.sin(shT*50)*.12*(shT>0?1:0):0);v.b.forEach((b,j)=>{const m=anim.find(q=>q.q===b);const X=pos[i][0],Y=pos[i][1]+j*.98+.02;if(m){const t=cl(m.t,0,1),e=t*t*(3-2*t),hy=Math.max(pos[m.a][1],pos[m.b][1])+HH+1;const p=m.p0;if(t<.3){const k=t/.3;b.c.position.set(p.x,p.y+(hy-p.y)*k,.0)}else if(t<.65){const k=(t-.3)/.35,s=k*k*(3-2*k);b.c.position.set(p.x+(X-p.x)*s,hy+Math.sin(k*3.14)*.5,.0)}else{const k=(t-.65)/.35;b.c.position.set(X,hy+(Y-hy)*k*k,0)}b.c.rotation.z=(1-e)*(X>p.x?-.8:.8)*e*3}
+       else{b.u=(b.u||0)+((b.up?1:0)-(b.u||0))*Math.min(1,dt*14);b.c.position.set(X+(shake===i&&shT>0?Math.sin(shT*50)*.12:0),Y+b.u*(.75+.05*Math.sin(tt*6))+(full?Math.abs(Math.sin(tt*3+j*.5))*.06:0),0);b.c.rotation.z=b.u*Math.sin(tt*5+j)*.12}})});
+     const as=K.cam.aspect||.7,w=o.per*1.62+1.1,h=o.rows*(HH+1.5)+1.7,t=Math.tan(12*Math.PI/180),D=Math.max(h/2/t,w/2/(t*as))+.6;K.setCam(0,1.4,D,0,.45,0);K.sunAt(0,1,0);A.stat(0,lv+1);A.stat(1,mv);A.stat(2,par+' 手')},
+   hud(){}};return o}});
+}
+</script>
+</body>
+</html>
