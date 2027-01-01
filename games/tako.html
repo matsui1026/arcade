@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tako</title>
+<meta name="description" content="生地を流し、たこを入れ、くるっと返して、まんまるに焼き上げるたこ焼き屋。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">たこ焼き</div><h1>Tako</h1></div>
+    <div class="actions"><button class="icon" id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button></div>
+  </header>
+  <div class="stats"><div class="stat"><b id="s0">0</b><span>売上</span></div><div class="stat"><b id="s1">0</b><span>残り</span></div><div class="stat"><b id="s2">0</b><span>舟</span></div></div>
+  <div class="board" id="board" aria-label="Tako の画面"><canvas id="cv"></canvas><div class="hint" id="hint"></div></div>
+  <div class="controls" id="controls"><button class="ctl big" data-act="ship">舟に盛って出す</button></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/cute.js"></script>
+<script src="../shared/world.js"></script>
+<script>
+{
+/* 鉄板の穴 12 個。玉は表面の点ごとに焼けぐあいを持つ。下を向いている所だけが焼ける。
+   s: 0 空 / 1 流し中 / 2 生地だけ / 3 たこ入り。q 向き / ck[] 焼けぐあい 0 生〜1 きつね色〜1.6 こげ */
+const {clamp:cl}=World,PI=Math.PI,NX=3,NZ=4,GX=2.45,GZ=2.3,R=.92,TIME=100;
+World.run({id:'tako',title:'Tako',unit:'円',net:true,fixed:true,lead:'流して、入れて、くるっと返す。外はきつね色、形はまんまるのたこ焼きを焼こう。',
+ help:[['流す','空の穴を押し続けると生地がたまる。ふちまで入れて離す'],['たこ','生地の入った穴を軽く触れると、たこが入る'],['返す','焼けてきたら、玉の上をはらう。はらった向きへ転がる。生の所を下へ向けて、まんべんなく焼く'],['焼けぐあい','白は生、きつね色がちょうどよい、黒はこげ。きつね色がそろうと光る'],['取る','光った玉を軽く触れると舟へ。6 個そろうか、ボタンで出すとお金になる'],['注文','お客の待ち時間が切れる前に出すと、早いほどおまけがつく']],
+ stage:{fov:34,shadow:9,far:70,near:.3,exposure:1.05},
+ make(K,A){const T=K.T,S=K.scene;let C=[],sc=0,tm=TIME,boat=[],nb=0,ord=null,t=0,sv=0,fin=0,tgT=null;const pos=i=>[(i%NX-(NX-1)/2)*GX,((i/NX|0)-(NZ-1)/2)*GZ+.35];
+  S.background=K.tex(8,256,(c,w,h)=>{const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#ffdf9a');g.addColorStop(1,'#ffb26a');c.fillStyle=g;c.fillRect(0,0,w,h)});K.sun.position.set(-4,13,5);K.sunAt(0,0,0);
+  const iron=K.std('#39404e',.45,.3),iron2=K.std('#242a36',.5,.3),wood=K.std('#d99a55',.7);const bs=K.slab(NX*GX+.9,NZ*GZ+.9,.5,.35,iron,.06);bs.position.set(0,-.55,.35);S.add(bs);for(let i=0;i<NX*NZ;i++){const [x,z]=pos(i),h=K.mesh(new T.SphereGeometry(R+.07,28,12,0,PI*2,PI/2,PI/2),new T.MeshStandardMaterial({color:'#1b202b',roughness:.35,metalness:.3,side:T.BackSide}),false,true);h.position.set(x,.03,z);S.add(h);const r=K.mesh(new T.TorusGeometry(R+.09,.07,8,36),iron2);r.rotation.x=PI/2;r.position.set(x,.03,z);S.add(r)}
+  /* 鉄板に穴があるように見せるための、暗い円 */for(let i=0;i<NX*NZ;i++){const [x,z]=pos(i),d=new T.Mesh(new T.CircleGeometry(R+.06,36),new T.MeshBasicMaterial({color:'#12161f'}));d.rotation.x=-PI/2;d.position.set(x,.012,z);S.add(d)}
+  const ct=K.slab(16,30,.6,.3,wood,.05);ct.position.set(0,-1.25,0);S.add(ct);const bt=new T.Group(),bw=K.std('#e8c48a',.8);const b0=K.slab(6.4,2.1,.12,.5,bw,.04);bt.add(b0);for(const z of [-1,1]){const q=K.slab(6.4,.14,.42,.06,bw,.03);q.position.z=z*1.05;q.rotation.x=z*.35;bt.add(q)}bt.position.set(0,-.55,NZ*GZ/2+2.35);S.add(bt);
+  /* 客 */const cust=new T.Group();cust.position.set(0,-.3,-NZ*GZ/2-1.9);S.add(cust);let cg=null;const board=K.slab(12,.5,1.1,.1,K.std('#e8434f',.7),.04);board.position.set(0,-.7,-NZ*GZ/2-.85);S.add(board);
+  const pal=[[0,[250,236,196]],[.35,[250,222,150]],[.75,[236,170,76]],[1.05,[206,120,40]],[1.3,[128,66,26]],[1.7,[38,26,24]]].map(([k,c])=>[k,c.map(v=>Math.pow(v/255,2.2))]);const colAt=(v,o,i)=>{let a=pal[0],b=pal[pal.length-1];for(let k=1;k<pal.length;k++)if(v<=pal[k][0]){a=pal[k-1];b=pal[k];break}else a=pal[k];const u=b[0]===a[0]?0:cl((v-a[0])/(b[0]-a[0]),0,1);for(let j=0;j<3;j++)o[i+j]=a[1][j]+(b[1][j]-a[1][j])*u};
+  const sg=new T.IcosahedronGeometry(1,5),base=sg.attributes.position,NV=base.count;/* 焼けぐあいは 42 点で持ち、表面の色はその間をなめらかに */const PT=[];{const g=new T.IcosahedronGeometry(1,1),p=g.attributes.position,seen=new Set();for(let i=0;i<p.count;i++){const k=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>v.toFixed(3)).join();if(!seen.has(k)){seen.add(k);PT.push(new T.Vector3(p.getX(i),p.getY(i),p.getZ(i)).normalize())}}}const NP=PT.length,WI=[],v3=new T.Vector3(),v4=new T.Vector3();for(let i=0;i<NV;i++){v3.fromBufferAttribute(base,i).normalize();const L=PT.map((p,j)=>[j,Math.max(0,p.dot(v3)-.72)]).filter(a=>a[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,4),s=L.reduce((a,b)=>a+b[1]*b[1],0);WI.push(L.map(a=>[a[0],a[1]*a[1]/s]))}
+  const mk=i=>{const g=new T.Group(),[x,z]=pos(i);g.position.set(x,.03,z);const gm=sg.clone();gm.setAttribute('color',new T.BufferAttribute(new Float32Array(NV*3),3));const m=K.mesh(gm,new T.MeshStandardMaterial({vertexColors:true,roughness:.42}));g.add(m);const tk=Cute.make(K,'octopus',{s:.7,line:0});tk.position.y=.1;g.add(tk);const gl=new T.Mesh(new T.RingGeometry(R+.12,R+.3,40),new T.MeshBasicMaterial({color:'#ffe24a',transparent:true,opacity:0,depthWrite:false}));gl.rotation.x=-PI/2;gl.position.y=.06;g.add(gl);S.add(g);return{i,x,z,g,m,tk,gl,s:0,f:0,q:new T.Quaternion(),tq:new T.Quaternion(),ck:new Float32Array(NP),tt:0,drop:0,spin:0}};
+  const reset=c=>{c.s=0;c.f=0;c.ck.fill(0);c.q.identity();c.tq.identity();c.tt=0;c.drop=0};for(let i=0;i<NX*NZ;i++)C.push(mk(i));
+  const bm=Array.from({length:6},(_,i)=>{const m=K.mesh(sg,K.std('#d08030',.35));m.scale.setScalar(.56);m.position.set((i%6-2.5)*1.0,.12,0);m.visible=false;bt.add(m);const s=K.mesh(new T.SphereGeometry(.6,18,8,0,PI*2,0,PI*.36),K.std('#5a2412',.2));s.position.copy(m.position);s.visible=false;bt.add(s);m.sc=s;return m});
+  const pour=new T.Mesh(new T.CylinderGeometry(.11,.15,5,12),new T.MeshStandardMaterial({color:'#fdf0c8',roughness:.3}));pour.visible=false;S.add(pour);const pk=K.mesh(new T.CylinderGeometry(.035,.015,2.2,8),K.std('#f0f2f8',.3,.5));pk.visible=false;S.add(pk);let pkT=0;
+  const q1=new T.Quaternion(),ax=new T.Vector3(),UPV=new T.Vector3(0,1,0);
+  const stat=c=>{let lo=9,hi=0,s=0;for(let i=0;i<NP;i++){const v=c.ck[i];lo=Math.min(lo,v);hi=Math.max(hi,v);s+=v}return{lo,hi,av:s/NP}};const done=c=>{const a=stat(c);return c.s===3&&a.lo>.5&&a.av>.72};
+  const grade=c=>{const a=stat(c);let p=100-Math.max(0,.72-a.lo)*120-Math.max(0,a.hi-1.28)*90-Math.abs(a.av-1)*50;if(c.f<.82)p-=(.82-c.f)*120;return Math.round(cl(p,5,100))};
+  const newOrd=()=>{const L=['cat','dog','bear','rabbit','panda','fox','pig','koala','monkey','penguin'],k=L[Math.random()*L.length|0];if(cg)cust.remove(cg);cg=Cute.make(K,k,{s:2.5,line:1});cg.position.y=.1;cust.add(cg);ord={k,w:30,m:30,x:1}};
+  const ship=()=>{if(!boat.length)return;const n=boat.length,av=boat.reduce((a,b)=>a+b,0)/n,tip=ord?Math.max(0,ord.w/ord.m):0,g=Math.round((boat.reduce((a,b)=>a+b*.9,0)+(n===6?120:0))*(1+tip*.5)/10)*10;sc+=g;sv++;A.big(n===6?(av>88?'絶品！ ':'おまちどう！ ')+'+'+g:'+'+g,av>88?'#ffe24a':'#fff',1.3);K.burst(0,1,-NZ*GZ/2-1.6,['#ffe24a','#ff8ac0','#fff'],30,7);Kit.chord([659,784,1046],.09,'triangle',.07,.05);Kit.buzz(18);boat=[];for(const m of bm)m.visible=m.sc.visible=false;newOrd()};
+  const take=c=>{const g=grade(c),i=boat.length;if(i>=6)return;boat.push(g);const a=new Float32Array(3);colAt(stat(c).av,a,0);bm[i].material.color.setRGB(a[0],a[1],a[2]);bm[i].visible=bm[i].sc.visible=true;A.pop(g>=90?'まんまる！':g>=70?'いい焼き':g>=45?'まあまあ':'いまいち',c.x,1.4,c.z,g>=90?'#ffe24a':'#fff',g>=90?20:16);K.burst(c.x,.6,c.z,g>=90?['#ffe24a','#fff']:'#fff',g>=90?18:8,5);Kit.chord(g>=90?[880,1175]:[700],.07,'triangle',.07,.04);Kit.buzz(8);reset(c);if(boat.length===6)setTimeout(()=>A.state==='play'&&boat.length===6&&ship(),350)};
+  const near=(x,y)=>{const p=K.pickY(x,y,.35);let b=null,bd=1.25;for(const c of C){const d=Math.hypot(c.x-p[0],c.z-p[1]);if(d<bd){bd=d;b=c}}return b};
+  const roll=(c,dx,dy,k)=>{const l=Math.hypot(dx,dy)||1;ax.set(dy/l,0,-dx/l);q1.setFromAxisAngle(ax,k);c.tq.premultiply(q1).normalize();c.spin=.25;pkT=.25;pk.position.set(c.x+dx/l*.4,1.5,c.z+dy/l*.4);pk.rotation.set(-dy/l*.5,0,dx/l*.5);Kit.hiss({f:1400,d:.06,v:.1});Kit.tone(300,.04,'triangle',.06);Kit.buzz(6)};
+  return{dbg:{scr(i){const c=C[i],v=new T.Vector3(c.x,.35,c.z).project(K.cam);return[(v.x+1)*183,(1-v.y)*295]},get C(){return C},take,ship,roll,stat,done,bot(){for(const c of C){if(c.s===0){if(!this.h){this.h=c}}if(this.h===c){c.s=1;c.f+=.02;if(c.f>=1){c.s=2;this.h=null}}else if(c.s===2)c.s=3,c.drop=1;else if(c.s===3){if(done(c)&&stat(c).av>.9)take(c);else if(c.spin<=0&&c.tt>2.6&&Math.random()<.03)roll(c,Math.random()-.5,Math.random()-.5,1.5)}}},get info(){return{sc,tm,sv,b:boat.length}}},
+   start(){for(const c of C)reset(c);sc=0;tm=TIME;boat=[];sv=0;fin=0;t=0;tgT=null;for(const m of bm)m.visible=m.sc.visible=false;newOrd();A.hint('空の穴を押し続けて、生地を流す',5)},
+   down(p){p.c=near(p.x,p.y);p.lx=p.x;p.ly=p.y;p.mv=0;if(p.c&&p.c.s===0){p.c.s=1;p.pour=1;p.p0=performance.now()}},
+   move(p){if(p.pour)return;const dx=p.x-p.lx,dy=p.y-p.ly,d=Math.hypot(dx,dy);p.mv=Math.max(p.mv,Math.hypot(p.x-p.x0,p.y-p.y0));const c=near(p.x,p.y)||p.c;if(d>20&&c&&c.s>=2&&!(c.spin>.1)){if(c.s===2&&c.tt<1.2){p.lx=p.x;p.ly=p.y;return}roll(c,dx,dy,1.35);p.lx=p.x;p.ly=p.y;p.did=1}else if(d>20){p.lx=p.x;p.ly=p.y}},
+   up(p){const c=p.c;if(p.pour){if(c.s===1){if(c.f<.12){reset(c)}else{c.s=2;if(c.f<.8)A.pop('少なめ',c.x,1,c.z,'#fff',15);else A.pop('ちょうど',c.x,1,c.z,'#ffe24a',15)}}return}if(!c||p.mv>14||p.did)return;if(c.s===2){c.s=3;c.drop=1;Kit.tone(420,.06,'triangle',.09);Kit.buzz(8)}else if(c.s===3){if(stat(c).av>.55)take(c);else A.pop('まだ生',c.x,1.2,c.z,'#fff',16)}},
+   act(n,on){if(on&&n==='ship')ship()},key(k,on){if(on&&k===' ')ship()},score:()=>sc,
+   step(dt){t+=dt;tm-=dt;if(ord){ord.w-=dt;if(ord.w<=0){A.big('お客が帰ってしまった','#ffb0a0',1);Kit.tone(200,.2,'sawtooth',.05);newOrd()}}
+    for(const c of C){if(c.s===1){c.f=Math.min(1.18,c.f+dt*1.15);if(c.f>=1.18&&!c.ov){c.ov=1;A.pop('あふれた',c.x,1,c.z,'#ffb0a0',16)}}else c.ov=0;if(c.s>=2){c.tt+=dt;c.spin=Math.max(0,c.spin-dt);c.q.slerp(c.tq,Math.min(1,dt*13));if(c.drop>0)c.drop=Math.max(0,c.drop-dt*3.2);const r=dt*.115;q1.copy(c.q);for(let i=0;i<NP;i++){v3.copy(PT[i]).applyQuaternion(q1);const d=-v3.y;if(d>-.05)c.ck[i]+=r*(d>.35?1:cl((d+.05)/.4,0,1))*(1+.15*Math.sin(c.i))}}}
+    if(tm<=0&&!fin){fin=1;tm=0;if(boat.length)ship();A.over({title:'閉店',text:sv+' 舟を売った',score:sc,rows:[['売上',sc+' 円'],['出した舟',sv]]})}},
+   frame(dt,pl){let pr=null;for(const c of C){const u=c.s>0;c.m.visible=u;c.tk.visible=c.s===3&&(c.drop>0||c.tt<3.2&&stat(c).hi<.3);if(c.s===1)pr=c;if(!u){c.gl.material.opacity=0;continue}const y=c.f;/* まだ返していない間は、上が平ら */const raw=c.s<3||c.tt<2.2&&c.q.w>.999;c.m.quaternion.copy(c.q);const fl=c.s===1?cl(y,0.05,1):1,pf=c.flt==null?.25:c.flt;c.flt=pf+((c.q.w>.985?.3:1)-pf)*Math.min(1,dt*5);if(c.s===1)c.flt=.3;const sy=c.flt;c.m.scale.set(R*Math.min(1,.55+fl*.45),R*(c.q.w>.985?fl:1),R*Math.min(1,.55+fl*.45));c.g.position.y=.03+(c.spin>0?Math.sin(c.spin/.25*PI)*.25:0);/* 上半分をつぶして見せる */const P=c.m.geometry.attributes.position,Cc=c.m.geometry.attributes.color,inv=c.q.clone().invert();v4.copy(UPV).applyQuaternion(inv);for(let i=0;i<NV;i++){v3.fromBufferAttribute(base,i);const h=v3.dot(v4);if(h>0&&sy<.99){const k=h*(1-sy);v3.addScaledVector(v4,-k)}P.setXYZ(i,v3.x,v3.y,v3.z);let v=0;for(const [j,w] of WI[i])v+=c.ck[j]*w;colAt(v,Cc.array,i*3)}P.needsUpdate=Cc.needsUpdate=true;if(c.q.w<=.985||!c.nn){c.m.geometry.computeVertexNormals();c.nn=1}
+     c.tk.position.y=.2+c.drop*2.4-(c.tt>1?Math.min(.5,(c.tt-1)*.25):0);const d=done(c);c.gl.material.opacity+=((d?.65+.3*Math.sin(t*7):0)-c.gl.material.opacity)*Math.min(1,dt*8);const a=stat(c);c.gl.material.color.set(a.hi>1.4?'#ff6a4a':'#ffe24a');if(pl&&a.hi>.3&&Math.random()<dt*(a.hi>1.35?5:1.4))K.burst(c.x+(Math.random()-.5),.9,c.z,a.hi>1.35?'#6a6a72':'#ffffff',1,1.3)}
+    pour.visible=!!pr;if(pr)pour.position.set(pr.x,2.6,pr.z);if(pr&&pl&&Math.random()<.3)Kit.hiss({f:500,d:.05,v:.03});pkT=Math.max(0,pkT-dt);pk.visible=pkT>0;if(cg){cg.rotation.y=Math.sin(t*1.4)*.25;cg.position.y=.1+Math.abs(Math.sin(t*3))*.08*(ord&&ord.w<9?2:1)}K.setCam(0,20.6,11.4,0,-.4,.12);A.stat(0,sc);A.stat(1,Math.max(0,Math.ceil(tm)));A.stat(2,boat.length+'/6')},
+   hud(c,w,h){if(ord){const k=ord.w/ord.m,p=[w/2+54,h*.085];A.bar(p[0],p[1],110,10,k,k<.3?'#ff5a4a':'#4ade80');A.text(Cute.jp[ord.k]+'のお客',p[0]+55,p[1]-8,13)}}}}});
+}
+</script>
+</body>
+</html>

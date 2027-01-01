@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Karuta</title>
+<meta name="description" content="読み上げられる手がかりから札を見つけ、だれより先に払う 2〜4 人対戦。">
+<link rel="stylesheet" href="../shared/apple.css">
+<style>
+.board .chip{background:rgba(255,255,255,.14);color:#fff}
+.ctl.big{height:72px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.ctl small{font-size:11px;font-weight:600;opacity:.75}.ctl small:empty{display:none}.ctl:disabled{opacity:.5}
+.stats .stat b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="back" id="back" aria-label="Arcade に戻る"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+  <header>
+    <div><div class="eyebrow">かるた取り</div><h1>Karuta</h1></div>
+    <div class="actions"><button class="icon" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board" aria-label="Karuta の画面"><canvas id="cv"></canvas></div>
+  <div class="controls" id="controls"></div>
+</div>
+<script src="../shared/kit.js"></script>
+<script src="../shared/net.js"></script>
+<script src="../shared/vendor/three.min.js"></script>
+<script src="../shared/stage3d.js"></script>
+<script src="../shared/human.js"></script>
+<script src="../shared/arena.js"></script>
+<script src="../shared/cute.js"></script>
+<script src="../shared/versus.js"></script>
+<script>
+{
+/* 札 16 枚。手がかりが 1 文字ずつ読まれ、正しい札に最初に触れた人が取る。お手つきは 1 回休み */
+const {cl,mix,sm}=Arena,U=Arena.ui,NC=4,NR=4,CW=2.15,CD=2.7,SP=6.4;
+const Q={chick:'たまごから出たばかり。黄色くて、ぴよぴよ鳴く',cat:'ひげがあって、足音がしない。高い所から落ちても平気',dog:'しっぽをふって出むかえる。散歩が大好き',rabbit:'長い耳で音を聞き、ぴょんと跳ぶ',bear:'冬のあいだは穴でねむる。はちみつが好き',panda:'白と黒。一日中、笹を食べている',frog:'子どもの時は水の中。雨がふると歌いだす',pig:'丸い鼻をしていて、実はとてもきれい好き',penguin:'鳥なのに空は飛べない。海の中なら飛ぶように泳ぐ',fox:'化かすのが得意と言われる。油あげが好物',lion:'たてがみのある、草原の王さま',elephant:'長い鼻で水をあびる。陸でいちばん大きい',monkey:'木登り名人。温泉に入ることもある',sheep:'ねむれない夜に、数えられる。毛はあたたかい',koala:'木にだきついて、一日二十時間ねむる',octopus:'足が八本。あぶない時は、すみをはく',
+ apple:'赤くて丸い。一日一個で医者いらず',banana:'皮をむいて食べる。ふむと、すべる',bread:'朝の食卓で、こんがり焼かれる',milk:'白い飲みもの。お風呂あがりに腰に手を当てて',fish:'えらで息をする。まな板の上では、じっとするしかない',egg:'割れやすい。ゆでても、焼いても、かけてもおいしい',cheese:'牛乳から生まれる。穴があいたものもある',carrot:'土の中で育つ、だいだい色。馬にあげると喜ぶ',onigiri:'三角で、のりを着ている。中身は食べてのお楽しみ',ice:'つめたくて甘い。急いで食べないと、とける',cake:'誕生日に、ろうそくを立てる',donut:'おいしいのに、まん中に穴がある',berry:'小さな種が外がわについた、赤い実。ケーキの上にのる',melon:'夏の浜辺で、目かくしをして割られる',pudding:'ぷるぷるゆれる。底に黒い蜜がかくれている',burger:'パンでお肉をはさんだ、大きな口で食べるもの',
+ car:'四つの輪で走る。赤信号では止まる',rocket:'火をふいて、宇宙まで飛んでいく',crown:'王さまの頭の上で光っている',star:'夜空に光る。流れる時に願いごとをする',heart:'どきどきすると速くなる、気持ちのかたち',gem:'かたくて、きらきら光る。指輪になることも',gift:'リボンをほどくまで、中身はひみつ',robot:'電気で動く。命令には、いつもまじめ',mushroom:'木のかげに生える、かさをさした小さな子',cactus:'さばくに立つ、とげだらけの植物',ball:'投げて、けって、はずんで。友だちがいると楽しい',umbrella:'雨の日だけ、外に連れていってもらえる',house:'「ただいま」と言って帰る所',tree:'森にたくさん立っている。葉っぱで日かげを作る',flower:'春にさいて、みつばちを呼ぶ',lamp:'暗くなると、そっと部屋を照らす',clock:'一日に二回、針がぴったり重なって真上を向く。休まず動く',hat:'頭にのせて、日ざしをよける',book:'ページをめくると、知らない世界へ行ける',duck:'おふろに、ぷかぷか浮かんでいる黄色い鳥',bell:'ふると、ちりんと鳴る',key:'これがないと、家に入れない',drum:'ばちでたたくと、どんと鳴る。お祭りの主役',snowman:'冬の庭に立っている。あたたかくなると、いなくなる'};
+let KK=null;const at=i=>[(i%NC-(NC-1)/2)*(CW+.18),((i/NC|0)-(NR-1)/2)*(CD+.2)+.5];
+const touch=(t,I)=>{if(!KK)return;const [x,z]=KK.pickY(t.x,t.y,.1);let b=-1;for(let i=0;i<NC*NR;i++){const [a,c]=at(i);if(Math.abs(x-a)<CW/2+.07&&Math.abs(z-c)<CD/2+.08)b=i}if(b>=0){I.k=b;I.c++}};
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function next(S){S.st='read';S.t=0;S.cn=0;S.cl=null;const L=S.ca.map((c,i)=>c.w<0?i:-1).filter(i=>i>=0);S.q=L[Math.random()*L.length|0];S.rn++;S.tx=Q[S.ca[S.q].k];S.p.forEach(p=>{if(p.rest>0)p.rest--;p.bad=0})}
+Versus.run({id:'karuta',title:'Karuta',min:2,max:4,cpuDef:3,cpuFill:true,nolocal:true,lead:'手がかりを聞いて、だれより先に札をはらう。早とちりは、お手つき。',
+ ui:{multi:1,touch:{down(t,I){touch(t,I)},move(){},up(){}},keys(){return false}},
+ help:[['取る','読み上げが始まったら、合う札に触れる。早いほど点が高い'],['点','読み終わる前なら 3 点、読み終えたあとは 2 点、名前が出てからは 1 点'],['お手つき','ちがう札に触れると 1 点へって、その札が読まれる間はもう取れない'],['勝ち','12 枚読んで、いちばん点の多い人の勝ち。続けて取ると気分が上がる'],['札','56 種類の中から、毎回ちがう 16 枚がならぶ']],
+ init(n){const L=shuffle(Object.keys(Q)).slice(0,NC*NR);const S={p:Array.from({length:n},()=>({pts:0,n:0,rest:0,bad:0,an:0,run:0,hx:0,hz:0})),ca:L.map(k=>({k,w:-1})),tt:0,t:0,rn:0,st:'wait',q:-1,tx:'',cn:0,msg:'',msgT:0,done:0};return S},
+ step(S,ins,dt,fx){S.tt+=dt;if(S.msgT>0)S.msgT-=dt;if(S.done)return;S.t+=dt;S.p.forEach((p,i)=>{const I=ins[i]||{};if(p.pc==null)p.pc=I.c||0;p.hit=(I.c||0)!==p.pc;p.pc=I.c||0});
+  if(S.st==='wait'){if(S.t>1.1){if(S.rn>=12){S.done=1;fx('end');return}next(S);fx('turn')}return}
+  const n=S.tx.length,sp=SP,nm=S.st==='read'&&S.t>n/sp+2.6;const c0=S.cn;if(S.st==='read'){S.cn=Math.min(n,Math.floor(S.t*sp));if(S.cn!==c0&&S.cn%2)fx('say');if(nm&&!S.nm){S.nm=1;fx('name')}if(!nm)S.nm=0;
+   S.p.forEach((p,i)=>{if(!p.hit||p.bad)return;const k=ins[i].k|0,c=S.ca[k];if(!c||c.w>=0)return;const [x,z]=at(k);p.hx=x;p.hz=z;p.an++;if(k===S.q){/* 遠くの端末の人は、見えていた時刻でくらべる */const e=S.tt-Versus.lag(S,ins[i]);if(!S.cl||e<S.cl.e){S.cl={i,e,t:S.cl?S.cl.t:.13,v:S.cn<n?3:S.nm?1:2}}}else{p.bad=1;p.pts=Math.max(0,p.pts-1);p.run=0;S.hx=x;S.hz=z;S.msg='{p} お手つき';S.msgP=i;S.msgT=.9;fx('bad')}});
+   if(S.cl){S.cl.t-=dt;if(S.cl.t<=0){const {i,v}=S.cl,p=S.p[i],c=S.ca[S.q],[x,z]=at(S.q);c.w=i;c.o=S.p.reduce((a,q)=>a+q.n,0);p.n++;p.run++;S.p.forEach(q=>{if(q!==p)q.run=0});const g=v+(p.run>2?1:0);p.pts+=g;S.hx=x;S.hz=z;S.lk=c.k;S.msg='{p} が取った +'+g;S.msgP=i;S.msgT=1.1;S.st='wait';S.t=0;S.cl=null;S.cn=n;fx(v===3?'quick':'take')}}
+   else if(S.t>n/sp+7||S.p.every(p=>p.bad)){S.ca[S.q].w=9;S.msg='流れ：'+Cute.jp[S.ca[S.q].k];S.msgP=null;S.msgT=1.3;S.st='wait';S.t=0;S.lk=S.ca[S.q].k;fx('pass')}}},
+ cpu(S,i,lv,rd){const p=S.p[i],O={c:p.cc||0,k:p.ck||0,cpu:1};if(S.st!=='read')return O;if(p.cr!==S.rn){p.cr=S.rn;const n=S.tx.length/SP;p.ct=n*[.95,.62,.38][lv]+rd()*[3.4,2.3,1.5][lv]+.35;p.cm=rd()<[.14,.08,.04][lv];p.dn=0}if(!p.dn&&S.t>p.ct&&!p.bad){p.dn=1;p.cc=(p.cc||0)+1;let k=S.q;if(p.cm){const L=S.ca.map((c,j)=>c.w<0&&j!==S.q?j:-1).filter(j=>j>=0);if(L.length)k=L[rd()*L.length|0]}p.ck=k;O.c=p.cc;O.k=k}return O},
+ stage:{free:true,shadow:9,far:70,near:.3,fov:34},
+ scene(K,V){const T=K.T;KK=K;K.scene.background=K.tex(8,256,(c,w,h)=>{const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#f6e7cf');g.addColorStop(1,'#e9cfa2');c.fillStyle=g;c.fillRect(0,0,w,h)});K.sun.position.set(-5,15,5);K.sunAt(0,0,0);
+  const tt=K.tex(512,512,(c,w,h)=>{c.fillStyle='#c3cf7c';c.fillRect(0,0,w,h);for(let y=0;y<h;y+=4){c.fillStyle=y%8?'rgba(100,120,50,.13)':'rgba(255,255,220,.16)';c.fillRect(0,y,w,2)}c.fillStyle='#3a5a46';c.fillRect(0,0,20,h);c.fillStyle='#d8b45a';for(let y=8;y<h;y+=32){c.beginPath();c.arc(10,y+8,4,0,7);c.fill()}},[4,3]);const gd=K.mesh(new T.PlaneGeometry(40,40),K.std('#fff',.95,0,{map:tt}),false,true);gd.rotation.x=-Math.PI/2;K.scene.add(gd);
+  const wl=K.mesh(new T.PlaneGeometry(40,9),K.std('#fbf1dc',.95),false);wl.position.set(0,4.5,-10.5);K.scene.add(wl);for(let i=0;i<8;i++){const b=K.mesh(new T.BoxGeometry(.28,7,.2),K.std('#8a5a34',.8));b.position.set(-14+i*4,3.5,-10.4);K.scene.add(b)}for(const y of [.2,2.3,4.6,7]){const b=K.mesh(new T.BoxGeometry(40,.2,.2),K.std('#8a5a34',.8));b.position.set(0,y,-10.35);K.scene.add(b)}
+  const bm=K.std('#fffdf4',.8),em=[K.std('#3a9a62',.7),K.std('#c23b3b',.7)],cards=[];let sig='';const hands=V.COLORS.map(c=>{const g=new T.Group(),m=K.std('#ffd8b8',.7),p=K.mesh(new T.SphereGeometry(.42,16,12),m);p.scale.set(1,.45,1.1);g.add(p);for(let k=0;k<4;k++){const f=K.mesh(new T.CapsuleGeometry(.11,.42,4,8),m);f.rotation.x=Math.PI/2;f.position.set((k-1.5)*.2,0,-.55);g.add(f)}const s=K.mesh(new T.CylinderGeometry(.34,.5,1.5,14),K.std(c,.8));s.rotation.x=Math.PI/2;s.position.z=1.1;g.add(s);g.visible=false;K.scene.add(g);g.t=9;return g});let an=[0,0,0,0];
+  const build=S=>{for(const c of cards)K.scene.remove(c);cards.length=0;S.ca.forEach((c,i)=>{const g=new T.Group(),b=K.slab(CW,CD,.16,.16,bm,.03);g.add(b);const e=K.slab(CW+.12,CD+.12,.1,.18,em[(i+(i/NC|0))%2],.03);e.position.y=-.03;g.add(e);const m=Cute.make(K,c.k,{s:1.55,line:1});m.rotation.x=-.72;m.position.set(0,.3,.62);g.add(m);g.m=m;const [x,z]=at(i);g.position.set(x,0,z);g.v=null;K.scene.add(g);cards.push(g)})};
+  const cam=Arena.cam(K);
+  return(S,me,dt,names)=>{const s=S.ca.map(c=>c.k).join();if(s!==sig){sig=s;build(S)}S.ca.forEach((c,i)=>{const g=cards[i];if(!g)return;if(c.w<0){g.visible=true;g.v=null;const [x,z]=at(i);g.position.set(x,0,z);g.rotation.set(0,0,0);g.m.rotation.y=Math.sin(S.tt*1.1+i)*.16;return}if(!g.visible)return;if(!g.v){const a=c.w===9?0:(c.w-(S.p.length-1)/2);g.v=[a*5+(Math.random()-.5)*3,7,c.w===9?-12:9+Math.random()*4,(Math.random()-.5)*9,8,0];g.T=0}g.T+=dt;g.v[1]-=16*dt;g.position.x+=g.v[0]*dt;g.position.y+=g.v[1]*dt;g.position.z+=g.v[2]*dt;g.rotation.x+=g.v[4]*dt;g.rotation.z+=g.v[3]*dt;if(g.T>1.1)g.visible=false});
+   hands.forEach((h,i)=>{const p=S.p[i];if(!p)return;if((p.an||0)!==an[i]){an[i]=p.an||0;h.t=0;h.visible=true}h.t+=dt;const u=h.t/.5;if(u>1){h.visible=false;return}const hx=(i-(S.p.length-1)/2)*3.4,k=Math.sin(Math.min(1,u*1.6)*Math.PI*.5)*(1-sm(cl((u-.5)/.5,0,1)));h.position.set(mix(hx,p.hx,k),.55+.5*Math.sin(u*Math.PI),mix(9.5,p.hz+.5,k));h.rotation.y=(hx-p.hx)*.06});
+   cam.to([0,18.6,11.4],[0,.1,-.55],34,4,dt);K.sunAt(0,0,0)}},
+ on3d:{take(S,K){K.burst(S.hx,.6,S.hz,['#fff','#ffe06a'],22,7)},quick(S,K){K.burst(S.hx,.6,S.hz,['#ffe06a','#ff8a3a','#fff'],40,9);K.shake(.25)},bad(S,K){K.burst(S.hx,.4,S.hz,'#ff5a4a',12,4)}},
+ overlay(c,S,me,w,h,names){const n=S.p.length,bw=Math.min(84,(w-24)/n-6);S.p.forEach((p,i)=>{const x=12+i*(bw+6);c.save();c.globalAlpha=p.bad?.5:1;c.fillStyle=p.bad?'rgba(150,30,40,.8)':'rgba(44,26,20,.72)';c.beginPath();c.roundRect(x,12,bw,32,10);c.fill();c.fillStyle=Versus.COLORS[i];c.beginPath();c.arc(x+12,28,5,0,7);c.fill();c.fillStyle='#fff';c.font=U.F(11.5);c.textAlign='left';c.fillText((names[i]||'P'+(i+1)).slice(0,5),x+21,32);c.textAlign='right';c.font=U.F(15);c.fillStyle='#ffe06a';c.fillText(p.pts,x+bw-8,33);c.restore()});
+  /* 読み札 */const bx=12,by=52,bw2=w-24,bh=84;c.fillStyle='rgba(255,252,240,.95)';c.strokeStyle='#3a9a62';c.lineWidth=4;c.beginPath();c.roundRect(bx,by,bw2,bh,14);c.fill();c.stroke();c.fillStyle='#8a6a4a';c.font=U.F(11.5);c.textAlign='left';c.fillText('読み札　'+Math.min(12,Math.max(1,S.rn))+' / 12',bx+14,by+18);c.fillStyle='#2b1d14';c.font=U.F(16.5);const t=S.st==='wait'&&S.rn&&S.lk?S.tx:S.st==='wait'?'札をよく見ておこう…':S.tx.slice(0,S.cn),L=[];let ln='';for(const ch of t){if(c.measureText(ln+ch).width>bw2-30){L.push(ln);ln=''}ln+=ch}L.push(ln);L.slice(0,2).forEach((s,i)=>c.fillText(s,bx+15,by+41+i*23));
+  if(S.nm||S.st==='wait'&&S.lk){const k=S.st==='wait'?S.lk:S.ca[S.q].k;c.textAlign='right';c.fillStyle='#c23b3b';c.font=U.F(14);c.fillText('こたえ：'+Cute.jp[k],bx+bw2-14,by+18)}
+  if(S.p[me]&&S.p[me].bad)U.pill(c,'お手つき。この札は休み',w/2,h-22,{s:13.5,bg:'rgba(190,40,50,.88)'});else if(S.rn<2)U.pill(c,'合う札に、だれより先に触れる',w/2,h-22,{s:13.5})},
+ draw(c){c.fillStyle='#c3cf7c';c.fillRect(0,0,1,1)},score:(S,i)=>String(S.p[i].pts),result(S){if(!S.done)return null;const r=S.p.map((_,i)=>i).sort((a,b)=>S.p[b].pts-S.p[a].pts||S.p[b].n-S.p[a].n);return{rank:r,draw:S.p[r[0]].pts===S.p[r[1]].pts&&S.p[r[0]].n===S.p[r[1]].n,text:'取った枚数　'+S.p.map(p=>p.n).join('・')}},
+ sfx:{say(){Kit.tone(300+Math.random()*60,.03,'triangle',.05)},turn(){Kit.tone(620,.06,'triangle',.06)},name(){Kit.tone(880,.08,'triangle',.07)},take(){Kit.hiss({f:1500,to:400,d:.14,v:.22});Kit.chord([784,1046],.08,'triangle',.07,.05);Kit.buzz(14)},quick(){Kit.hiss({f:2000,to:400,d:.16,v:.3});Kit.thump(.7);Kit.chord([784,1046,1318],.08,'triangle',.08,.05);Kit.buzz(24)},bad(){Kit.tone(170,.25,'square',.06);Kit.buzz(20)},pass(){Kit.chord([520,440],.12,'triangle',.05,.1)},end(){Kit.chord([659,784,1046],.14,'triangle',.07)}}});
+}
+</script>
+</body>
+</html>

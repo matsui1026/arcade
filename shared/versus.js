@@ -41,6 +41,19 @@ function lerp(a,b,k){
   return b}
 
 /* 通信の遅れ（秒）：離れた端末の人が見ていた時刻と、いまの時刻との差。打つ間合いの判定から引く */const lag=(S,I)=>I&&I.z>0?Math.max(0,Math.min(.35,S.tt-I.z)):0;const V={COLORS,lerp,pack,lag};window.Versus=V;
+/* 左手で動き、右手ではらう操作（ui に入れて使う）。置いたままの指でも、止めずに行き来しても拾う。
+   入力：x,y 左手の向き / c はらった回数 / k 0 はらい・2 軽く触れた / f {x,y 向き(画面、上が -1), v 速さ 0〜1, w 曲がり -1〜1}
+   はらいは動き出しですぐ c が進み、向きと強さはその後 o.live ミリ秒まで追いかけて決まる */
+V.swipe=(o={})=>{const cl=(v,a,b)=>v<a?a:v>b?b:v,Z=o.zone==null?.46:o.zone,LV=o.live||90;return{multi:1,touch:{
+  down(t,I){const n=performance.now();t.h=[[n,t.x,t.y]];t.all=[[n,t.x,t.y]];t.ax=t.x;t.ay=t.y;t.arm=1;t.pk=0;t.hit=0;t.z=t.x0<t.W*Z?0:1;if(t.z===0){I.x=I.y=0}},
+  move(t,I){const n=performance.now(),h=t.h;h.push([n,t.x,t.y]);while(h.length>2&&n-h[0][0]>64)h.shift();const q=h[0],dt=Math.max(16,n-q[0]),vx=(t.x-q[1])/dt,vy=(t.y-q[2])/dt,v=Math.hypot(vx,vy);
+    if(t.z===0){const Q=Math.min(t.W,360)*(o.q||.13);let a=(t.x-t.x0)/Q,b=(t.y-t.y0)/Q;const m=Math.hypot(a,b);if(m>1.3){t.x0=t.x-a/m*Q*1.3;t.y0=t.y-b/m*Q*1.3}if(m>1){a/=m;b/=m}I.x=a;I.y=b;return}
+    if(v<.14){t.ax=t.x;t.ay=t.y;t.arm=1;t.all=[[n,t.x,t.y]];return}if(!t.arm&&(vx*t.fx+vy*t.fy)/v<-.2&&n-t.ft>50){t.arm=1;t.ax=t.x;t.ay=t.y;t.all=[[n,t.x,t.y]]}t.all.push([n,t.x,t.y]);
+    const dx=t.x-t.ax,dy=t.y-t.ay,d=Math.hypot(dx,dy),set=()=>{t.pk=Math.max(t.pk,v);const L=t.all,M=L[L.length>>1],a=M[1]-t.ax,b=M[2]-t.ay,e=t.x-M[1],f=t.y-M[2],w=(a*f-b*e)/((Math.hypot(a,b)*Math.hypot(e,f))||1);I.k=0;I.f={x:Math.round(dx/d*100)/100,y:Math.round(dy/d*100)/100,v:Math.round(cl((t.pk*1000/420-.9)/3.3,.06,1)*100)/100,w:Math.round(cl(w*1.6,-1,1)*100)/100}};
+    if(t.arm&&v>.38&&d>Math.min(t.W,400)*(o.th||.07)){t.arm=0;t.ft=n;t.fx=dx/d;t.fy=dy/d;t.pk=0;t.hit=1;set();I.c++}else if(!t.arm&&d>1&&n-t.ft<LV)set()},
+  up(t,I){if(t.z===0){I.x=I.y=0;return}if(!t.hit&&performance.now()-t.t0<260&&Math.hypot(t.x-t.x0,t.y-t.y0)<14){I.k=2;I.f={x:0,y:0,v:0,w:0};I.c++}},
+  draw(c,t){c.save();if(t.z===0){c.globalAlpha=.5;c.lineWidth=2.5;c.strokeStyle='#fff';c.beginPath();c.arc(t.x0,t.y0,42,0,7);c.stroke();c.fillStyle='#fff';c.beginPath();c.arc(t.x,t.y,17,0,7);c.fill()}else if(t.all&&t.all.length>1){const L=t.all.slice(-12),g=c.createLinearGradient(L[0][1],L[0][2],t.x,t.y);g.addColorStop(0,'rgba(255,225,74,0)');g.addColorStop(1,'#ffe14a');c.globalAlpha=.75;c.strokeStyle=g;c.lineWidth=11;c.lineCap=c.lineJoin='round';c.beginPath();c.moveTo(L[0][1],L[0][2]);for(const q of L)c.lineTo(q[1],q[2]);c.stroke()}c.restore()}},
+  keys(k,on,I){I.ks=I.ks||{};if(/^Arrow/.test(k)){I.ks[k]=on;I.x=(I.ks.ArrowRight?1:0)-(I.ks.ArrowLeft?1:0);I.y=(I.ks.ArrowDown?1:0)-(I.ks.ArrowUp?1:0);return true}const n={' ':0,z:0,x:1,c:2}[k];if(n!=null){if(on){I.k=n===2?2:0;I.f={x:n===2?0:(I.x||0)*.7,y:n===1?1:n===2?0:-1,v:n===1?.4:.7,w:0};I.c++}return true}return false}}};
 /* 相手の強さは 8 段。0〜3 は「やさしい」頭脳、4・5 は「ふつう」、6・7 は「つよい」。
    弱い段ほど、反応が遅れ（d コマ）、ときどき手が止まる（g）。どのゲームの CPU にも同じようにかかる */
 const STEP=[[0,11,.42],[0,7,.26],[0,3,.1],[0,0,0],[1,4,.08],[1,0,0],[2,4,.06],[2,0,0]];
